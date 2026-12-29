@@ -66,6 +66,13 @@ public class RuleTests
         GOV-016|resourceGroup|deleteLock|true|false
         GOV-018|appService|deploymentSlots|true|false
         GOV-019|aks|policyAddon|true|false
+        SEC-030|pod|privileged|false|true
+        SEC-031|sqlManagedInstance|publicEndpoint|false|true
+        SEC-032|databricks|noPublicIp|true|false
+        REL-018|pod|resourceLimits|true|false
+        REL-003|iotHub|sku|B1|F1
+        REL-003|mysql|sku|GP_Standard_D4ads_v5|B_Standard_B1ms
+        NET-034|virtualHub|addressPrefix|10.100.0.0/23|10.100.0.0/25
         AI-001|agentService|agentIdentity|dedicated|shared
         AI-002|mcpServer|auth|entraObo|apiKey
         AI-003|mcpServer|toolScope|allowlist|all
@@ -264,6 +271,26 @@ public class RuleTests
         yield return B().Node("f", "foundryAccount").Node("d", "defender", null, null, "aiThreatProtection=true").Arch;
         yield return B().Node("a", "agentService", null, null, "canWrite=true").Arch; // AI-005
         yield return B().Node("kv", "keyVault").Node("a", "appService", null, null, "secrets=keyVault").Arch; // SEC-011
+        yield return B().Node("k", "aks").Node("p", "pod", "k").Arch; // NET-031
+        yield return B().Node("p", "pod").Arch;
+        foreach (var full in new[] { true, false })
+        {
+            var mi = B().Node("v", "vnet").Node("s", "subnet", "v").Node("m", "sqlManagedInstance", "s").Node("n", "nsg").Link(LinkKind.Association, "n", "s");
+            yield return (full ? mi.Node("r", "routeTable").Link(LinkKind.Association, "r", "s") : mi).Arch; // NET-032
+            var pls = B().Node("p", "privateLinkService").Node("lb", "loadBalancer", null, null, "sku=Standard");
+            yield return (full ? pls.Link(LinkKind.Association, "p", "lb") : pls).Arch; // NET-033
+            var hub = B().Node("w", "virtualWan").Node("h", "virtualHub", "w", null, "routingIntent=both");
+            yield return (full ? hub.Node("f", "azureFirewall", "h") : hub).Arch; // NET-035
+            var brick = B()
+                .Node("d", "databricks")
+                .Node("v", "vnet")
+                .Node("a", "subnet", "v")
+                .Node("b", "subnet", "v")
+                .Link(LinkKind.VnetIntegration, "d", "a");
+            yield return (full ? brick.Link(LinkKind.VnetIntegration, "d", "b") : brick).Arch; // NET-036
+            var tm = B().Node("t", "trafficManager").Node("a", "appService").Node("b", "appService").Link(LinkKind.Traffic, "t", "a");
+            yield return (full ? tm.Link(LinkKind.Traffic, "t", "b") : tm).Arch; // REL-019
+        }
         yield return B().Node("s", "staticWebApp").Node("f", "functionApp").Link(LinkKind.Traffic, "s", "f").Arch; // NET-030
         yield return B().Node("s", "staticWebApp").Node("q", "sqlDatabase").Link(LinkKind.Traffic, "s", "q").Arch;
     }
@@ -282,6 +309,35 @@ public class RuleTests
         if (nets is not null)
             b.Arch.Find("s")!.Props["allowedNetworks"] = nets;
         Assert.Equal([expected], Status(b.Arch, "NET-028"));
+    }
+
+    [Fact]
+    public void Con_aplicaciones_dentro_el_entorno_no_repite_sus_reglas()
+    {
+        var b = new ArchBuilder("t").Node("e", "containerApps", null, null, "identity=none");
+        Assert.Equal([RuleStatus.Fail], Status(b.Arch, "SEC-004"));
+        b.Node("a", "containerApp", "e", null, "identity=system");
+        Assert.Equal([RuleStatus.Pass], Status(b.Arch, "SEC-004"));
+    }
+
+    [Fact]
+    public void Traffic_manager_no_oculta_lo_que_expone()
+    {
+        var b = new ArchBuilder("t")
+            .Node("i", "internet")
+            .Node("t", "trafficManager")
+            .Node("a", "appService")
+            .Link(LinkKind.Traffic, "i", "t")
+            .Link(LinkKind.Traffic, "t", "a");
+        Assert.Contains(RuleStatus.Fail, Status(b.Arch, "NET-017"));
+    }
+
+    [Fact]
+    public void Un_gateway_de_virtual_wan_no_tiene_sku_ni_zonas()
+    {
+        var b = new ArchBuilder("t").Node("w", "virtualWan").Node("h", "virtualHub", "w").Node("g", "vpnGateway", "h");
+        foreach (var id in new[] { "REL-001", "REL-003", "REL-014" })
+            Assert.DoesNotContain(BuiltInRules.All.Single(r => r.Id == id).Evaluate(new ArchIndex(b.Arch)), c => c.Elements.Contains("g"));
     }
 
     [Fact]

@@ -579,12 +579,12 @@ internal static partial class Emitters
     private static readonly (string Plan, string[] Services)[] DefenderPlans =
     [
         ("VirtualMachines", ["vm", "vmss"]),
-        ("AppServices", ["appService", "functionApp"]),
+        ("AppServices", ["appService", "functionApp", "logicApp"]),
         ("Containers", ["aks", "acr"]),
-        ("SqlServers", ["sqlDatabase"]),
-        ("OpenSourceRelationalDatabases", ["postgres"]),
+        ("SqlServers", ["sqlDatabase", "sqlManagedInstance"]),
+        ("OpenSourceRelationalDatabases", ["postgres", "mysql"]),
         ("CosmosDbs", ["cosmosDb"]),
-        ("StorageAccounts", ["storage"]),
+        ("StorageAccounts", ["storage", "azureFiles"]),
         ("KeyVaults", ["keyVault"]),
     ];
 

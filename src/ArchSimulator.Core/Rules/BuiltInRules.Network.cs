@@ -63,6 +63,7 @@ public static partial class BuiltInRules
             {
                 var nets = ix.Of("vnet")
                     .Select(v => (N: v, C: ix.AddressSpace(v)))
+                    .Concat(ix.Of("virtualHub").Select(h => (N: h, C: Cidr.TryParse(h.Get("addressPrefix"), out var c) ? new List<Cidr> { c } : [])))
                     .Concat(ix.Of("onPremises").Select(o => (N: o, C: Cidr.TryParseList(o.Get("cidr"), out var l) ? l : [])))
                     .Where(x => x.C.Count > 0)
                     .ToList();
@@ -333,8 +334,12 @@ public static partial class BuiltInRules
             ix =>
                 ix.Arch.Links.Where(l => l.Kind == LinkKind.Traffic && ix.Node(l.From)?.Service == "internet")
                     .Select(l => ix.Node(l.To)!)
+                    // Traffic Manager solo responde DNS: lo que queda expuesto son sus endpoints.
+                    .SelectMany(n =>
+                        n.Service == "trafficManager" ? ix.LinksOf(n, LinkKind.Traffic).Where(l => l.From == n.Id).Select(l => ix.Node(l.To)!) : [n]
+                    )
                     .Distinct()
-                    .Where(n => n.Service is not ("bastion" or "vpnGateway" or "entraId"))
+                    .Where(n => n.Service is not ("bastion" or "virtualDesktop" or "vpnGateway" or "entraId"))
                     .Select(n => When(n.Service is "frontDoor" or "applicationGateway", $"{n.Name} recibe tráfico de Internet sin WAF delante.", n))
         );
         yield return new Rule(
@@ -528,6 +533,107 @@ public static partial class BuiltInRules
                                 ? $"{x.S.Name} solo puede enlazar una API y se conecta a {string.Join(", ", x.To.Select(t => t.Name))}."
                                 : $"{x.S.Name} no puede conectarse directamente a {x.To[0].Name}.",
                             [x.S, .. x.To]
+                        )
+                    )
+        );
+        yield return new Rule(
+            "NET-031",
+            "Cargas dentro de su plataforma",
+            Severity.High,
+            Fiabilidad,
+            "network",
+            "Colócalo dentro del elemento que lo ejecuta.",
+            L + "architecture/guide/choose-azure-container-service",
+            ix =>
+                ix.Of("pod", "containerApp", "virtualHub")
+                    .Select(n =>
+                        When(
+                            ix.Parent(n)?.Service == ix.Def(n)!.Parents[0],
+                            $"{n.Name} debe estar dentro de {ServiceCatalog.Get(ix.Def(n)!.Parents[0]).Name}.",
+                            n
+                        )
+                    )
+        );
+        yield return new Rule(
+            "NET-032",
+            "Subnet de SQL Managed Instance preparada",
+            Severity.High,
+            Fiabilidad,
+            "network",
+            "Asocia un NSG y una tabla de rutas: el servicio los exige.",
+            L + "azure-sql/managed-instance/connectivity-architecture-overview",
+            ix =>
+                ix.Of("sqlManagedInstance")
+                    .Where(m => ix.Subnet(m) is not null)
+                    .Select(m => (M: m, S: ix.Subnet(m)!))
+                    .Select(x =>
+                        When(
+                            ix.Associated(x.S, "nsg") is not null && ix.Associated(x.S, "routeTable") is not null,
+                            $"{x.S.Name} necesita NSG y tabla de rutas para alojar {x.M.Name}.",
+                            x.S,
+                            x.M
+                        )
+                    )
+        );
+        yield return new Rule(
+            "NET-033",
+            "Private Link Service con balanceador",
+            Severity.High,
+            Fiabilidad,
+            "network",
+            "Asócialo a un Load Balancer de SKU Standard.",
+            L + "private-link/private-link-service-overview",
+            ix =>
+                ix.Of("privateLinkService")
+                    .Select(p =>
+                        ix.Linked(p, LinkKind.Association, "loadBalancer").FirstOrDefault() is { } lb
+                            ? Prop(ix, lb, "sku", v => v == "Standard", $"{p.Name} solo admite balanceadores Standard.", "Standard")
+                            : Bad($"{p.Name} no está asociado a ningún Load Balancer.", p)
+                    )
+        );
+        yield return new Rule(
+            "NET-034",
+            "Rango del hub de Virtual WAN",
+            Severity.Critical,
+            Fiabilidad,
+            "network",
+            "Usa al menos /24. Microsoft recomienda /23, o /22 si aloja Azure Firewall.",
+            L + "virtual-wan/hub-settings",
+            ix => Each(ix, "addressPrefix", v => Cidr.TryParse(v, out var c) && c.Prefix <= 24, "su rango no es válido o es menor que /24.", null)
+        );
+        yield return new Rule(
+            "NET-035",
+            "Tráfico de Virtual WAN inspeccionado",
+            Severity.High,
+            Seguridad,
+            "network",
+            "Coloca un Azure Firewall en el hub y activa routing intent para el tráfico privado y el de Internet.",
+            L + "virtual-wan/how-to-routing-policies",
+            ix =>
+                ix.Of("virtualHub")
+                    .Select(h =>
+                        h.Get("routingIntent") is null or "none" || ix.Children(h).Any(n => n.Service == "azureFirewall")
+                            ? Prop(ix, h, "routingIntent", v => v != "none", "ningún firewall inspecciona el tráfico entre sus redes.")
+                            : Bad($"{h.Name} envía tráfico a un firewall que no existe.", h)
+                    )
+        );
+        yield return new Rule(
+            "NET-036",
+            "Databricks con dos subnets",
+            Severity.High,
+            Fiabilidad,
+            "network",
+            "Conéctalo con una subnet de hosts y otra de contenedores, en la misma VNet.",
+            L + "databricks/security/network/classic/vnet-inject",
+            ix =>
+                ix.Of("databricks")
+                    .Select(d => (D: d, S: ix.Linked(d, LinkKind.VnetIntegration, "subnet").ToList()))
+                    .Where(x => x.S.Count > 0)
+                    .Select(x =>
+                        When(
+                            x.S.Count == 2 && ix.Vnet(x.S[0]) == ix.Vnet(x.S[1]),
+                            $"{x.D.Name} necesita exactamente dos subnets de la misma VNet.",
+                            [x.D, .. x.S]
                         )
                     )
         );

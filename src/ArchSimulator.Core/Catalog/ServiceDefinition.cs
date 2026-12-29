@@ -7,6 +7,7 @@ public enum Category
     Red,
     Computo,
     Datos,
+    Analitica,
     Integracion,
     IA,
     Identidad,
@@ -40,6 +41,15 @@ public sealed record ServiceDefinition(string Id, string Name, Category Category
     public string Icon { get; init; } = "";
     public string Description { get; init; } = "";
     public bool IsContainer { get; init; }
+
+    /// <summary>Recurso con red propia que además contiene a otros: Foundry, AKS y el entorno de Container Apps.</summary>
+    public bool IsHost { get; init; }
+
+    /// <summary>Se dibuja como icono hasta que se abre para ver o colocar lo que ejecuta.</summary>
+    public bool Expandable { get; init; }
+
+    /// <summary>Solo agrupa: ni recibe tráfico ni cuenta como carga.</summary>
+    public bool IsGroup => IsContainer && !IsHost;
 
     /// <summary>Contenedores válidos como padre. Vacío: cualquiera.</summary>
     public string[] Parents { get; init; } = [];

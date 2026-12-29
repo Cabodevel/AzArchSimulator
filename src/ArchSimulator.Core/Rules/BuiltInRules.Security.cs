@@ -21,7 +21,7 @@ public static partial class BuiltInRules
             L + "private-link/private-link-overview",
             ix =>
                 ix.Arch.Nodes.Where(n =>
-                        ix.Def(n) is { DataRoles.Length: > 0 } or { Id: "keyVault" }
+                        ix.Def(n) is { DataRoles.Length: > 0 } or { Id: "keyVault" or "databricks" }
                         && ix.Subnet(n) is null
                         && ix.Def(n)!.Prop("publicNetworkAccess") is not null
                     )
@@ -80,7 +80,15 @@ public static partial class BuiltInRules
             "authentication",
             "Asigna una identidad de sistema o de usuario.",
             "https://learn.microsoft.com/entra/identity/managed-identities-azure-resources/overview",
-            ix => Each(ix, "identity", In("system", "user"), "no tiene managed identity.", "system", [.. Compute, "apim"])
+            ix =>
+                Each(
+                    ix,
+                    "identity",
+                    In("system", "user"),
+                    "no tiene managed identity.",
+                    "system",
+                    [.. Compute, "containerApp", "logicApp", "dataFactory", "apim"]
+                )
         );
         yield return new Rule(
             "SEC-005",
@@ -354,6 +362,50 @@ public static partial class BuiltInRules
             "Formaliza el encargo de tratamiento antes de enviar datos.",
             L + "well-architected/security/data-classification",
             ix => Sensitive(ix) ? Each(ix, "dataProcessingAgreement", True, "recibe datos sin contrato de tratamiento.", null) : []
+        );
+    }
+
+    private static IEnumerable<IRule> Containers()
+    {
+        yield return new Rule(
+            "SEC-030",
+            "Pods sin privilegios",
+            Severity.High,
+            Seguridad,
+            "access",
+            "Quita «privileged» del contexto de seguridad y ejecuta el contenedor sin usuario root.",
+            L + "aks/developer-best-practices-pod-security",
+            ix => Each(ix, "privileged", v => v == "false", "puede tomar el control del nodo.", "false")
+        );
+        yield return new Rule(
+            "SEC-031",
+            "SQL Managed Instance sin endpoint público",
+            Severity.Critical,
+            Seguridad,
+            "network",
+            "Desactiva el endpoint público de datos y conéctate por la VNet.",
+            L + "azure-sql/managed-instance/public-endpoint-overview",
+            ix => Each(ix, "publicEndpoint", v => v == "false", "acepta conexiones desde Internet.", "false")
+        );
+        yield return new Rule(
+            "SEC-032",
+            "Clústeres de Databricks sin IP pública",
+            Severity.High,
+            Seguridad,
+            "network",
+            "Activa «secure cluster connectivity» al crear el área de trabajo.",
+            L + "databricks/security/network/classic/secure-cluster-connectivity",
+            ix => Each(ix, "noPublicIp", True, "sus nodos tienen IP pública.", "true")
+        );
+        yield return new Rule(
+            "REL-018",
+            "Pods con límites de recursos",
+            Severity.Medium,
+            Fiabilidad,
+            "availability",
+            "Define peticiones y límites de CPU y memoria en cada contenedor.",
+            L + "aks/developer-best-practices-resource-management",
+            ix => Each(ix, "resourceLimits", True, "puede dejar sin recursos al resto del nodo.", "true")
         );
     }
 

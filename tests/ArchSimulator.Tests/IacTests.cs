@@ -67,12 +67,25 @@ public class IacTests
                     "expressRouteGateway" => "ErGw1AZ",
                     "sqlDatabase" => i % 2 == 0 ? "BC_Gen5_4" : "BusinessCritical",
                     "postgres" => i % 2 == 0 ? "GP_Standard_D4ds_v5" : "General",
+                    "mysql" => i % 2 == 0 ? "GP_Standard_D4ads_v5" : "General",
+                    "sqlManagedInstance" => i % 2 == 0 ? "GP_Gen5" : "General Purpose",
+                    "fabric" => i % 2 == 0 ? "F64" : "grande",
+                    "dataExplorer" => i % 2 == 0 ? "Standard_E8ads_v5" : "mediano",
                     "redis" => i % 2 == 0 ? "Balanced_B5" : "B5",
                     "appService" => "P1v4",
                     "aiSearch" => $"S{i + 1}",
                     _ => "Standard_D4s_v5",
                 },
                 "retentionDays" => "90",
+                "addressPrefix" => "10.100.0.0/23",
+                "listenPorts" => i == 2 ? "443, 8000-8010" : "443,8080",
+                "managedPrivateEndpoints" => "Mi storage ñ, Mi sqlDatabase ñ, Mi containerApps ñ",
+                "namespace" => "tienda",
+                "serviceAccount" => "pedidos",
+                "vcores" => "8",
+                "storageGb" => "256",
+                "quotaGb" => "100",
+                "poolTb" => "2",
                 "initiatives" => "Benchmark, Diagnósticos",
                 _ => p.Type switch
                 {
@@ -100,8 +113,10 @@ public class IacTests
                     "serviceEndpoints=Microsoft.Storage, Microsoft.Sql",
                     $"delegation={d.Delegation ?? "Microsoft.Web/serverFarms"}"
                 ).Id;
-            if (d.Parents.Contains("foundryAccount"))
-                parent = made["foundryAccount"].Id;
+            foreach (var host in new[] { "foundryAccount", "aks", "containerApps", "virtualWan" })
+                // En el segundo diseño, el entorno de Container Apps no contiene aplicaciones.
+                if (d.Parents.Contains(host) && !(host == "containerApps" && i == 1))
+                    parent = made[host].Id;
             made[d.Id] = Add(
                 a,
                 d.Id,
@@ -116,7 +131,7 @@ public class IacTests
                     if (Value(p, d) is { Length: > 0 } v)
                         made[d.Id].Props[p.Key] = v;
         }
-        foreach (var os in new[] { "vm", "vmss", "appService", "functionApp" })
+        foreach (var os in new[] { "vm", "vmss", "appService", "functionApp", "containerInstance" })
             made[os].Props["os"] = i % 2 == 0 ? "linux" : "windows";
         if (!declared)
             made["functionApp"].Props["sku"] = "Premium";
@@ -143,6 +158,26 @@ public class IacTests
                 if (d.Ports.Length > 0 || d.Id is "vm" or "vmss")
                     Join(a, LinkKind.Traffic, made[lb], n, "port=443", "protocol=Tcp");
         }
+        // Un segundo hub con firewall y gateways dentro, y otra VNet conectada a él.
+        var hub = Add(a, "virtualHub", made["virtualWan"].Id, "hub-dos", "addressPrefix=10.102.0.0/23", $"routingIntent={(i == 1 ? "private" : "both")}");
+        Add(a, "azureFirewall", hub.Id, "fw-hub", "sku=Premium", "zones=3", "rules=Allow Tcp * * 443");
+        Add(a, "vpnGateway", hub.Id, "vpn-hub");
+        Add(a, "expressRouteGateway", hub.Id, "er-hub");
+        Join(a, LinkKind.Peering, v1, hub);
+        Join(a, LinkKind.Peering, hub, v2);
+        Join(a, LinkKind.Association, made["privateLinkService"], made["loadBalancer"]);
+        Join(a, LinkKind.PrivateEndpoint, Add(a, "privateEndpoint", pe.Id, "pe-pls"), made["privateLinkService"]);
+        Join(a, LinkKind.Association, made["pod"], user);
+        Join(a, LinkKind.Rbac, made["pod"], made["storage"], "role=Storage Blob Data Reader");
+        foreach (var x in new[] { "appService", "applicationGateway", "containerApp", "staticWebApp", "vm" })
+            Join(a, LinkKind.Traffic, made["trafficManager"], made[x], "port=443");
+        if (i == 0)
+            Join(
+                a,
+                LinkKind.VnetIntegration,
+                made["databricks"],
+                Add(a, "subnet", v1.Id, "s-databricks", "prefix=10.0.201.0/24", "delegation=Microsoft.Databricks/workspaces")
+            );
         Join(a, LinkKind.Diagnostics, made["appService"], made["appInsights"]);
         Join(a, LinkKind.Diagnostics, made["staticWebApp"], made["appInsights"]);
         Join(a, LinkKind.Traffic, made["staticWebApp"], made[i == 2 ? "containerApps" : "functionApp"], "port=443");
@@ -257,7 +292,7 @@ public class IacTests
         {
             var a = Everything(0);
             var left = IacExporter.Export(a, new(format)).Of(IacNoteKind.NotGenerated).Select(n => a.Find(n.ElementId)!.Service).Order();
-            Assert.Equal(["agentService", "entraId", "externalApi", "internet", "mcpServer", "onPremises"], left);
+            Assert.Equal(["agentService", "entraId", "externalApi", "internet", "mcpServer", "onPremises", "pod"], left);
         }
     }
 
@@ -413,7 +448,7 @@ public class IacTests
         {
             var bicep = Code(IacExporter.Export(arch, new(IacFormat.Bicep, SingleGroup: true)));
             Assert.DoesNotContain("targetScope = 'subscription'", bicep);
-            Assert.DoesNotContain("Microsoft.Resources/resourceGroups", bicep);
+            Assert.DoesNotContain("Microsoft.Resources/resourceGroups@", bicep);
             Assert.DoesNotContain("Microsoft.Authorization/locks", bicep);
             var tf = Code(IacExporter.Export(arch, new(IacFormat.Terraform, SingleGroup: true)));
             Assert.DoesNotContain("resource \"azurerm_resource_group\"", tf);
@@ -426,7 +461,7 @@ public class IacTests
     [Fact]
     public void Un_diseno_a_medias_tambien_se_exporta()
     {
-        for (var i = 0; i < 300; i++)
+        Parallel.For(0, 300, i =>
         {
             var a = Piece(i);
             foreach (var format in Formats)
@@ -434,6 +469,40 @@ public class IacTests
                 IacExporter.Export(a, new(format));
                 IacExporter.Export(a, new(format, SingleGroup: true));
             }
+        });
+    }
+
+    [Fact]
+    public void Cada_container_app_comparte_el_entorno()
+    {
+        var a = new Architecture();
+        var g = Add(a, "resourceGroup", null, "rg");
+        var e = Add(a, "containerApps", g.Id, "entorno");
+        var user = Add(a, "managedIdentity", g.Id, "id-app");
+        foreach (var name in new[] { "web", "api" })
+            Join(a, LinkKind.Association, user, Add(a, "containerApp", e.Id, name, "exposure=" + (name == "web" ? "external" : "internal"), "identity=user"));
+        var bicep = Code(IacExporter.Export(a, new(IacFormat.Bicep)));
+        Assert.Equal(2, bicep.Split("Microsoft.App/managedEnvironments@").Length);
+        Assert.Equal(3, bicep.Split("Microsoft.App/containerApps@").Length);
+        var tf = Code(IacExporter.Export(a, new(IacFormat.Terraform)));
+        Assert.Equal(2, tf.Split("\"azurerm_container_app_environment\"").Length);
+        Assert.Equal(3, tf.Split("resource \"azurerm_container_app\"").Length);
+    }
+
+    [Theory]
+    [InlineData("true", true)]
+    [InlineData("false", false)]
+    public void La_identidad_de_un_pod_es_una_credencial_federada(string workload, bool expected)
+    {
+        var a = new Architecture();
+        var g = Add(a, "resourceGroup", null, "rg");
+        var s = Add(a, "subnet", Add(a, "vnet", g.Id, "red").Id, "sub");
+        var pod = Add(a, "pod", Add(a, "aks", s.Id, "cluster", "workloadIdentity=" + workload).Id, "tienda", "namespace=web", "serviceAccount=tienda");
+        Join(a, LinkKind.Association, pod, Add(a, "managedIdentity", g.Id, "id-tienda"));
+        foreach (var format in Formats)
+        {
+            var code = Code(IacExporter.Export(a, new(format)));
+            Assert.Equal(expected, code.Contains("system:serviceaccount:web:tienda"));
         }
     }
 }

@@ -42,7 +42,8 @@
             }
             @if (_mode == Mode.Connect && A.Find(_active) is { } src)
             {
-                <path class="rubber" d="M@(N(src.X + src.W)) @(N(src.Y + Geometry.PortY(src.H, AutoLayout.TextSize(src)))) L@(N(_px)) @(N(_py))" />
+                var port = Geometry.Port(src) ?? (src.X + src.W, src.Y + Geometry.PortY(src.H, AutoLayout.TextSize(src)));
+                <path class="rubber" d="M@(N(port.Item1)) @(N(port.Item2)) L@(N(_px)) @(N(_py))" />
             }
             @if (State.Preview is null && State.SelectedLink is { } sl && VisibleLinks.Contains(sl))
             {

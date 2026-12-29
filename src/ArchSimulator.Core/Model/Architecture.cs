@@ -89,6 +89,10 @@ public sealed class Node
     public double W { get; set; }
     public double H { get; set; }
 
+    /// <summary>Un servicio que se puede abrir se dibuja como contenedor.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Open { get; set; }
+
     /// <summary>Formato del texto. Nulo: el predeterminado.</summary>
     public TextStyle? Text { get; set; }
 

@@ -143,4 +143,62 @@ public class GeometryTests
     [InlineData("v2", "v2 v2")]
     public void Nombre_de_la_siguiente_version(string name, string expected) =>
         Assert.Equal(expected, ArchSimulator.Shared.Pages.Home.NextName(name, ["Portal v3"]));
+
+    private static Architecture Cluster() =>
+        AutoLayout.Arrange(
+            new ArchBuilder("t").Node("v", "vnet").Node("s", "subnet", "v").Node("k", "aks", "s").Node("vm", "vm", "s").Node("fuera", "storage").Arch
+        );
+
+    [Fact]
+    public void Aks_sin_pods_sigue_siendo_un_icono()
+    {
+        var a = ArchJson.Deserialize(ArchJson.Serialize(Cluster()));
+        var k = a.Find("k")!;
+        Assert.False(AutoLayout.IsContainer(k));
+        Assert.Equal((AutoLayout.NodeW, AutoLayout.NodeH), (k.W, k.H));
+        Assert.DoesNotContain("open", ArchJson.Serialize(a));
+    }
+
+    [Fact]
+    public void Meter_un_pod_abre_el_cluster_y_aparta_lo_demas()
+    {
+        var a = Cluster();
+        var k = a.Find("k")!;
+        for (var i = 0; i < 6; i++)
+        {
+            var p = new Node
+            {
+                Id = "p" + i,
+                Service = "pod",
+                Name = "p" + i,
+                W = AutoLayout.NodeW,
+                H = AutoLayout.NodeH,
+            };
+            Assert.Equal(k, Geometry.DropTarget(a, "pod", k.X + 5, k.Y + 5));
+            a.Nodes.Add(p);
+            Geometry.PutInside(a, k, p);
+        }
+        Assert.True(AutoLayout.IsContainer(k));
+        bool Inside(Node n, Node box) => n.X >= box.X && n.Y >= box.Y && n.X + n.W <= box.X + box.W && n.Y + n.H <= box.Y + box.H;
+        bool Overlap(Node n, Node m) => n.X < m.X + m.W && m.X < n.X + n.W && n.Y < m.Y + m.H && m.Y < n.Y + n.H;
+        var pods = a.Nodes.Where(n => n.Service == "pod").ToList();
+        Assert.All(pods, p => Assert.True(Inside(p, k)));
+        Assert.All(pods, p => Assert.DoesNotContain(pods, q => q != p && Overlap(p, q)));
+        Assert.True(Inside(k, a.Find("s")!) && Inside(a.Find("s")!, a.Find("v")!) && Inside(a.Find("vm")!, a.Find("s")!));
+        Assert.False(Overlap(k, a.Find("vm")!));
+        Assert.False(Overlap(a.Find("v")!, a.Find("fuera")!));
+        // Con pods dentro no se puede cerrar: dejarían de verse.
+        Geometry.Close(a, k);
+        Assert.True(k.Open);
+        a.Nodes.RemoveAll(n => n.Service == "pod");
+        Geometry.Close(a, k);
+        Assert.False(AutoLayout.IsContainer(k));
+    }
+
+    [Fact]
+    public void Un_archivo_con_pods_se_abre_mostrandolos()
+    {
+        var a = ArchJson.Deserialize("""{"nodes":[{"id":"k","service":"aks","name":"k"},{"id":"p","service":"pod","name":"p","parent":"k"}]}""");
+        Assert.True(AutoLayout.IsContainer(a.Find("k")!));
+    }
 }

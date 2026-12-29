@@ -53,7 +53,7 @@ public partial class ArchCanvas
         }
         if (State.SelectedNode is { } s)
         {
-            if (!AutoLayout.IsContainer(s) && Math.Abs(x - s.X - s.W) < 14 && Math.Abs(y - s.Y - Geometry.PortY(s.H, AutoLayout.TextSize(s))) < 14)
+            if (Geometry.Port(s) is { } port && Math.Abs(x - port.X) < 14 && Math.Abs(y - port.Y) < 14)
             {
                 _mode = Mode.Connect;
                 _active = s.Id;
@@ -249,6 +249,8 @@ public partial class ArchCanvas
         }
         if (mode == Mode.Drag)
             n.Parent = target?.Id;
+        if (mode == Mode.Drag && target is { Open: false } && Geometry.Expandable(target))
+            Geometry.PutInside(A, target, n);
         Geometry.FitAncestors(A, n);
         State.Evaluate();
     }

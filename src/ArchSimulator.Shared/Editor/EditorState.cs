@@ -228,7 +228,9 @@ public sealed class EditorState
         var (w, h) = def.IsContainer
             ? service == "subnet"
                 ? (260d, 150d)
-                : (420d, 260d)
+                : def.Expandable
+                    ? (Geometry.OpenW, Geometry.OpenH)
+                    : (420d, 260d)
             : (AutoLayout.NodeW, AutoLayout.NodeH);
         Node node = null!;
         Mutate(a =>
@@ -241,18 +243,54 @@ public sealed class EditorState
                 Service = service,
                 Name = id,
                 Parent = parent,
+                Open = def.Expandable,
                 X = cx - w / 2,
                 Y = cy - h / 2,
                 W = w,
                 H = h,
             };
             a.Nodes.Add(node);
-            Geometry.FitAncestors(a, node);
+            if (a.Find(parent) is { Open: false } host && Geometry.Expandable(host))
+                Geometry.PutInside(a, host, node);
+            else
+                Geometry.FitAncestors(a, node);
         });
         Armed = null;
         Select(node.Id, true);
         return node;
     }
+
+    /// <summary>Añade lo que ejecuta un clúster de AKS o un entorno de Container Apps.</summary>
+    public void AddInside(string hostId)
+    {
+        if (Preview is not null || Arch.Find(hostId) is not { } host || Geometry.ChildOf(host) is not { } service)
+            return;
+        string id = "";
+        Mutate(a =>
+        {
+            id = a.NewId(service.ToLowerInvariant());
+            var node = new Node
+            {
+                Id = id,
+                Service = service,
+                Name = id,
+                W = AutoLayout.NodeW,
+                H = AutoLayout.NodeH,
+            };
+            a.Nodes.Add(node);
+            Geometry.PutInside(a, a.Find(hostId)!, node);
+        });
+        Select(id, true);
+    }
+
+    public void SetOpen(string id, bool open) =>
+        Mutate(a =>
+        {
+            if (open)
+                Geometry.Open(a, a.Find(id)!);
+            else
+                Geometry.Close(a, a.Find(id)!);
+        });
 
     public void Connect(string from, string to, LinkKind kind)
     {

@@ -493,18 +493,7 @@ internal static partial class Emitters
         Expr? zone = null;
         if (subnet is not null)
         {
-            var link = c
-                .Ix.LinksOf(n, LinkKind.DnsLink)
-                .Concat(c.Ix.LinksOf(n, LinkKind.Association))
-                .FirstOrDefault(l => Other(c, l, n) is { Service: "privateDnsZone" });
-            var node = link is null
-                ? c
-                    .Ix.Of("privateDnsZone")
-                    .FirstOrDefault(z => z.Get("zoneName")?.EndsWith("postgres.database.azure.com", StringComparison.OrdinalIgnoreCase) == true)
-                : Other(c, link, n);
-            if (link is not null)
-                c.Done(link);
-            zone = node is null ? c.NodeParam(n, "private_dns_zone_id", "identificador de la zona DNS privada del servidor.") : c.Id(node);
+            zone = ServerZone(c, n, "postgres.database.azure.com");
             access = null;
             c.Ignore(n, "publicNetworkAccess");
         }
@@ -517,20 +506,7 @@ internal static partial class Emitters
         }
         if (c.Bicep)
         {
-            object name,
-                tier;
-            if (sku is string s)
-            {
-                var parts = s.Split('_', 2);
-                name = parts[1];
-                tier = Pick(parts[0], ("B", "Burstable"), ("GP", "GeneralPurpose"), ("MO", "MemoryOptimized"))!;
-            }
-            else
-            {
-                var e = (Expr)sku;
-                name = e with { Code = $"substring({e.Code}, indexOf({e.Code}, '_') + 1)", Inner = null };
-                tier = e with { Code = $"{{ B: 'Burstable', GP: 'GeneralPurpose', MO: 'MemoryOptimized' }}[split({e.Code}, '_')[0]]", Inner = null };
-            }
+            var (name, tier) = SplitSku(sku);
             c.Arm(
                 n,
                 null,

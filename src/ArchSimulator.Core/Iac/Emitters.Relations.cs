@@ -16,6 +16,18 @@ internal static partial class Emitters
         ["acr"] = "registry",
         ["appService"] = "sites",
         ["functionApp"] = "sites",
+        ["logicApp"] = "sites",
+        ["dataFactory"] = "dataFactory",
+        ["mysql"] = "mysqlServer",
+        ["azureFiles"] = "file",
+        ["databricks"] = "databricks_ui_api",
+        ["fabric"] = "workspace",
+        ["dataExplorer"] = "cluster",
+        ["signalR"] = "signalr",
+        ["webPubSub"] = "webpubsub",
+        ["iotHub"] = "iotHub",
+        ["virtualDesktop"] = "connection",
+        ["batch"] = "batchAccount",
         ["staticWebApp"] = "staticSites",
         ["containerApps"] = "managedEnvironments",
         ["apim"] = "Gateway",
@@ -40,8 +52,17 @@ internal static partial class Emitters
         }
         foreach (var l in c.Ix.LinksOf(n, LinkKind.PrivateEndpoint).Where(l => Other(c, l, n) == target))
             c.Done(l);
+        if (target.Service == "logicApp" && target.Get("sku") == "Consumption")
+        {
+            Skip(c, n, "Logic Apps en el plan Consumption no admite private endpoints.");
+            return;
+        }
         var known = GroupIds.GetValueOrDefault(target.Service);
-        object group = c.Get(n, "groupId") ?? known ?? (object)c.NodeParam(n, "group_id", "subrecurso, por ejemplo blob o file.");
+        // Un Private Link Service propio no tiene subrecursos.
+        object? group =
+            target.Service == "privateLinkService"
+                ? null
+                : c.Get(n, "groupId") ?? known ?? (object)c.NodeParam(n, "group_id", "subrecurso, por ejemplo blob o file.");
         c.Ignore(n, "groupId");
         var manual = c.Get(n, "approval") is "pending" or "rejected";
         if (c.Get(n, "approval") == "rejected")
@@ -53,15 +74,22 @@ internal static partial class Emitters
         foreach (var l in links)
             c.Done(l);
         var zones = links.Select(l => Other(c, l, n)!).ToList();
-        if (zones.Count == 0)
+        if (zones.Count == 0 && group is not null)
             c.Partial(n, "Sin zona DNS privada conectada: el nombre del servicio seguirá apuntando a su IP pública.");
-        var id = c.Id(PrivateTarget(c, target));
+        // En Fabric, Private Link apunta a un recurso propio de cada área de trabajo, no a la capacidad.
+        var id =
+            target.Service == "fabric"
+                ? c.NodeParam(n, "fabric_private_link_id", "identificador del recurso Microsoft.Fabric/privateLinkServicesForFabric.")
+                : c.Id(PrivateTarget(c, target));
         if (c.Bicep)
         {
             var connection = A(
                 O(
                     ("name", "principal"),
-                    ("properties", O(("privateLinkServiceId", id), ("groupIds", A(group)), ("requestMessage", manual ? "ArchSimulator" : null)))
+                    (
+                        "properties",
+                        O(("privateLinkServiceId", id), ("groupIds", group is null ? null : A(group)), ("requestMessage", manual ? "ArchSimulator" : null))
+                    )
                 )
             );
             c.Arm(
@@ -113,7 +141,7 @@ internal static partial class Emitters
                     B(
                         ("name", "principal"),
                         ("private_connection_resource_id", id),
-                        ("subresource_names", A(group)),
+                        ("subresource_names", group is null ? null : A(group)),
                         ("is_manual_connection", manual),
                         ("request_message", manual ? "ArchSimulator" : null)
                     )
@@ -132,6 +160,15 @@ internal static partial class Emitters
                 continue;
             switch (l.Kind)
             {
+                case LinkKind.Peering when c.Has(from) && c.Has(to) && (from.Service == "virtualHub" || to.Service == "virtualHub"):
+                    HubConnection(c, l, from.Service == "virtualHub" ? to : from, from.Service == "virtualHub" ? from : to);
+                    break;
+                case LinkKind.Association when from.Service == "pod" && to.Service == "managedIdentity":
+                    PodIdentity(c, l, from, to);
+                    break;
+                case LinkKind.Association when to.Service == "pod" && from.Service == "managedIdentity":
+                    PodIdentity(c, l, to, from);
+                    break;
                 case LinkKind.Peering when c.Has(from) && c.Has(to):
                     Peering(c, l, from, to);
                     break;
@@ -146,6 +183,8 @@ internal static partial class Emitters
                     break;
             }
         }
+        foreach (var n in c.Ix.Of("dataFactory", "dataExplorer", "fabric"))
+            ManagedEndpoints(c, n);
         if (c.Options.SingleGroup)
             return;
         foreach (var g in c.Groups.Where(g => g.Node is not null))
@@ -288,7 +327,19 @@ internal static partial class Emitters
         "functionApp",
         "staticWebApp",
         "sqlDatabase",
+        "sqlManagedInstance",
+        "mysql",
         "recoveryVault",
+        "logicApp",
+        "dataFactory",
+        "databricks",
+        "dataExplorer",
+        "signalR",
+        "webPubSub",
+        "iotHub",
+        "virtualDesktop",
+        "batch",
+        "trafficManager",
     ];
 
     private static void Diagnostics(IacContext c, Link l, Node from, Node to)
@@ -300,7 +351,7 @@ internal static partial class Emitters
         var target = from.Service switch
         {
             "sqlDatabase" => c.Sym(from, "base"),
-            "containerApps" => c.Sym(from, "entorno"),
+            "containerApps" => EnvironmentOf(c, from),
             _ => c.Sym(from),
         };
         var symbol = c.LinkSym(l, "diagnostico");
@@ -359,6 +410,18 @@ internal static partial class Emitters
         ["Storage Blob Data Reader"] = "2a2b9908-6ea1-4ae2-8e65-a410df84e7d1",
         ["Storage Blob Data Contributor"] = "ba92f5b4-2d11-453d-a403-e96b0029c9fe",
         ["Storage Blob Data Owner"] = "b7e6dc6d-f1e8-4753-8033-0f276bb0955b",
+        ["Storage File Data SMB Share Reader"] = "aba4ae5f-2193-4029-9191-0cb91df5e314",
+        ["Storage File Data SMB Share Contributor"] = "0c867c2a-1d8c-454a-a3db-ab2ea1bdc8bb",
+        ["Storage File Data SMB Share Elevated Contributor"] = "a7264617-510b-434b-a828-9731dc254ea7",
+        ["Azure Batch Job Submitter"] = "48e5e92e-a480-4e71-aa9c-2778f4c13781",
+        ["Azure Batch Data Contributor"] = "6aaa78f1-f7de-44ca-8722-c64a23943cae",
+        ["SignalR App Server"] = "420fcaa2-552c-430f-98ca-3264be4806c7",
+        ["SignalR REST API Owner"] = "fd53cd77-2268-407a-8f46-7e7863d0f521",
+        ["SignalR Service Owner"] = "7e4f1700-ea5a-4f59-8f37-079cfe29dce3",
+        ["Web PubSub Service Owner"] = "12cf5a90-567b-43ae-8102-96cf46c7d9b4",
+        ["Web PubSub Service Reader"] = "bfb1c7d2-fb1a-466b-b2ba-aee63b92deaf",
+        ["IoT Hub Data Contributor"] = "4fc6c259-987e-4a07-842e-c321cc9d413f",
+        ["IoT Hub Data Reader"] = "b447c946-2db7-41ec-983d-d8bf3b1c77e3",
         ["Storage Queue Data Contributor"] = "974c5e8b-45b9-4653-ba55-5f855dd0fb88",
         ["Storage Table Data Contributor"] = "0a9a7e1f-b9d0-4cc4-a60d-0319b160aaa3",
         ["Azure Service Bus Data Receiver"] = "4f6d3b9b-027b-4f4c-9142-0e5a2a2247e0",
@@ -418,6 +481,9 @@ internal static partial class Emitters
             No("La identidad del agente se crea con el agente, fuera de este código.");
             return;
         }
+        // Un pod actúa con la identidad que tiene conectada.
+        if (from.Service == "pod" && c.Ix.Linked(from, LinkKind.Association, "managedIdentity").FirstOrDefault(c.Has) is { } own)
+            from = own;
         if (!c.Has(from))
         {
             No($"«{from.Name}» no se genera.");
@@ -428,7 +494,7 @@ internal static partial class Emitters
             No("Falta indicar el rol.");
             return;
         }
-        if (to.Service is "sqlDatabase" or "postgres" or "redis")
+        if (to.Service is "sqlDatabase" or "sqlManagedInstance" or "postgres" or "mysql" or "redis" or "dataExplorer")
         {
             No("Los permisos sobre los datos se dan dentro del propio servicio, no con roles de Azure.");
             return;

@@ -260,6 +260,20 @@ async (page) => {
   const dl = page.waitForEvent('download', { timeout: 6000 }).catch(() => null);
   await page.getByRole('button', { name: 'Descargar informe' }).click();
   const d = await dl; ok('descarga del informe', !!d, 'sin evento de descarga');
+
+  // Pods dentro de AKS
+  await bar('Nueva').click(); await settle();
+  await place('Virtual network', X + 70, Y + 80); await place('Subnet', X + 70, Y + 90); await place('Kubernetes', X + 70, Y + 100);
+  const kind = () => page.locator('[data-id="aks-1"]').getAttribute('class');
+  let k = await box('aks-1'); await page.mouse.click(k.x + 40, k.y + 14); await settle(); await tab('Propiedades');
+  ok('aks se dibuja como contenedor', (await kind()).startsWith('box'));
+  await page.getByRole('button', { name: 'Mostrar como icono' }).click(); await settle();
+  ok('aks vacío vuelve a ser un icono', (await kind()).startsWith('node'));
+  k = await box('aks-1'); await place('Pod de AKS', k.x + k.width / 2, k.y + 30);
+  k = await box('aks-1'); const pod = await box('pod-1');
+  ok('un pod abre el clúster y queda dentro', (await kind()).startsWith('box') && pod.x > k.x && pod.y > k.y && pod.x + pod.width < k.x + k.width && pod.y + pod.height < k.y + k.height, JSON.stringify([k, pod]));
+  await page.screenshot({ path: shots + '-pods.png' });
+
   ok('sin errores de página', errors.length === 0 && !(await page.locator('#blazor-error-ui').isVisible()), errors.join(' | '));
   return log.join('\n');
 }

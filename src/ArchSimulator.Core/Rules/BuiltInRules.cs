@@ -10,7 +10,7 @@ namespace ArchSimulator.Core.Rules;
 public static partial class BuiltInRules
 {
     private const string L = "https://learn.microsoft.com/azure/";
-    public static IReadOnlyList<IRule> All { get; } = [.. Network(), .. Security(), .. Reliability(), .. Platform(), .. Ai()];
+    public static IReadOnlyList<IRule> All { get; } = [.. Network(), .. Security(), .. Containers(), .. Reliability(), .. Platform(), .. Ai()];
 
     // ---- constructores de resultados
     private static Check Ok(params Node[] n) => new(RuleStatus.Pass, Ids(n), "");
@@ -35,7 +35,9 @@ public static partial class BuiltInRules
     }
 
     private static IEnumerable<Check> Each(ArchIndex ix, string key, Func<string, bool> ok, string bad, string? fix, params string[] services) =>
-        (services.Length > 0 ? ix.Of(services) : ix.Arch.Nodes.Where(n => ix.Def(n)?.Prop(key) is not null)).Select(n => Prop(ix, n, key, ok, bad, fix));
+        (services.Length > 0 ? ix.Of(services) : ix.Arch.Nodes.Where(n => ix.Def(n)?.Prop(key) is not null))
+            .Where(n => ix.Applies(n, key))
+            .Select(n => Prop(ix, n, key, ok, bad, fix));
 
     private static bool True(string v) => v == "true";
 
@@ -51,8 +53,7 @@ public static partial class BuiltInRules
 
     private static bool HasAi(ArchIndex ix) => ix.Of("foundryModel", "agentService", "foundryAccount").Any();
 
-    private static readonly string[] Compute = ["vm", "vmss", "aks", "appService", "functionApp", "containerApps"];
-    private static readonly string[] Data = ["sqlDatabase", "postgres", "cosmosDb", "storage"];
+    private static readonly string[] Compute = ["vm", "vmss", "aks", "appService", "functionApp", "containerApps", "containerInstance"];
 
     private static bool Encrypts(string v) => v is "1.2" or "1.3";
 }

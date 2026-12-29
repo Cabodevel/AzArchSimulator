@@ -26,23 +26,29 @@ public sealed partial class TraceEngine
             Add("DNS", HopStatus.Pass, $"Dirección on-premises {Cidr.Ip(ip.Value)}", $"Se toma una dirección de {c[0]}.", dst.Id);
             return true;
         }
-        if (
-            def is null
-            || def.IsContainer && dst.Service != "foundryAccount"
-            || def.Placement == Placement.None && dst.Service is not ("foundryProject" or "foundryModel" or "agentService")
-        )
+        if (def is null || def.IsGroup || def.Placement == Placement.None && dst.Service is not ("foundryProject" or "foundryModel" or "agentService"))
         {
-            Add("DNS", HopStatus.Fail, $"{dst.Name} no recibe tráfico", "Elige un recurso con endpoint de red.", dst.Id);
+            Add(
+                "DNS",
+                HopStatus.Fail,
+                $"{dst.Name} no recibe tráfico",
+                def is { Ports.Length: > 0, Parents: [var parent, ..] }
+                    ? $"Solo funciona dentro de {ServiceCatalog.Get(parent).Name}. Colócalo en uno."
+                    : "Elige un recurso con endpoint de red.",
+                dst.Id
+            );
             return false;
         }
 
+        if (dst.Service == "privateLinkService")
+            return ResolveLinkService(src, dst, out ip, out pe);
         if (ix.Subnet(dst) is { } ds)
         {
             if (src.Origin is Origin.Internet or Origin.AzurePublic)
             {
-                if (dst.Get("publicIp") is null && def.Prop("publicIp") is not null)
+                if (!_published && dst.Get("publicIp") is null && def.Prop("publicIp") is not null)
                     return Missing("DNS", dst, "publicIp", $"No se ha declarado si {dst.Name} tiene IP pública.");
-                if (dst.Get("publicIp") != "true")
+                if (!_published && dst.Get("publicIp") != "true")
                 {
                     Add(
                         "DNS",
@@ -65,6 +71,12 @@ public sealed partial class TraceEngine
         if (def.Placement == Placement.Injected)
         {
             Add("DNS", HopStatus.Fail, $"{dst.Name} no está en ninguna subnet", "Este servicio solo existe dentro de una subnet. Colócalo en una.", dst.Id);
+            return false;
+        }
+
+        if (dst.Get("publicIp") == "false" && def.Prop("publicNetworkAccess") is null)
+        {
+            Add("DNS", HopStatus.Fail, $"{dst.Name} no tiene dirección", "No tiene IP pública ni está en una subnet: nadie puede conectarse.", dst.Id);
             return false;
         }
 
@@ -121,6 +133,35 @@ public sealed partial class TraceEngine
             "Resuelve a la dirección pública, no al private endpoint",
             $"{dst.Name} tiene private endpoint, pero {(dnsVnet is null ? "el origen no llega a una zona DNS privada" : $"{dnsVnet.Name} no está enlazada a {string.Join(" ni ", zones.Take(3))}")}. El tráfico saldrá por el endpoint público.",
             [dst.Id, .. pes.Select(p => p.Id)]
+        );
+        return true;
+    }
+
+    /// <summary>Un Private Link Service propio solo se alcanza por un private endpoint del consumidor.</summary>
+    private bool ResolveLinkService(Source src, Node dst, out uint? ip, out Node? pe)
+    {
+        ip = null;
+        pe = src.Origin is Origin.Internet or Origin.AzurePublic
+            ? null
+            : ix.PrivateEndpointsOf(dst).OrderByDescending(p => ix.Vnet(p) == src.Vnet).FirstOrDefault(p => ix.IpOf(p) is not null);
+        if (pe is null)
+        {
+            Add(
+                "DNS",
+                HopStatus.Fail,
+                $"{dst.Name} solo se alcanza por private endpoint",
+                "Crea un private endpoint en la red del consumidor y conéctalo con este servicio.",
+                dst.Id
+            );
+            return false;
+        }
+        ip = ix.IpOf(pe);
+        Add(
+            "DNS",
+            HopStatus.Pass,
+            $"Dirección de {pe.Name}: {Cidr.Ip(ip!.Value)}",
+            "Private Link Service no crea ningún registro DNS: usa la IP o un registro propio.",
+            pe.Id
         );
         return true;
     }

@@ -319,4 +319,170 @@ public class TraceTests
             .Link(Traffic, "vm", "s", "port=443");
         Assert.Equal(TraceOutcome.Allowed, Run(b, "vm", "s").Outcome);
     }
+
+    /// <summary>Dos VNets y una sede unidas por una Virtual WAN de dos hubs.</summary>
+    private static ArchBuilder Wan(string sku = "Standard", string? intent = null, string rules = "Allow Tcp 10.1.0.0/16 10.2.0.0/16 443")
+    {
+        var b = new ArchBuilder("t")
+            .Node("w", "virtualWan", null, null, "sku=" + sku)
+            .Node("h1", "virtualHub", "w", null, "addressPrefix=10.100.0.0/23", "routingIntent=" + (intent ?? "none"))
+            .Node("h2", "virtualHub", "w", null, "addressPrefix=10.101.0.0/23", "routingIntent=" + (intent ?? "none"))
+            .Node("gw", "vpnGateway", "h2")
+            .Node("sede", "onPremises", null, null, "cidr=192.168.0.0/16")
+            .Node("v1", "vnet", null, null, "addressSpace=10.1.0.0/16")
+            .Node("s1", "subnet", "v1", null, "prefix=10.1.0.0/24", "defaultOutboundAccess=disabled")
+            .Node("a", "vm", "s1", null, "listenPorts=443")
+            .Node("v2", "vnet", null, null, "addressSpace=10.2.0.0/16")
+            .Node("s2", "subnet", "v2", null, "prefix=10.2.0.0/24")
+            .Node("b", "vm", "s2", null, "listenPorts=443")
+            .Node("web", "externalApi")
+            .Link(Peering, "v1", "h1")
+            .Link(Peering, "h2", "v2")
+            .Link(Traffic, "sede", "gw");
+        if (intent is not null)
+            b.Node("f1", "azureFirewall", "h1", null, "rules=" + rules).Node("f2", "azureFirewall", "h2", null, "rules=" + rules);
+        return b;
+    }
+
+    [Fact]
+    public void Virtual_wan_une_vnets_de_hubs_distintos()
+    {
+        var r = Run(Wan(), "a", "b");
+        Passes(r);
+        Assert.Equal(["a", "h1", "h2", "b"], r.Path);
+        Passes(Run(Wan(), "b", "a"));
+    }
+
+    [Fact]
+    public void Virtual_wan_basic_no_une_vnets() => Assert.NotEqual(TraceOutcome.Allowed, Run(Wan("Basic"), "a", "b").Outcome);
+
+    [Fact]
+    public void Virtual_wan_llega_a_la_sede()
+    {
+        Passes(Run(Wan(), "a", "sede"));
+        Passes(Run(Wan(), "sede", "a"));
+        Passes(Run(Wan(), "sede", "gw"));
+    }
+
+    [Fact]
+    public void Una_sede_sin_conectar_con_el_mismo_rango_no_se_alcanza() =>
+        Stops(Run(Wan().Node("otra", "onPremises", null, null, "cidr=192.168.0.0/16"), "a", "otra"), HopStatus.Fail, "Ruta", "ninguna red");
+
+    [Fact]
+    public void Routing_intent_pasa_por_los_firewalls()
+    {
+        var r = Run(Wan(intent: "private"), "a", "b");
+        Passes(r);
+        Assert.Equal(["a", "h1", "f1", "h2", "f2", "b"], r.Path);
+        Stops(Run(Wan(intent: "private", rules: "Allow Tcp 10.1.0.0/16 10.2.0.0/16 22"), "a", "b"), HopStatus.Fail, "Firewall", "denegación por defecto");
+    }
+
+    [Fact]
+    public void Routing_intent_de_internet_da_salida_por_el_hub()
+    {
+        var r = Run(Wan(intent: "both", rules: "Allow Https * * 443"), "a", "web");
+        Assert.Contains("f1", r.Path);
+        Assert.DoesNotContain("f2", r.Path);
+    }
+
+    /// <summary>Clúster con dos pods, junto a una VM de la misma VNet.</summary>
+    private static ArchBuilder Pods(string? exposure = "clusterIP", string ports = "listenPorts=443") =>
+        new ArchBuilder("t")
+            .Node("i", "internet")
+            .Node("v", "vnet", null, null, "addressSpace=10.0.0.0/16")
+            .Node("s", "subnet", "v", null, "prefix=10.0.1.0/24", "defaultOutboundAccess=enabled")
+            .Node("vm", "vm", "s", null, "listenPorts=443")
+            .Node("k", "aks", "s")
+            .Node("p1", "pod", "k")
+            .Node("p2", "pod", "k", null, exposure is null ? [ports] : ["exposure=" + exposure, ports]);
+
+    [Fact]
+    public void Entre_pods_el_trafico_no_sale_del_cluster()
+    {
+        var r = Run(Pods(), "p1", "p2");
+        Passes(r);
+        Assert.Equal(["p1", "k", "p2"], r.Path);
+        Assert.Equal(TraceOutcome.Blocked, Run(Pods(ports: "listenPorts=8080"), "p1", "p2").Outcome);
+    }
+
+    [Theory]
+    [InlineData("clusterIP", "vm", TraceOutcome.Blocked)]
+    [InlineData("internalLoadBalancer", "vm", TraceOutcome.Allowed)]
+    [InlineData("internalLoadBalancer", "i", TraceOutcome.Blocked)]
+    [InlineData("public", "i", TraceOutcome.Allowed)]
+    [InlineData(null, "vm", TraceOutcome.Indeterminate)]
+    public void La_publicacion_de_un_pod_decide_quien_llega(string? exposure, string from, TraceOutcome expected)
+    {
+        var r = Run(Pods(exposure), from, "p2");
+        Assert.True(r.Outcome == expected, string.Join("\n", r.Hops));
+    }
+
+    [Fact]
+    public void Un_pod_sale_con_la_red_de_su_cluster()
+    {
+        var r = Run(Pods(), "p1", "vm");
+        Passes(r);
+        Assert.Equal(TraceOutcome.Blocked, Run(new ArchBuilder("t").Node("p", "pod").Node("i", "internet"), "i", "p").Outcome);
+    }
+
+    [Theory]
+    [InlineData("external", TraceOutcome.Allowed)]
+    [InlineData("internal", TraceOutcome.Blocked)]
+    [InlineData("none", TraceOutcome.Blocked)]
+    public void La_entrada_de_una_container_app_decide_quien_llega(string exposure, TraceOutcome expected)
+    {
+        var b = new ArchBuilder("t")
+            .Node("i", "internet")
+            .Node("e", "containerApps", null, null, "publicNetworkAccess=enabled")
+            .Node("a", "containerApp", "e", null, "exposure=" + exposure);
+        var r = Run(b, "i", "a");
+        Assert.True(r.Outcome == expected, string.Join("\n", r.Hops));
+    }
+
+    [Fact]
+    public void Private_link_service_se_alcanza_por_private_endpoint()
+    {
+        ArchBuilder Pls(bool endpoint, bool balancer)
+        {
+            var b = new ArchBuilder("t")
+                .Node("v", "vnet", null, null, "addressSpace=10.0.0.0/16")
+                .Node("s", "subnet", "v", null, "prefix=10.0.1.0/24")
+                .Node("vm", "vm", "s")
+                .Node("pe", "privateEndpoint", "s")
+                .Node("w", "vnet", null, null, "addressSpace=10.0.0.0/16")
+                .Node("t", "subnet", "w", null, "prefix=10.0.1.0/24")
+                .Node("pls", "privateLinkService", "t")
+                .Node("lb", "loadBalancer", "t", null, "sku=Standard");
+            if (endpoint)
+                b.Link(PrivateEndpoint, "pe", "pls");
+            return balancer ? b.Link(Association, "pls", "lb") : b;
+        }
+        // Las dos redes comparten rango a propósito: Private Link no las une.
+        Passes(Run(Pls(true, true), "vm", "pls"));
+        Stops(Run(Pls(false, true), "vm", "pls"), HopStatus.Fail, "DNS", "private endpoint");
+        Stops(Run(Pls(true, false), "vm", "pls"), HopStatus.Fail, "Private Link Service", "Load Balancer");
+    }
+
+    [Fact]
+    public void Traffic_manager_solo_responde_dns()
+    {
+        var b = new ArchBuilder("t").Node("i", "internet").Node("t", "trafficManager").Node("a", "appService", null, null, "publicNetworkAccess=enabled");
+        Assert.Equal(TraceOutcome.Blocked, Run(b, "i", "t").Outcome);
+        b.Link(Traffic, "t", "a");
+        Passes(Run(b, "i", "t"));
+        Passes(Run(b, "t", "a"));
+    }
+
+    [Theory]
+    [InlineData("true", "storage", TraceOutcome.Allowed)]
+    [InlineData("false", "storage", TraceOutcome.Blocked)]
+    [InlineData("true", "otra", TraceOutcome.Blocked)]
+    public void Data_factory_llega_por_managed_private_endpoint(string managed, string list, TraceOutcome expected)
+    {
+        var b = new ArchBuilder("t")
+            .Node("df", "dataFactory", null, null, "managedVnet=" + managed, "managedPrivateEndpoints=" + list)
+            .Node("st", "storage", null, "storage", "publicNetworkAccess=disabled");
+        var r = new TraceEngine(b.Arch).Trace(new("df", "st", CheckIdentity: false));
+        Assert.True(r.Outcome == expected, string.Join("\n", r.Hops));
+    }
 }

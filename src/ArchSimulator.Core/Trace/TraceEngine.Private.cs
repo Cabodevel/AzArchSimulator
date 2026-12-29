@@ -28,6 +28,8 @@ public sealed partial class TraceEngine
             }
             Visit(gw.Gateway);
             Add("Ruta", HopStatus.Pass, $"Entra por {gw.Gateway.Name}", "La red on-premises anuncia sus rangos por el gateway.", gw.Gateway.Id);
+            if (ix.Ancestor(gw.Gateway, "virtualHub") is { } gh && !ThroughHubs(src, gh, ix.HubOf(tv)!.Value.Hub, target, dip))
+                return false;
             if (ix.Subnet(gw.Gateway) is { } gs && !Forward(src, gs, target, dip, true))
                 return false;
         }
@@ -122,6 +124,23 @@ public sealed partial class TraceEngine
                     subnet = next!;
                     transited = true;
                     continue;
+                case "VirtualHub":
+                    var gateway =
+                        target.Service == "onPremises"
+                            ? Routing.Gateways(ix, ix.Vnet(subnet)!).Select(g => g.Gateway).FirstOrDefault(g => Routing.OnPremOf(ix, g).Contains(target))
+                            : null;
+                    var last = gateway is null ? ix.HubOf(ix.Vnet(target))?.Hub : ix.Ancestor(gateway, "virtualHub");
+                    if (last is null)
+                    {
+                        Add("Ruta", HopStatus.Fail, title, "Virtual WAN no conoce ninguna red que llegue al destino.", subnet.Id, r.Via!.Id);
+                        return false;
+                    }
+                    Add("Ruta", HopStatus.Pass, title, $"Ruta de BGP: el router de {r.Via!.Name} conoce el destino.", subnet.Id, r.Via.Id);
+                    if (!ThroughHubs(src, r.Via, last, target, dip))
+                        return false;
+                    if (gateway is not null)
+                        Visit(gateway);
+                    return true;
                 case "VirtualNetworkGateway":
                     if (target.Service == "onPremises")
                     {
@@ -156,6 +175,57 @@ public sealed partial class TraceEngine
         }
         Add("Ruta", HopStatus.Fail, "Bucle de enrutamiento", "Las rutas devuelven el tráfico a los mismos equipos.", subnet.Id);
         return false;
+    }
+
+    /// <summary>Camino por los hubs de Virtual WAN. Con routing intent, cada hub inspecciona el tráfico privado.</summary>
+    private bool ThroughHubs(Source src, Node first, Node last, Node target, uint dip)
+    {
+        if (ix.Ancestor(first, "virtualWan") is { } wan)
+        {
+            if (wan.Get("sku") is null)
+                return Missing("Virtual WAN", wan, "sku", "El tipo Basic no comunica VNets entre sí ni admite ExpressRoute: declara cuál es.");
+        }
+        else
+        {
+            Add("Virtual WAN", HopStatus.Fail, $"{first.Name} no está en ninguna Virtual WAN", "Coloca el hub dentro de una.", first.Id);
+            return false;
+        }
+        foreach (var hub in new[] { first, last }.Distinct())
+        {
+            Visit(hub);
+            var firewall = ix.Children(hub).FirstOrDefault(n => n.Service == "azureFirewall");
+            switch (hub.Get("routingIntent"))
+            {
+                case null when firewall is not null:
+                    return Missing("Virtual WAN", hub, "routingIntent", $"{hub.Name} tiene un firewall, pero no se ha declarado qué tráfico pasa por él.");
+                case "private" or "both":
+                    if (firewall is null)
+                    {
+                        Add(
+                            "Virtual WAN",
+                            HopStatus.Fail,
+                            "Routing intent sin firewall",
+                            $"{hub.Name} envía el tráfico privado a un firewall que no existe.",
+                            hub.Id
+                        );
+                        return false;
+                    }
+                    Visit(firewall);
+                    if (!FirewallAllows(src, firewall, target, dip))
+                        return false;
+                    break;
+                default:
+                    Add(
+                        "Virtual WAN",
+                        HopStatus.Pass,
+                        $"{hub.Name} reenvía el tráfico",
+                        "Sin routing intent para el tráfico privado: nada lo inspecciona.",
+                        hub.Id
+                    );
+                    break;
+            }
+        }
+        return true;
     }
 
     private bool Transit(Link peering)
@@ -229,7 +299,11 @@ public sealed partial class TraceEngine
             _appliances.Add((nva, false));
             return true;
         }
+        return FirewallAllows(src, nva, target, dip);
+    }
 
+    private bool FirewallAllows(Source src, Node nva, Node target, uint? dip)
+    {
         if (nva.Get("rules") is null)
             return Missing("Firewall", nva, "rules", $"No se han declarado las reglas de {nva.Name}.");
         // Azure Firewall evalúa primero las reglas de red y después las de aplicación; sin coincidencia, deniega.
