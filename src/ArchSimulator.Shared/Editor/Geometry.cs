@@ -1,0 +1,128 @@
+using ArchSimulator.Core.Catalog;
+using ArchSimulator.Core.Model;
+
+namespace ArchSimulator.Shared.Editor;
+
+/// <summary>Posición, tamaño y contención de los elementos en el lienzo.</summary>
+public static class Geometry
+{
+    public static bool Contains(Node n, double x, double y) => x >= n.X && x <= n.X + n.W && y >= n.Y && y <= n.Y + n.H;
+
+    public static int Depth(Architecture a, Node n)
+    {
+        var d = 0;
+        for (var p = a.Find(n.Parent); p is not null; p = a.Find(p.Parent))
+            d++;
+        return d;
+    }
+
+    public static IEnumerable<Node> Descendants(Architecture a, Node n)
+    {
+        foreach (var c in a.Nodes.Where(c => c.Parent == n.Id).ToList())
+        {
+            yield return c;
+            foreach (var g in Descendants(a, c))
+                yield return g;
+        }
+    }
+
+    /// <summary>Contenedor más interno bajo el punto que admite el servicio.</summary>
+    public static Node? DropTarget(Architecture a, string service, double x, double y, Node? moving = null)
+    {
+        var skip = moving is null ? [] : Descendants(a, moving).Append(moving).ToHashSet();
+        return a
+            .Nodes.Where(n => AutoLayout.IsContainer(n) && !skip.Contains(n) && Contains(n, x, y) && ServiceCatalog.CanContain(n.Service, service))
+            .OrderByDescending(n => Depth(a, n))
+            .ThenBy(n => n.W * n.H)
+            .FirstOrDefault();
+    }
+
+    public static void Move(Architecture a, Node n, double dx, double dy, IEnumerable<Annotation>? carried = null)
+    {
+        foreach (var x in carried ?? [])
+            x.Shift(dx, dy);
+        var moved = Descendants(a, n).Append(n).ToList();
+        foreach (var c in moved)
+        {
+            c.X += dx;
+            c.Y += dy;
+        }
+        // Una línea con los dos extremos dentro de lo que se mueve conserva su forma.
+        var ids = moved.Select(c => c.Id).ToHashSet();
+        foreach (var l in a.Links.Where(l => l.Route is { Bends.Count: > 0 } && ids.Contains(l.From) && ids.Contains(l.To)))
+            l.Route = l.Route! with { Bends = [.. l.Route.Bends.Select(b => new LinkBend(b.X + dx, b.Y + dy))] };
+    }
+
+    public static void FitAncestors(Architecture a, Node n)
+    {
+        for (var (c, p) = (n, a.Find(n.Parent)); p is not null; (c, p) = (p, a.Find(p.Parent)))
+        {
+            var x = Math.Min(p.X, c.X - AutoLayout.Pad);
+            var y = Math.Min(p.Y, c.Y - AutoLayout.Header(p));
+            p.W = Math.Max(p.X + p.W, c.X + c.W + AutoLayout.Pad) - x;
+            p.H = Math.Max(p.Y + p.H, c.Y + c.H + AutoLayout.Pad) - y;
+            p.X = x;
+            p.Y = y;
+        }
+    }
+
+    public const double MinScale = .8,
+        MaxScale = 4;
+
+    /// <summary>Lado del icono: lo que queda del nodo tras el margen y las dos líneas de texto.</summary>
+    public static double IconSize(double h, double text) => Math.Max(16, h - 8 - 3 * text);
+
+    /// <summary>Altura del centro del icono, donde está el punto de conexión.</summary>
+    public static double PortY(double h, double text) => 8 + IconSize(h, text) / 2;
+
+    /// <summary>Lleva la esquina inferior derecha hacia el punto. Los iconos mantienen la proporción.</summary>
+    public static void Resize(Architecture a, Node n, double x, double y)
+    {
+        if (!AutoLayout.IsContainer(n))
+        {
+            var (w, h) = BaseSize(AutoLayout.TextSize(n));
+            var s = Math.Clamp(Math.Max((x - n.X) / w, (y - n.Y) / h), MinScale, MaxScale);
+            n.W = w * s;
+            n.H = h * s;
+            return;
+        }
+        var kids = a.Nodes.Where(c => c.Parent == n.Id).ToList();
+        n.W = Math.Max(x - n.X, Math.Max(140, kids.Count == 0 ? 0 : kids.Max(c => c.X + c.W) + 8 - n.X));
+        n.H = Math.Max(y - n.Y, Math.Max(80, kids.Count == 0 ? 0 : kids.Max(c => c.Y + c.H) + 8 - n.Y));
+    }
+
+    /// <summary>Tamaño de un icono sin escalar. Con más texto se ensancha para que el nombre siga cabiendo.</summary>
+    private static (double W, double H) BaseSize(double text) =>
+        (AutoLayout.NodeW * Math.Max(1, text / TextStyle.DefaultSize), AutoLayout.NodeH + 3 * (text - TextStyle.DefaultSize));
+
+    /// <summary>Cambia el formato y hace sitio al texto: el icono no encoge y el título no tapa el contenido.</summary>
+    public static void SetText(Architecture a, Node n, TextStyle? style)
+    {
+        var before = AutoLayout.TextSize(n);
+        style = style?.Clean();
+        n.Text = style == new TextStyle() ? null : style;
+        var after = AutoLayout.TextSize(n);
+        if (before == after)
+            return;
+        if (AutoLayout.IsContainer(n))
+        {
+            n.W = Math.Max(n.W, AutoLayout.TitleWidth(n));
+            foreach (var c in a.Nodes.Where(c => c.Parent == n.Id).ToList())
+                FitAncestors(a, c);
+        }
+        else
+        {
+            var width = BaseSize(after).W / BaseSize(before).W;
+            n.X -= n.W * (width - 1) / 2;
+            n.W *= width;
+            n.H += 3 * (after - before);
+        }
+        FitAncestors(a, n);
+    }
+
+    /// <summary>Separación entre el centro del icono y el inicio automático de sus líneas.</summary>
+    public static double Reach(Node n) => AutoLayout.IsContainer(n) ? 30 : Math.Max(20, IconSize(n.H, AutoLayout.TextSize(n)) / 2 + 10);
+
+    public static (double X, double Y) Center(Node n) =>
+        (n.X + n.W / 2, n.Y + (AutoLayout.IsContainer(n) ? 6 + AutoLayout.TextSize(n) * .75 : PortY(n.H, AutoLayout.TextSize(n)) + 6));
+}

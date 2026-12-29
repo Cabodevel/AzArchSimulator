@@ -1,53 +1,125 @@
 # ArchSimulator
 
-Simulador de arquitecturas de Azure: colocas servicios, los conectas, trazas tráfico salto a salto y obtienes los gaps que faltan para producción. Una IA puede proponer cambios, crear el diseño desde un documento y revisarlo.
+[![CI](https://github.com/Cabodevel/AzArchSimulator/actions/workflows/ci.yml/badge.svg)](https://github.com/Cabodevel/AzArchSimulator/actions/workflows/ci.yml)
+[![Seguridad](https://github.com/Cabodevel/AzArchSimulator/actions/workflows/security.yml/badge.svg)](https://github.com/Cabodevel/AzArchSimulator/actions/workflows/security.yml)
+[![Licencia: Sustainable Use](https://img.shields.io/badge/licencia-Sustainable%20Use-blue)](LICENSE.md)
 
-Un motor de reglas decide el veredicto. La IA solo propone y nada se aplica sin tu aprobación. Valida el diseño declarado, no un despliegue real, y no sustituye una auditoría.
+Un «Packet Tracer» para Azure: dibujas una arquitectura, trazas el tráfico salto a salto y ves qué le falta para estar lista para producción. Funciona en Windows y en el navegador.
 
-## Preparar
+*English: an Azure architecture simulator with traffic tracing and enterprise-readiness checks. The interface is in Spanish.*
 
-Necesitas el SDK de .NET 10 o posterior y, para la app de Windows, `dotnet workload install maui-windows`. Descarga una vez los iconos oficiales (su licencia solo permite usarlos en diagramas, formación y documentación):
+![Traza de una App Service a una base de datos SQL por private endpoint](docs/img/traza.png)
+
+## Qué hace
+
+- **Dibuja** con 59 elementos de Azure, incluidos sus contenedores: suscripción, resource group, VNet y subnet.
+- **Traza el tráfico** entre dos elementos: DNS, NSG, rutas, peering, firewall, private endpoint, puerto, cifrado, identidad y retorno. Si no llega, dice en qué salto se corta y por qué.
+- **Valida el diseño** con reglas de seguridad, fiabilidad, operación, rendimiento y coste, basadas en Well-Architected y Landing Zones, incluida la seguridad de agentes de IA. Muchos fallos se arreglan con un clic.
+- **Relaciona los gaps** con ISO 27001, ENS, NIS2 y DORA, de forma orientativa, y descarga un informe.
+- **Admite tus reglas**, escritas en YAML.
+- **Usa IA si quieres** para proponer cambios, crear el diseño desde un documento (DOCX, PDF, Markdown o TXT) o revisarlo.
+- **Presenta** con notas, globos, formas y pasos numerados, y exporta a PNG, con o sin fondo.
+
+Un motor de reglas decide el veredicto. La IA solo propone y nada se aplica sin tu aprobación. Se evalúa el diseño que declaras, no un despliegue real: no sustituye una auditoría.
+
+![Validación con un fallo crítico y su arreglo](docs/img/validacion.png)
+
+## Instalar
+
+### Descargar para Windows
+
+Descarga el ZIP de la última versión en [Releases](https://github.com/Cabodevel/AzArchSimulator/releases), descomprímelo entero y abre `ArchSimulator.exe`. No necesita .NET; sí WebView2, incluido en Windows 11. El ejecutable no está firmado, así que Windows puede mostrar un aviso la primera vez.
+
+### Compilar desde el código
+
+Necesitas [Git](https://git-scm.com/), el [SDK de .NET 10](https://dotnet.microsoft.com/download) o posterior y [PowerShell 7](https://learn.microsoft.com/powershell/scripting/install/installing-powershell).
 
 ```powershell
+git clone https://github.com/Cabodevel/AzArchSimulator.git
+cd AzArchSimulator
 pwsh scripts/Get-AzureIcons.ps1
 ```
 
+El último comando descarga los iconos oficiales de Azure, que no se guardan en este repositorio: son de Microsoft y solo se pueden usar en diagramas, formación y documentación. Sin ellos la aplicación funciona, pero no muestra los iconos.
+
+#### Web local
+
+```powershell
+dotnet run --project src/ArchSimulator.Web
+```
+
+Abre <http://localhost:5166>. Solo se puede acceder desde tu equipo.
+
+#### Aplicación de Windows
+
+```powershell
+dotnet workload install maui-windows
+pwsh scripts/Publish-Windows.ps1
+```
+
+El ejecutable queda en `artifacts/windows/ArchSimulator.exe`. Necesita WebView2, incluido en Windows 11.
+
+En Windows, las dos versiones comparten los proyectos, guardados en `%LOCALAPPDATA%\ArchSimulator`.
+
 ## Usar
 
-| Versión | Comando |
+### Primeros pasos
+
+1. Elige una de las plantillas de la pantalla inicial, por ejemplo «Web zonal con PaaS privado».
+2. Pulsa **Trazar tráfico** y elige origen y destino. Desmarca «Comprobar identidad» para ver solo la red.
+3. Abre **Validación** para ver los gaps. Cada uno explica qué hacer y enlaza la documentación.
+4. Cambia algo, como permitir el acceso público de la base de datos, y observa el veredicto.
+
+### Editar
+
+| Para | Haz esto |
 |---|---|
-| Web local | `dotnet run --project src/ArchSimulator.Web` y abre http://localhost:5166 |
-| Windows | `dotnet run --project src/ArchSimulator -f net10.0-windows10.0.19041.0` |
-| Ejecutable de Windows | `pwsh scripts/Publish-Windows.ps1` deja la app en `artifacts/windows` |
+| Colocar un servicio | Elígelo en la paleta y haz clic en el lienzo. Arrástralo dentro o fuera de una VNet o subnet. |
+| Conectar | Selecciona un icono y arrastra su punto lateral hasta otro. Desde un contenedor, arrastra con Mayús. |
+| Cambiar el tamaño | Arrastra la esquina inferior derecha del elemento seleccionado. |
+| Modificar una línea | Selecciónala y arrastra sus extremos o los puntos pequeños para curvarla. Doble clic quita una curva. |
+| Dar formato al texto | En «Propiedades», para iconos, contenedores y líneas. Puedes copiarlo a todos los de su clase. |
+| Anotar | Primer grupo de la paleta. Doble clic para escribir. La punta de un globo o flecha sigue al icono donde la sueltes. |
+| Hacer otra versión | «Guardar como». La original no cambia. |
+| Exportar | Imagen PNG o archivo JSON del proyecto. |
 
-Las dos comparten los proyectos de `%LOCALAPPDATA%\ArchSimulator`.
+Atajos sobre el lienzo: `Ctrl+Z` deshace, `Ctrl+Y` rehace, `Ctrl+D` duplica una anotación, `Supr` elimina, las flechas mueven y `Esc` cancela.
 
-- **Colocar:** elige un servicio y haz clic en el lienzo. Arrástralo dentro o fuera de una VNet o subnet.
-- **Conectar:** selecciona un icono y arrastra su punto lateral hasta otro. Desde un contenedor, arrastra con Mayús.
-- **Cambiar el tamaño:** selecciona un icono o contenedor y arrastra su esquina inferior derecha.
-- **Formato del texto:** en «Propiedades», con un icono, un contenedor o una línea de tráfico seleccionados. Puedes copiarlo a todos los de su clase.
-- **Guardar como:** crea otra versión con nombre propio; la original no cambia.
-- **Modificar una línea:** selecciónala y arrastra sus extremos (por el borde o a otro elemento) o los puntos pequeños para curvarla. Doble clic quita un punto de curva. En «Propiedades» eliges forma y lados.
-- **Anotaciones:** textos, notas, cuadros, globos, formas, flechas, marcos y números de paso, en el primer grupo de la paleta. Doble clic para escribir. Suelta la punta sobre un icono y lo seguirá. No se validan; la IA lee sus textos como contexto.
-- **Texto en una línea:** en «Propiedades» de cualquier conexión. En el dibujo sustituye al puerto.
-- **Exportar:** imagen PNG, con fondo blanco o transparente, o archivo JSON del proyecto.
-- **Trazo discontinuo:** falta un dato. Nunca cuenta como correcto.
+Un trazo discontinuo en un servicio significa que falta un dato, y un dato sin declarar nunca cuenta como correcto.
+
+### Capas
+
+Las casillas bajo el lienzo muestran u ocultan relaciones. No cambian la validación.
+
+| Casilla | Muestra |
+|---|---|
+| Tráfico | Conexiones de aplicación y llamadas de agentes a herramientas |
+| Red | Peering, integración con VNet y private endpoints |
+| DNS | Zonas privadas enlazadas a VNets y private endpoints |
+| NSG y rutas | NSG y tablas de rutas asociados a cada subnet |
+| Roles | Asignaciones RBAC |
+| Logs | Envío de diagnósticos |
+| Anotaciones | Notas y formas |
+
+### Reglas
+
+Las incluidas están en `src/ArchSimulator.Core/Rules` y su relación con las normas, en `rules/frameworks.yaml`. Las tuyas se escriben en la pestaña «Reglas»; hay un ejemplo en `rules/ejemplo-reglas-propias.yaml`.
 
 ## Modelos de IA
 
+Son opcionales. Se eligen en la pestaña «Asistente», que indica a quién se envían los datos.
+
 | Modelo | Requisito |
 |---|---|
-| Claude | Claude Code instalado y con sesión iniciada. Usa tu suscripción, solo para ti: no sirvas a otras personas con ella. |
-| LM Studio | Servidor local en marcha. Carga el modelo con 32 000 tokens de contexto o más para documentos largos. |
-| Foundry | Endpoint y nombre del despliegue en «Asistente > Configurar modelos», y rol Cognitive Services User. En local usa tu sesión de Entra. |
+| Claude | [Claude Code](https://code.claude.com/docs) instalado y autenticado con tu propia cuenta. Si tienes `ANTHROPIC_API_KEY` en el entorno, se factura a la API. |
+| LM Studio | Servidor local en marcha. Para documentos largos, carga el modelo con 32 000 tokens de contexto o más. |
+| Microsoft Foundry | Endpoint, nombre del despliegue y rol Cognitive Services User. En local usa tu sesión de Entra. |
 
-La web desplegada en Azure solo ofrece Foundry.
-
-## Reglas
-
-Las incluidas están en `src/ArchSimulator.Core/Rules/BuiltInRules.cs` y su relación con ISO 27001, ENS, NIS2 y DORA en `rules/frameworks.yaml` (orientativa). Las tuyas se escriben en YAML en la pestaña «Reglas»; hay un ejemplo en `rules/ejemplo-reglas-propias.yaml`.
+ArchSimulator ejecuta tu Claude Code sin modificarlo y no lee ni guarda tus credenciales. Es para uso propio: no des servicio a otras personas con tu cuenta. Consulta las [condiciones de Anthropic](https://code.claude.com/docs/en/legal-and-compliance).
 
 ## Desplegar la web en Azure
+
+La web desplegada solo ofrece Foundry como modelo.
 
 `infra/main.bicep` crea Container Apps, Storage privado, registro de contenedores, logs, el registro en Entra sin secretos y su credencial federada. Aún no se ha desplegado nunca: revísalo con `what-if` antes.
 
@@ -60,10 +132,22 @@ Las incluidas están en `src/ArchSimulator.Core/Rules/BuiltInRules.cs` y su rela
 
 Con `User`, cada persona llama a Foundry con sus propios permisos. Hay una sola réplica porque los tokens de usuario se guardan en memoria.
 
-## Pruebas
+## Estado
 
-`dotnet test tests/ArchSimulator.Tests`. El recorrido de interfaz está en `tests/e2e/flow.js` (Playwright) y sirve para la web y para Windows.
+Se han probado la web local, la aplicación de Windows, Claude y LM Studio. **No se han probado** el despliegue en Azure, Foundry ni las versiones móviles. `-p:IncludeMobile=true` activa Android, iOS y Mac, pero falta que usen la IA y los proyectos a través del servidor.
 
-## Móvil
+## Contribuir
 
-La interfaz y el motor ya son compartidos. `-p:IncludeMobile=true` activa Android, iOS y Mac, sin probar. Falta que la app móvil llame a la IA y a los proyectos a través del servidor web.
+Lee [CONTRIBUTING.md](CONTRIBUTING.md). Las vulnerabilidades se comunican en privado, como indica [SECURITY.md](SECURITY.md).
+
+## Licencia
+
+[Sustainable Use License 1.0](LICENSE.md). En resumen:
+
+- **Puedes** usarlo y modificarlo para ti o para el trabajo interno de tu empresa.
+- **Puedes** compartir copias y variantes gratis y sin fines comerciales, con esta misma licencia, conservando los avisos de **Cabodevel** e indicando que lo has modificado.
+- **No puedes** venderlo ni cobrar por distribuirlo.
+
+[NOTICE.md](NOTICE.md) incluye un texto de atribución que puedes copiar y las licencias de terceros. Es código disponible, no «open source» según la definición de la OSI.
+
+Proyecto personal, sin relación con Microsoft ni Anthropic.

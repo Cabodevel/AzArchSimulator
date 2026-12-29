@@ -15,7 +15,7 @@ try {
     $svg = Get-ChildItem "$tmp/x" -Recurse -Filter *.svg
     $catalog = Get-Content (Join-Path $root 'src/ArchSimulator.Core/Catalog/ServiceCatalog.cs') -Raw
     $missing = @()
-    foreach ($m in [regex]::Matches($catalog, 'new\("(\w+)",.*?Icon = "(\d+)"')) {
+    foreach ($m in [regex]::Matches($catalog, '(?s)new\("(\w+)", "(?:(?!new\("\w+", ").)*?Icon = "(\d+)"')) {
         $id, $num = $m.Groups[1].Value, $m.Groups[2].Value
         $f = $svg | Where-Object Name -like "$num-icon-service*" | Select-Object -First 1
         if ($f) { Copy-Item $f.FullName "$dest/$id.svg" -Force } else { $missing += "$id ($num)" }

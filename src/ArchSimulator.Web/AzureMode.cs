@@ -25,13 +25,22 @@ public static class AzureMode
         var c = b.Configuration;
         string Need(string key) => c[key] is { Length: > 0 } v ? v : throw new InvalidOperationException($"Falta la configuración «{key}» para Mode=Azure.");
         var miClientId = Need("ManagedIdentityClientId");
-        var delegated = Need("Foundry:Auth") switch { "User" => true, "ManagedIdentity" => false, var v => throw new InvalidOperationException($"Foundry:Auth debe ser User o ManagedIdentity, no «{v}».") };
+        var delegated = Need("Foundry:Auth") switch
+        {
+            "User" => true,
+            "ManagedIdentity" => false,
+            var v => throw new InvalidOperationException($"Foundry:Auth debe ser User o ManagedIdentity, no «{v}»."),
+        };
         var mi = new ManagedIdentityCredential(ManagedIdentityId.FromUserAssignedClientId(miClientId));
         var blobs = new BlobServiceClient(new Uri(Need("Storage:BlobEndpoint")), mi);
 
-        b.Services.AddDataProtection().SetApplicationName("ArchSimulator").PersistKeysToAzureBlobStorage(blobs.GetBlobContainerClient("keys").GetBlobClient("dataprotection.xml"));
-        b.Services.AddAuthentication(OpenIdConnectDefaults.AuthenticationScheme).AddMicrosoftIdentityWebApp(c.GetSection("AzureAd"))
-            .EnableTokenAcquisitionToCallDownstreamApi(delegated ? [FoundryScope] : []).AddInMemoryTokenCaches();
+        b.Services.AddDataProtection()
+            .SetApplicationName("ArchSimulator")
+            .PersistKeysToAzureBlobStorage(blobs.GetBlobContainerClient("keys").GetBlobClient("dataprotection.xml"));
+        b.Services.AddAuthentication(OpenIdConnectDefaults.AuthenticationScheme)
+            .AddMicrosoftIdentityWebApp(c.GetSection("AzureAd"))
+            .EnableTokenAcquisitionToCallDownstreamApi(delegated ? [AiGateway.FoundryScope] : [])
+            .AddInMemoryTokenCaches();
         b.Services.AddMicrosoftIdentityAzureTokenCredential();
         b.Services.Configure<OpenIdConnectOptions>(OpenIdConnectDefaults.AuthenticationScheme, o =>
         {
@@ -39,26 +48,49 @@ public static class AzureMode
             o.Events.OnRedirectToIdentityProvider = async ctx =>
             {
                 // Una llamada a la API no puede seguir la redirección al login.
-                if (ctx.Request.Path.StartsWithSegments("/api")) { ctx.Response.StatusCode = 401; ctx.HandleResponse(); return; }
+                if (ctx.Request.Path.StartsWithSegments("/api"))
+                {
+                    ctx.Response.StatusCode = 401;
+                    ctx.HandleResponse();
+                    return;
+                }
                 await previous(ctx);
             };
         });
         b.Services.AddAuthorization();
         b.Services.AddHttpContextAccessor();
         // Container Apps termina TLS y es el único camino de entrada al contenedor.
-        b.Services.Configure<ForwardedHeadersOptions>(o => { o.ForwardedHeaders = ForwardedHeaders.XForwardedProto; o.KnownIPNetworks.Clear(); o.KnownProxies.Clear(); });
+        b.Services.Configure<ForwardedHeadersOptions>(o =>
+        {
+            o.ForwardedHeaders = ForwardedHeaders.XForwardedProto;
+            o.KnownIPNetworks.Clear();
+            o.KnownProxies.Clear();
+        });
 
-        b.Services.AddSingleton<IAiSettingsStore>(new ManagedSettings(new() { FoundryEndpoint = Need("Foundry:Endpoint"), FoundryDeployment = Need("Foundry:Deployment"), Managed = true, LmStudioUrl = "" }));
+        b.Services.AddSingleton<IAiSettingsStore>(
+            new ManagedSettings(
+                new()
+                {
+                    FoundryEndpoint = Need("Foundry:Endpoint"),
+                    FoundryDeployment = Need("Foundry:Deployment"),
+                    Managed = true,
+                    LmStudioUrl = "",
+                }
+            )
+        );
         b.Services.AddSingleton(blobs);
         b.Services.AddScoped<IProjectStore, BlobProjectStore>();
         b.Services.AddScoped<IAiGateway>(s =>
         {
             TokenCredential Credential() => delegated ? s.GetRequiredService<MicrosoftIdentityTokenCredential>() : mi;
-            return new SignInAwareGateway(new AiGateway(s.GetRequiredService<IAiSettingsStore>(), new(false, Credential, delegated ? "tus permisos de usuario" : "la identidad de la aplicación")));
+            return new SignInAwareGateway(
+                new AiGateway(
+                    s.GetRequiredService<IAiSettingsStore>(),
+                    new(false, Credential, delegated ? "tus permisos de usuario" : "la identidad de la aplicación")
+                )
+            );
         });
     }
-
-    private const string FoundryScope = "https://ai.azure.com/.default";
 
     public static void UseAzureMode(this WebApplication app)
     {
@@ -72,6 +104,7 @@ public static class AzureMode
 public sealed class ManagedSettings(AiSettings value) : IAiSettingsStore
 {
     public Task<AiSettings> LoadAsync(CancellationToken ct) => Task.FromResult(value);
+
     public Task SaveAsync(AiSettings s, CancellationToken ct) => throw new UserFacingException("La configuración la gestiona el despliegue.");
 }
 
@@ -79,18 +112,36 @@ public sealed class ManagedSettings(AiSettings value) : IAiSettingsStore
 public sealed class SignInAwareGateway(IAiGateway inner) : IAiGateway
 {
     public Task<IReadOnlyList<ProviderInfo>> ProvidersAsync(CancellationToken ct) => inner.ProvidersAsync(ct);
+
     public Task<AiSettings> GetSettingsAsync(CancellationToken ct) => inner.GetSettingsAsync(ct);
-    public Task SaveSettingsAsync(AiSettings s, CancellationToken ct) => inner.SaveSettingsAsync(s, ct);
-    public Task<DocumentText> ExtractAsync(string f, byte[] c, CancellationToken ct) => inner.ExtractAsync(f, c, ct);
-    public Task<ProposeResult> ProposeAsync(ProposeRequest r, CancellationToken ct) => Guard(() => inner.ProposeAsync(r, ct));
-    public Task<AdviceResult> AdviseAsync(AdviceRequest r, CancellationToken ct) => Guard(() => inner.AdviseAsync(r, ct));
+
+    public Task SaveSettingsAsync(AiSettings settings, CancellationToken ct) => inner.SaveSettingsAsync(settings, ct);
+
+    public Task<DocumentText> ExtractAsync(string fileName, byte[] content, CancellationToken ct) => inner.ExtractAsync(fileName, content, ct);
+
+    public Task<ProposeResult> ProposeAsync(ProposeRequest request, CancellationToken ct) => Guard(() => inner.ProposeAsync(request, ct));
+
+    public Task<AdviceResult> AdviseAsync(AdviceRequest request, CancellationToken ct) => Guard(() => inner.AdviseAsync(request, ct));
 
     private static async Task<T> Guard<T>(Func<Task<T>> f)
     {
-        try { return await f(); }
-        catch (Exception e) when (Challenge(e)) { throw new UserFacingException("Vuelve a iniciar sesión para usar Foundry: abre /login en esta ventana. Guarda antes tu trabajo.", e); }
+        try
+        {
+            return await f();
+        }
+        catch (Exception e) when (Challenge(e))
+        {
+            throw new UserFacingException("Vuelve a iniciar sesión para usar Foundry: abre /login en esta ventana. Guarda antes tu trabajo.", e);
+        }
     }
-    private static bool Challenge(Exception? e) { for (; e is not null; e = e.InnerException) if (e is MicrosoftIdentityWebChallengeUserException) return true; return false; }
+
+    private static bool Challenge(Exception? e)
+    {
+        for (; e is not null; e = e.InnerException)
+            if (e is MicrosoftIdentityWebChallengeUserException)
+                return true;
+        return false;
+    }
 }
 
 /// <summary>Cada usuario solo accede a su prefijo, calculado en el servidor a partir de su token.</summary>
@@ -100,11 +151,15 @@ public sealed class BlobProjectStore(BlobServiceClient blobs, IHttpContextAccess
 
     public static string Prefix(ClaimsPrincipal? user)
     {
-        if (Guid.TryParse(user?.GetTenantId(), out var tid) && Guid.TryParse(user?.GetObjectId(), out var oid)) return $"{tid:n}/{oid:n}/";
+        if (Guid.TryParse(user?.GetTenantId(), out var tid) && Guid.TryParse(user?.GetObjectId(), out var oid))
+            return $"{tid:n}/{oid:n}/";
         throw new UserFacingException("No se puede identificar al usuario.");
     }
+
     private string Root => Prefix(http.HttpContext?.User);
+
     private BlobClient Project(string id) => _c.GetBlobClient($"{Root}p/{ProjectIds.Check(id)}.json");
+
     private BlobClient Rules => _c.GetBlobClient(Root + "reglas.yaml");
 
     public async Task<IReadOnlyList<ProjectInfo>> ListAsync(CancellationToken ct = default)
@@ -114,20 +169,49 @@ public sealed class BlobProjectStore(BlobServiceClient blobs, IHttpContextAccess
         await foreach (var b in _c.GetBlobsAsync(new GetBlobsOptions { Prefix = prefix, Traits = BlobTraits.Metadata }, ct))
         {
             var id = b.Name[prefix.Length..^5];
-            list.Add(new(id, b.Metadata.TryGetValue("name", out var n) ? Encoding.UTF8.GetString(Convert.FromBase64String(n)) : id, b.Properties.LastModified ?? default));
+            list.Add(
+                new(
+                    id,
+                    b.Metadata.TryGetValue("name", out var n) ? Encoding.UTF8.GetString(Convert.FromBase64String(n)) : id,
+                    b.Properties.LastModified ?? default
+                )
+            );
         }
         return [.. list.OrderByDescending(p => p.Modified)];
     }
-    public async Task<Architecture?> LoadAsync(string id, CancellationToken ct = default) => await Text(Project(id), ct) is { } t ? ArchJson.Deserialize(t) : null;
-    public Task SaveAsync(Architecture a, CancellationToken ct = default) => Project(a.Id).UploadAsync(BinaryData.FromString(ArchJson.Serialize(a)),
-        new BlobUploadOptions { Metadata = new Dictionary<string, string> { ["name"] = Convert.ToBase64String(Encoding.UTF8.GetBytes(a.Name.Length > 200 ? a.Name[..200] : a.Name)) } }, ct);
+
+    public async Task<Architecture?> LoadAsync(string id, CancellationToken ct = default) =>
+        await Text(Project(id), ct) is { } t ? ArchJson.Deserialize(t) : null;
+
+    public Task SaveAsync(Architecture arch, CancellationToken ct = default) =>
+        Project(arch.Id)
+            .UploadAsync(
+                BinaryData.FromString(ArchJson.Serialize(arch)),
+                new BlobUploadOptions
+                {
+                    Metadata = new Dictionary<string, string>
+                    {
+                        ["name"] = Convert.ToBase64String(Encoding.UTF8.GetBytes(arch.Name.Length > 200 ? arch.Name[..200] : arch.Name)),
+                    },
+                },
+                ct
+            );
+
     public Task DeleteAsync(string id, CancellationToken ct = default) => Project(id).DeleteIfExistsAsync(cancellationToken: ct);
+
     public async Task<string> LoadRulesAsync(CancellationToken ct = default) => await Text(Rules, ct) ?? "";
+
     public Task SaveRulesAsync(string yaml, CancellationToken ct = default) => Rules.UploadAsync(BinaryData.FromString(yaml), true, ct);
 
     private static async Task<string?> Text(BlobClient b, CancellationToken ct)
     {
-        try { return (await b.DownloadContentAsync(ct)).Value.Content.ToString(); }
-        catch (RequestFailedException e) when (e.Status == 404) { return null; }
+        try
+        {
+            return (await b.DownloadContentAsync(ct)).Value.Content.ToString();
+        }
+        catch (RequestFailedException e) when (e.Status == 404)
+        {
+            return null;
+        }
     }
 }

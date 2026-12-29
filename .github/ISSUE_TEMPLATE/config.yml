@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Vulnerabilidad de seguridad
+    url: https://github.com/Cabodevel/AzArchSimulator/security/advisories/new
+    about: Comunícala en privado, no en una incidencia.

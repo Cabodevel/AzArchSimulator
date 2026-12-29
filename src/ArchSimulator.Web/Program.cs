@@ -10,7 +10,8 @@ var azure = builder.Configuration["Mode"] == "Azure";
 
 builder.Services.AddRazorComponents().AddInteractiveWebAssemblyComponents();
 builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = 25 * 1024 * 1024);
-if (azure) builder.AddAzureMode();
+if (azure)
+    builder.AddAzureMode();
 else
 {
     var port = builder.Configuration.GetValue("Port", 5166);
@@ -25,28 +26,44 @@ else
 }
 
 var app = builder.Build();
-if (app.Environment.IsDevelopment()) app.UseWebAssemblyDebugging();
-else app.UseExceptionHandler("/error");
+if (app.Environment.IsDevelopment())
+    app.UseWebAssemblyDebugging();
+else
+    app.UseExceptionHandler("/error");
 
-if (azure) app.UseAzureMode();
-app.Use(async (ctx, next) =>
-{
-    var h = ctx.Response.Headers;
-    h.XContentTypeOptions = "nosniff";
-    h["Referrer-Policy"] = "no-referrer";
-    h.XFrameOptions = "DENY";
-    await next();
-});
+if (azure)
+    app.UseAzureMode();
+
+// El mapa de importación de Blazor es un script en línea; lo que se impide es cargar o enviar datos a otros sitios.
+var csp =
+    "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
+    + "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; connect-src 'self'"
+    // La recarga en caliente usa otro puerto local.
+    + (app.Environment.IsDevelopment() ? " ws://localhost:* wss://localhost:* http://localhost:*" : "");
+app.Use(
+    async (ctx, next) =>
+    {
+        var h = ctx.Response.Headers;
+        h.XContentTypeOptions = "nosniff";
+        h["Referrer-Policy"] = "no-referrer";
+        h.XFrameOptions = "DENY";
+        h.ContentSecurityPolicy = csp;
+        await next();
+    }
+);
 app.UseAntiforgery();
 
 var assets = app.MapStaticAssets();
 var api = app.MapArchApi();
-var pages = app.MapRazorComponents<App>().AddInteractiveWebAssemblyRenderMode()
+var pages = app.MapRazorComponents<App>()
+    .AddInteractiveWebAssemblyRenderMode()
     .AddAdditionalAssemblies(typeof(ArchSimulator.Shared._Imports).Assembly, typeof(ArchSimulator.Web.Client._Imports).Assembly);
 app.Map("/error", () => Results.Problem("Error interno.")).DisableAntiforgery();
 if (azure)
 {
-    assets.AllowAnonymous(); api.RequireAuthorization(); pages.RequireAuthorization();
+    assets.AllowAnonymous();
+    api.RequireAuthorization();
+    pages.RequireAuthorization();
     app.MapGet("/healthz", () => "ok").AllowAnonymous();
     app.MapGet("/login", () => Results.Challenge(new() { RedirectUri = "/" })).AllowAnonymous();
 }

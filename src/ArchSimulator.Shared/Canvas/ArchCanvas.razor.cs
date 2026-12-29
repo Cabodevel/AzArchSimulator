@@ -1,0 +1,297 @@
+using System.Globalization;
+using ArchSimulator.Core.Catalog;
+using ArchSimulator.Core.Model;
+using ArchSimulator.Core.Proposals;
+using ArchSimulator.Core.Rules;
+using ArchSimulator.Core.Trace;
+using ArchSimulator.Shared.Editor;
+using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Web;
+using Microsoft.JSInterop;
+
+namespace ArchSimulator.Shared.Canvas;
+
+public sealed partial class ArchCanvas
+{
+    private enum Mode
+    {
+        None,
+        Pan,
+        Drag,
+        Resize,
+        Connect,
+        LinkStart,
+        LinkEnd,
+        Bend,
+        Annotate,
+    }
+
+    private static readonly (string, LinkKind[])[] Layers =
+    [
+        ("Tráfico", [LinkKind.Traffic, LinkKind.AgentTool]),
+        ("Red", [LinkKind.Peering, LinkKind.VnetIntegration, LinkKind.PrivateEndpoint]),
+        ("DNS", [LinkKind.DnsLink]),
+        ("NSG y rutas", [LinkKind.Association]),
+        ("Roles", [LinkKind.Rbac]),
+        ("Logs", [LinkKind.Diagnostics]),
+    ];
+
+    [CascadingParameter]
+    public EditorState State { get; set; } = default!;
+
+    private ElementReference _svg;
+    private IJSObjectReference? _mod;
+    private Mode _mode;
+    private string? _active;
+    private double _tx = 20,
+        _ty = 20,
+        _z = 1,
+        _px,
+        _py,
+        _lastX,
+        _lastY,
+        _cx,
+        _cy;
+    private bool _moved,
+        _snapped,
+        _newBend;
+    private int _bend;
+    private double[] _rect = [0, 0, 1000, 600];
+    private Node? _drop;
+    private readonly AnnotationDrag _anno = new();
+    private List<Annotation> _carried = [];
+    private Annotation? _editing;
+    private ElementReference _editor;
+    private string _draft = "";
+    private bool _focus,
+        _measuring;
+    private List<LinkKind>? _choices;
+    private string _choiceTo = "";
+    private string? _note;
+    private DotNetObjectReference<ArchCanvas>? _self;
+    private int _version = -1;
+    private Dictionary<string, int> _levels = [];
+    private Report? _levelsOf;
+
+    private Architecture A => State.Shown;
+    private string View => $"translate({N(_tx)} {N(_ty)}) scale({_z.ToString("0.###", CultureInfo.InvariantCulture)})";
+    private IEnumerable<Node> Ordered => A.Nodes.OrderBy(n => Geometry.Depth(A, n));
+    private IEnumerable<Link> VisibleLinks => A.Links.Where(l => !State.Hidden.Contains(l.Kind) && A.Find(l.From) is not null && A.Find(l.To) is not null);
+
+    private IEnumerable<Annotation> Notes => State.HideAnnotations ? [] : A.Annotations;
+
+    private static string N(double v) => v.ToString("0.#", CultureInfo.InvariantCulture);
+
+    private List<List<(double X, double Y)>> Legs(Link l) => LinkPath.Legs(A.Find(l.From)!, A.Find(l.To)!, l.Route);
+
+    private static string Path(List<List<(double X, double Y)>> legs) =>
+        $"M{N(legs[0][0].X)} {N(legs[0][0].Y)}C" + string.Join(" ", legs.SelectMany(l => l.Skip(1)).Select(p => $"{N(p.X)} {N(p.Y)}"));
+
+    private static string? Detail(Node n) =>
+        n.Service switch
+        {
+            "vnet" => n.Get("addressSpace"),
+            "subnet" => n.Get("prefix"),
+            "region" => n.Get("region"),
+            "subscription" => null,
+            "privateDnsZone" => n.Get("zoneName")?.Replace("privatelink.", ""),
+            "resourceGroup" or "managementGroup" or "tenant" => null,
+            _ => ServiceCatalog.Find(n.Service)?.Name,
+        };
+
+    private int Level(string id)
+    {
+        if (State.Preview is not null)
+            return 0;
+        if (_levelsOf != State.Report)
+        {
+            _levelsOf = State.Report;
+            _levels = [];
+            foreach (var f in State.Report.Gaps)
+            {
+                var v =
+                    f.Check.Status == RuleStatus.Unknown ? 1
+                    : f.Rule.Severity == Severity.Critical ? 3
+                    : 2;
+                foreach (var e in f.Check.Elements)
+                    _levels[e] = Math.Max(v, _levels.GetValueOrDefault(e));
+            }
+        }
+        return _levels.GetValueOrDefault(id);
+    }
+
+    private string LinkState(Link l) =>
+        l.Kind == LinkKind.Traffic
+            ? Level(l.Id) switch
+            {
+                3 => "is-broken",
+                1 => "is-unknown",
+                _ => "",
+            }
+            : "";
+
+    private string Mark(string id)
+    {
+        if (State.Preview is { } p)
+            return p.Added.Contains(id) ? "is-added"
+                : p.Changed.Contains(id) ? "is-changed"
+                : "";
+        if (State.Trace.Count == 0)
+            return "";
+        var stop = State.Trace[^1].Hops.LastOrDefault(h => h.Status is HopStatus.Fail or HopStatus.Unknown);
+        if (stop?.Elements.Contains(id) == true)
+            return stop.Status == HopStatus.Fail ? "is-stop" : "is-doubt";
+        return State.Trace.Any(t => t.Path.Contains(id)) ? "is-visited" : "";
+    }
+
+    private string? TracePath
+    {
+        get
+        {
+            if (State.Preview is not null || State.Trace.Count == 0)
+                return null;
+            var pts = State.Trace.SelectMany(t => t.Path).Select(A.Find).OfType<Node>().Select(Geometry.Center).ToList();
+            if (pts.Count == 0)
+                return null;
+            if (pts.Count == 1)
+                pts.Add(pts[0]);
+            return "M" + string.Join("L", pts.Select(p => $"{N(p.X)} {N(p.Y)}"));
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            _self = DotNetObjectReference.Create(this);
+            var mod = await Js.InvokeAsync<IJSObjectReference>("import", "./_content/ArchSimulator.Shared/arch.js");
+            await mod.InvokeVoidAsync("watch", _svg, _self);
+            _mod = mod;
+        }
+        if (_version != State.DocumentVersion && _mod is not null)
+        {
+            _version = State.DocumentVersion;
+            await Fit();
+        }
+        if (_focus)
+        {
+            _focus = false;
+            await _editor.FocusAsync();
+        }
+        await MeasureText();
+    }
+
+    /// <summary>Pide al navegador el reparto en líneas de los textos nuevos y hace sitio a los que no caben.</summary>
+    private async Task MeasureText()
+    {
+        if (_mod is null || _measuring)
+            return;
+        var ask = State.Text.TakePending();
+        if (ask.Length > 0)
+        {
+            _measuring = true;
+            try
+            {
+                State.Text.Learn(ask, await _mod.InvokeAsync<string[][]>("wrapText", (object)ask));
+            }
+            finally
+            {
+                _measuring = false;
+            }
+        }
+        if (State.Text.Settle(A) || ask.Length > 0)
+            State.Notify();
+    }
+
+    private void StartEdit(Annotation n)
+    {
+        if (!n.HasText())
+            return;
+        _editing = n;
+        _draft = n.Text;
+        _focus = true;
+    }
+
+    private void CommitEdit()
+    {
+        if (_editing is not { } n)
+            return;
+        _editing = null;
+        if (_draft.TrimEnd() != n.Text || n.Kind == AnnotationKind.Text && n.Text.Length == 0)
+            State.EditAnnotation(n.Id, x => x.Text = _draft.TrimEnd());
+    }
+
+    private void EditKey(KeyboardEventArgs e)
+    {
+        if (e.Key != "Escape" || _editing is not { } n)
+            return;
+        _draft = n.Text;
+        CommitEdit();
+    }
+
+    [JSInvokable]
+    public void Resized(double[] rect) => _rect = rect;
+
+    private async Task Measure() => _rect = await _mod!.InvokeAsync<double[]>("rect", _svg);
+
+    private async Task Fit()
+    {
+        if (_mod is null)
+            return;
+        await Measure();
+        if (A.Nodes.Count == 0 && A.Annotations.Count == 0)
+        {
+            (_tx, _ty, _z) = (20, 20, 1);
+        }
+        else
+        {
+            var bends = VisibleLinks.SelectMany(l => l.Route?.Bends ?? []).ToList();
+            List<(double X0, double Y0, double X1, double Y1)> boxes =
+            [
+                .. A
+                    .Nodes.Select(n => (X0: n.X, Y0: n.Y, X1: n.X + n.W, Y1: n.Y + n.H))
+                    .Concat(bends.Select(b => (b.X, b.Y, b.X, b.Y)))
+                    .Concat(A.Annotations.Select(n => n.Bounds()))
+                    .Concat(A.Annotations.Where(n => n.End is not null).Select(n => AnnotationGeometry.At(A, n.End!)).Select(p => (p.X, p.Y, p.X, p.Y))),
+            ];
+            double x0 = boxes.Min(b => b.X0),
+                y0 = boxes.Min(b => b.Y0),
+                x1 = boxes.Max(b => b.X1),
+                y1 = boxes.Max(b => b.Y1);
+            _z = Math.Clamp(Math.Min((_rect[2] - 48) / Math.Max(1, x1 - x0), (_rect[3] - 96) / Math.Max(1, y1 - y0)), .15, 1.25);
+            _tx = (_rect[2] - (x1 - x0) * _z) / 2 - x0 * _z;
+            _ty = 24 - y0 * _z;
+        }
+        StateHasChanged();
+    }
+
+    private void Arrange() => State.Mutate(a => AutoLayout.Arrange(a));
+
+    private void Toggle(LinkKind[] kinds, bool on)
+    {
+        foreach (var k in kinds)
+            if (on)
+                State.Hidden.Remove(k);
+            else
+                State.Hidden.Add(k);
+        State.Notify();
+    }
+
+    private (double X, double Y) World(PointerEventArgs e) => ((e.ClientX - _rect[0] - _tx) / _z, (e.ClientY - _rect[1] - _ty) / _z);
+
+    private Node? HitNode(double x, double y) => Ordered.Reverse().OrderBy(AutoLayout.IsContainer).FirstOrDefault(n => Geometry.Contains(n, x, y));
+
+    private Link? HitLink(double x, double y) =>
+        VisibleLinks.Select(l => (l, d: LinkPath.DistanceTo(Legs(l), x, y))).Where(t => t.d < 7 / _z).OrderBy(t => t.d).Select(t => t.l).FirstOrDefault();
+
+    public async ValueTask DisposeAsync()
+    {
+        _self?.Dispose();
+        try
+        {
+            if (_mod is not null)
+                await _mod.DisposeAsync();
+        }
+        catch (JSDisconnectedException) { }
+    }
+}

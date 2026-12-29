@@ -13,62 +13,101 @@ public static class Api
     public static RouteGroupBuilder MapArchApi(this IEndpointRouteBuilder app)
     {
         var api = app.MapGroup("/api").DisableAntiforgery();
-        api.AddEndpointFilter(async (ctx, next) =>
-        {
-            var rq = ctx.HttpContext.Request;
-            if (!SameOrigin(rq)) return Results.Problem("Petición de otro origen.", statusCode: 403);
-            ctx.HttpContext.Response.Headers.CacheControl = "no-store";
-            try { return await next(ctx); }
-            catch (UserFacingException e) { return Results.Problem(e.Message, statusCode: 422); }
-            catch (JsonException) { return Results.Problem("El contenido enviado no es válido.", statusCode: 400); }
-            catch (OperationCanceledException) when (ctx.HttpContext.RequestAborted.IsCancellationRequested) { return Results.StatusCode(499); }
-        });
+        api.AddEndpointFilter(
+            async (ctx, next) =>
+            {
+                var rq = ctx.HttpContext.Request;
+                if (!SameOrigin(rq))
+                    return Results.Problem("Petición de otro origen.", statusCode: 403);
+                ctx.HttpContext.Response.Headers.CacheControl = "no-store";
+                try
+                {
+                    return await next(ctx);
+                }
+                catch (UserFacingException e)
+                {
+                    return Results.Problem(e.Message, statusCode: 422);
+                }
+                catch (JsonException)
+                {
+                    return Results.Problem("El contenido enviado no es válido.", statusCode: 400);
+                }
+                catch (OperationCanceledException) when (ctx.HttpContext.RequestAborted.IsCancellationRequested)
+                {
+                    return Results.StatusCode(499);
+                }
+            }
+        );
 
         api.MapGet("/projects", async (IProjectStore s, CancellationToken ct) => Json(await s.ListAsync(ct)));
-        api.MapGet("/projects/{id}", async (string id, IProjectStore s, CancellationToken ct) => await s.LoadAsync(id, ct) is { } a ? Json(a) : Results.NotFound());
+        api.MapGet("/projects/{id}", async (string id, IProjectStore s, CancellationToken ct) =>
+            await s.LoadAsync(id, ct) is { } a ? Json(a) : Results.NotFound()
+        );
         api.MapPut("/projects/{id}", async (string id, HttpRequest rq, IProjectStore s, CancellationToken ct) =>
         {
             var a = ArchJson.Deserialize(await Text(rq, 10_000_000, ct));
-            if (a.Id != id) throw new UserFacingException("El identificador no coincide.");
+            if (a.Id != id)
+                throw new UserFacingException("El identificador no coincide.");
             await s.SaveAsync(a, ct);
             return Results.NoContent();
         });
-        api.MapDelete("/projects/{id}", async (string id, IProjectStore s, CancellationToken ct) => { await s.DeleteAsync(id, ct); return Results.NoContent(); });
+        api.MapDelete("/projects/{id}", async (string id, IProjectStore s, CancellationToken ct) =>
+        {
+            await s.DeleteAsync(id, ct);
+            return Results.NoContent();
+        });
         api.MapGet("/rules", async (IProjectStore s, CancellationToken ct) => Json(await s.LoadRulesAsync(ct)));
         api.MapPut("/rules", async (HttpRequest rq, IProjectStore s, CancellationToken ct) =>
         {
             var yaml = JsonSerializer.Deserialize<string>(await Text(rq, 400_000, ct)) ?? "";
-            if (CustomRules.Parse(yaml).Errors is { Count: > 0 } e) throw new UserFacingException(e[0]);
+            if (CustomRules.Parse(yaml).Errors is { Count: > 0 } e)
+                throw new UserFacingException(e[0]);
             await s.SaveRulesAsync(yaml, ct);
             return Results.NoContent();
         });
 
         api.MapGet("/ai/providers", async (IAiGateway ai, CancellationToken ct) => Json(await ai.ProvidersAsync(ct)));
         api.MapGet("/ai/settings", async (IAiGateway ai, CancellationToken ct) => Json(await ai.GetSettingsAsync(ct)));
-        api.MapPut("/ai/settings", async (AiSettings v, IAiGateway ai, CancellationToken ct) => { await ai.SaveSettingsAsync(v, ct); return Results.NoContent(); });
-        api.MapPost("/ai/extract", async (string name, HttpRequest rq, IAiGateway ai, CancellationToken ct) => Json(await ai.ExtractAsync(name, await Bytes(rq, DocumentReader.MaxBytes, ct), ct)));
-        api.MapPost("/ai/propose", async (HttpRequest rq, IAiGateway ai, CancellationToken ct) => Json(await ai.ProposeAsync(Read<ProposeRequest>(await Text(rq, 10_000_000, ct)), ct)));
-        api.MapPost("/ai/advise", async (HttpRequest rq, IAiGateway ai, CancellationToken ct) => Json(await ai.AdviseAsync(Read<AdviceRequest>(await Text(rq, 10_000_000, ct)), ct)));
+        api.MapPut("/ai/settings", async (AiSettings v, IAiGateway ai, CancellationToken ct) =>
+        {
+            await ai.SaveSettingsAsync(v, ct);
+            return Results.NoContent();
+        });
+        api.MapPost("/ai/extract", async (string name, HttpRequest rq, IAiGateway ai, CancellationToken ct) =>
+            Json(await ai.ExtractAsync(name, await Bytes(rq, DocumentReader.MaxBytes, ct), ct))
+        );
+        api.MapPost("/ai/propose", async (HttpRequest rq, IAiGateway ai, CancellationToken ct) =>
+            Json(await ai.ProposeAsync(Read<ProposeRequest>(await Text(rq, 10_000_000, ct)), ct))
+        );
+        api.MapPost("/ai/advise", async (HttpRequest rq, IAiGateway ai, CancellationToken ct) =>
+            Json(await ai.AdviseAsync(Read<AdviceRequest>(await Text(rq, 10_000_000, ct)), ct))
+        );
         return api;
     }
 
     private static bool SameOrigin(HttpRequest rq)
     {
-        if (rq.Headers["X-ArchSimulator"] != "1") return false;
-        if (rq.Headers.Origin is { Count: > 0 } o && !string.Equals(o.ToString(), $"{rq.Scheme}://{rq.Host}", StringComparison.OrdinalIgnoreCase)) return false;
+        if (rq.Headers["X-ArchSimulator"] != "1")
+            return false;
+        if (rq.Headers.Origin is { Count: > 0 } o && !string.Equals(o.ToString(), $"{rq.Scheme}://{rq.Host}", StringComparison.OrdinalIgnoreCase))
+            return false;
         return rq.Headers["Sec-Fetch-Site"].ToString() is "" or "same-origin" or "none";
     }
 
     private static IResult Json<T>(T v) => Results.Json(v, ArchJson.Options);
+
     private static T Read<T>(string json) => JsonSerializer.Deserialize<T>(json, ArchJson.Options) ?? throw new JsonException();
+
     private static async Task<string> Text(HttpRequest rq, int max, CancellationToken ct) => System.Text.Encoding.UTF8.GetString(await Bytes(rq, max, ct));
+
     private static async Task<byte[]> Bytes(HttpRequest rq, int max, CancellationToken ct)
     {
         using var ms = new MemoryStream();
         var buffer = new byte[81920];
-        for (int n; (n = await rq.Body.ReadAsync(buffer, ct)) > 0;)
+        for (int n; (n = await rq.Body.ReadAsync(buffer, ct)) > 0; )
         {
-            if (ms.Length + n > max) throw new UserFacingException("El contenido enviado es demasiado grande.");
+            if (ms.Length + n > max)
+                throw new UserFacingException("El contenido enviado es demasiado grande.");
             ms.Write(buffer, 0, n);
         }
         return ms.ToArray();

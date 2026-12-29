@@ -1,0 +1,9 @@
+*.csproj
+*.props
+*.xaml
+*.xml
+*.appxmanifest
+*.manifest
+*.plist
+artifacts/
+.playwright-mcp/

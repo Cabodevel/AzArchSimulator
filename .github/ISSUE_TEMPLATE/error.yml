@@ -1,0 +1,23 @@
+name: Error
+description: Algo no funciona como debería
+labels: [bug]
+body:
+  - type: textarea
+    id: pasos
+    attributes:
+      label: Qué ocurre y cómo se reproduce
+      description: Pasos, resultado esperado y resultado obtenido. Quita del diseño los datos confidenciales antes de adjuntarlo.
+    validations:
+      required: true
+  - type: dropdown
+    id: version
+    attributes:
+      label: Versión
+      options: [Windows, Web local, Web en Azure]
+    validations:
+      required: true
+  - type: input
+    id: commit
+    attributes:
+      label: Commit
+      placeholder: Resultado de «git rev-parse --short HEAD»

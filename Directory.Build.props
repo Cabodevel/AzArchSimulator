@@ -1,0 +1,12 @@
+<Project>
+  <PropertyGroup>
+    <!-- Fijado: con «latest» cada SDK aplicaría reglas distintas. -->
+    <AnalysisLevel>10.0-recommended</AnalysisLevel>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <!-- En CI un aviso nuevo rompe la compilación; en local solo se muestra. -->
+    <TreatWarningsAsErrors Condition="'$(CI)' == 'true'">true</TreatWarningsAsErrors>
+    <Authors>Cabodevel</Authors>
+    <Copyright>Copyright (c) 2026 Cabodevel. Sustainable Use License 1.0</Copyright>
+    <RepositoryUrl>https://github.com/Cabodevel/AzArchSimulator</RepositoryUrl>
+  </PropertyGroup>
+</Project>

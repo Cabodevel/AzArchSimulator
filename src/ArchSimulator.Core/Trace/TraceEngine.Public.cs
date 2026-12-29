@@ -1,0 +1,196 @@
+using ArchSimulator.Core.Catalog;
+using ArchSimulator.Core.Model;
+using ArchSimulator.Core.Net;
+
+namespace ArchSimulator.Core.Trace;
+
+// Camino por la red pública: salida a Internet y firewall del servicio.
+public sealed partial class TraceEngine
+{
+    private bool ReachPublic(Source src, Node dst)
+    {
+        string? egress = null;
+        var viaServiceEndpoint = false;
+        if (src.Origin == Origin.Vnet)
+        {
+            var subnet = src.Subnet!;
+            if (!Nsg(subnet, false, src, dst, null))
+                return false;
+            var se = ix.Def(dst)?.ServiceEndpoint;
+            if (
+                se is not null
+                && (subnet.Get("serviceEndpoints") ?? "")
+                    .Split([',', ' ', ';'], StringSplitOptions.RemoveEmptyEntries)
+                    .Contains(se, StringComparer.OrdinalIgnoreCase)
+            )
+            {
+                viaServiceEndpoint = true;
+                Add(
+                    "Ruta",
+                    HopStatus.Pass,
+                    $"{subnet.Name}: service endpoint {se}",
+                    "El tráfico va por la red de Azure al endpoint público del servicio. Una UDR no puede desviarlo.",
+                    subnet.Id
+                );
+            }
+            else if (!Egress(src, dst, out egress))
+                return false;
+        }
+        else if (src.Origin == Origin.OnPrem)
+            Add("Ruta", HopStatus.Info, "Sale por el Internet de on-premises", "Este tramo queda fuera del modelo.", src.Node.Id);
+
+        if (ix.Subnet(dst) is { } ds)
+            return Nsg(ds, true, src, dst, null) && ApplianceIngress(dst);
+
+        var def = ix.Def(dst);
+        if (def?.Prop("publicNetworkAccess") is null)
+            return true;
+        switch (dst.Get("publicNetworkAccess"))
+        {
+            case null:
+                return Missing("Firewall del servicio", dst, "publicNetworkAccess", $"No se ha declarado el acceso público de {dst.Name}.");
+            case "disabled":
+                if (src.Node.Service == "frontDoor" && src.Node.Get("privateOrigin") == "true" && src.Node.Get("sku") == "Premium")
+                {
+                    Add(
+                        "Firewall del servicio",
+                        HopStatus.Pass,
+                        "Origen con Private Link",
+                        $"Front Door Premium llega a {dst.Name} por su propio private endpoint gestionado.",
+                        src.Node.Id,
+                        dst.Id
+                    );
+                    return true;
+                }
+                Add(
+                    "Firewall del servicio",
+                    HopStatus.Fail,
+                    "Acceso público deshabilitado",
+                    ix.PrivateEndpointsOf(dst).Any()
+                        ? $"{dst.Name} solo admite private endpoints y este tráfico llega a su dirección pública. Corrige la resolución DNS o la integración del origen con la VNet."
+                        : $"{dst.Name} no admite acceso público y no tiene private endpoint.",
+                    dst.Id
+                );
+                return false;
+            case "enabled":
+                Add("Firewall del servicio", HopStatus.Pass, "Acceso público abierto", $"{dst.Name} acepta conexiones desde cualquier red.", dst.Id);
+                return true;
+            default:
+                if (dst.Get("allowedNetworks") is not { } nets)
+                    return Missing("Firewall del servicio", dst, "allowedNetworks", $"{dst.Name} limita las redes, pero no se ha declarado cuáles.");
+                var list = nets.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                var match = list.FirstOrDefault(x =>
+                    viaServiceEndpoint && Same(x, src.Subnet!)
+                    || egress is not null && ix.Node(egress) is { } e && Same(x, e)
+                    || Same(x, src.Node)
+                    || src.Node.Service == "frontDoor" && x.Equals("AzureFrontDoor.Backend", StringComparison.OrdinalIgnoreCase)
+                );
+                Add(
+                    "Firewall del servicio",
+                    match is null ? HopStatus.Fail : HopStatus.Pass,
+                    match is null ? "Red de origen no permitida" : $"Permitido por '{match}'",
+                    match is null ? $"{dst.Name} solo admite: {nets}. Añade la salida del origen o usa un private endpoint." : $"Regla de red de {dst.Name}.",
+                    dst.Id
+                );
+                return match is not null;
+        }
+        static bool Same(string x, Node n) => x == n.Id || x.Equals(n.Name, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private bool ApplianceIngress(Node dst)
+    {
+        if (dst.Service != "azureFirewall")
+            return true;
+        Add("Firewall", HopStatus.Info, $"{dst.Name} recibe el tráfico", "La publicación con DNAT no se evalúa.", dst.Id);
+        return true;
+    }
+
+    private bool Egress(Source src, Node dst, out string? egress)
+    {
+        egress = null;
+        var subnet = src.Subnet!;
+        var udr = ix.Associated(subnet, "routeTable");
+        var route = udr is null ? null : RuleText.Routes(udr.Get("routes")).Rules.FirstOrDefault(r => r.Prefix.Prefix == 0);
+        if (route is not null && route.NextHop.Equals("VirtualAppliance", StringComparison.OrdinalIgnoreCase))
+        {
+            var er = new EffectiveRoute(
+                route.Prefix,
+                RouteSource.User,
+                "VirtualAppliance",
+                Cidr.TryIp(route.Ip, out var ip) ? ip : null,
+                udr,
+                null,
+                route.Text
+            );
+            if (!Appliance(src, subnet, er, dst, null, out _))
+                return false;
+            egress = _appliances[^1].Appliance.Id;
+            return true;
+        }
+        if (route is not null && !route.NextHop.Equals("Internet", StringComparison.OrdinalIgnoreCase))
+        {
+            var none = route.NextHop.Equals("None", StringComparison.OrdinalIgnoreCase);
+            Add(
+                "Ruta",
+                none ? HopStatus.Fail : HopStatus.Info,
+                $"{subnet.Name}: {route.Text}",
+                none ? "La UDR descarta la salida a Internet." : "Túnel forzado: el tráfico sale por la red on-premises, fuera del modelo.",
+                subnet.Id,
+                udr!.Id
+            );
+            return !none;
+        }
+        if (ix.Associated(subnet, "natGateway") is { } nat)
+        {
+            egress = nat.Id;
+            Visit(nat);
+            Add("Ruta", HopStatus.Pass, $"{subnet.Name}: salida por {nat.Name}", "Dirección pública fija y conocida.", subnet.Id, nat.Id);
+            return true;
+        }
+        if (src.Integrated)
+        {
+            Add(
+                "Ruta",
+                HopStatus.Info,
+                "Sale por las direcciones públicas de la plataforma",
+                "Sin NAT Gateway ni firewall, el servicio usa sus direcciones de salida compartidas.",
+                src.Node.Id
+            );
+            return true;
+        }
+        if (src.Node.Get("publicIp") == "true")
+        {
+            Add("Ruta", HopStatus.Pass, "Sale por su propia IP pública", src.Node.Name, src.Node.Id);
+            return true;
+        }
+        // https://learn.microsoft.com/azure/virtual-network/ip-services/default-outbound-access
+        switch (subnet.Get("defaultOutboundAccess"))
+        {
+            case "enabled":
+                Add(
+                    "Ruta",
+                    HopStatus.Info,
+                    "Salida predeterminada de Azure",
+                    "Funciona, pero con una IP que no controlas. Usa NAT Gateway o un firewall.",
+                    subnet.Id
+                );
+                return true;
+            case "disabled":
+                Add(
+                    "Ruta",
+                    HopStatus.Fail,
+                    "Subnet privada sin método de salida",
+                    $"{subnet.Name} no tiene NAT Gateway, firewall ni IP pública para llegar a direcciones públicas.",
+                    subnet.Id
+                );
+                return false;
+            default:
+                return Missing(
+                    "Ruta",
+                    subnet,
+                    "defaultOutboundAccess",
+                    "No hay NAT Gateway ni firewall. Las VNets nuevas son privadas por defecto: declara cómo sale esta subnet."
+                );
+        }
+    }
+}

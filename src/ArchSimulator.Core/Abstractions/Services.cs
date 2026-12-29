@@ -11,6 +11,7 @@ public interface IProjectStore
     Task<Architecture?> LoadAsync(string id, CancellationToken ct = default);
     Task SaveAsync(Architecture arch, CancellationToken ct = default);
     Task DeleteAsync(string id, CancellationToken ct = default);
+
     /// <summary>Reglas propias en YAML; vacío si no hay.</summary>
     Task<string> LoadRulesAsync(CancellationToken ct = default);
     Task SaveRulesAsync(string yaml, CancellationToken ct = default);
@@ -24,18 +25,25 @@ public sealed class AiSettings
     public string ClaudeModel { get; set; } = "sonnet";
     public string LmStudioUrl { get; set; } = "http://localhost:1234/v1";
     public string LmStudioModel { get; set; } = "";
+
     /// <summary>Ejemplo: https://recurso.services.ai.azure.com</summary>
     public string FoundryEndpoint { get; set; } = "";
     public string FoundryDeployment { get; set; } = "";
+
     /// <summary>La configura el despliegue y no se puede editar.</summary>
     public bool Managed { get; set; }
 }
 
 public sealed record DocumentText(string Name, string Text, List<string> Warnings);
+
 public sealed record ProposeRequest(string Provider, Architecture Arch, string Instructions, DocumentText? Document);
+
 public sealed record ProposeResult(Proposal Proposal, List<string> Errors, int Rounds);
+
 public sealed record AdviceRequest(string Provider, Architecture Arch, string Question);
+
 public sealed record Observation(string Title, string Detail, List<string> Elements);
+
 public sealed record AdviceResult(string Summary, List<Observation> Observations);
 
 public interface IAiGateway

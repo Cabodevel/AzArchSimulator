@@ -12,33 +12,57 @@ public static class LinkPath
     /// <summary>Zona a cuyo borde se fijan los extremos: el contenedor entero, o el icono con su texto.</summary>
     public static (double X, double Y, double W, double H) Box(Node n)
     {
-        if (AutoLayout.IsContainer(n)) return (n.X, n.Y, n.W, n.H);
+        if (AutoLayout.IsContainer(n))
+            return (n.X, n.Y, n.W, n.H);
         var r = Geometry.Reach(n);
         return (n.X + n.W / 2 - r, n.Y, 2 * r, n.H);
     }
 
-    public static P Point(Node n, LinkAnchor a) { var b = Box(n); return (b.X + a.X * b.W, b.Y + a.Y * b.H); }
+    public static P Point(Node n, LinkAnchor a)
+    {
+        var b = Box(n);
+        return (b.X + a.X * b.W, b.Y + a.Y * b.H);
+    }
 
     /// <summary>Punto del borde más cercano. Se ajusta al centro del lado cuando está cerca.</summary>
     public static LinkAnchor Nearest(Node n, double x, double y)
     {
         var b = Box(n);
-        double px = Math.Clamp(x, b.X, b.X + b.W), py = Math.Clamp(y, b.Y, b.Y + b.H);
-        double l = px - b.X, r = b.X + b.W - px, t = py - b.Y, d = b.Y + b.H - py, min = Math.Min(Math.Min(l, r), Math.Min(t, d));
-        if (min == l || min == r) return new(min == l ? 0 : 1, Math.Abs(t - d) < 14 ? .5 : t / b.H);
+        double px = Math.Clamp(x, b.X, b.X + b.W),
+            py = Math.Clamp(y, b.Y, b.Y + b.H);
+        double l = px - b.X,
+            r = b.X + b.W - px,
+            t = py - b.Y,
+            d = b.Y + b.H - py,
+            min = Math.Min(Math.Min(l, r), Math.Min(t, d));
+        if (min == l || min == r)
+            return new(min == l ? 0 : 1, Math.Abs(t - d) < 14 ? .5 : t / b.H);
         return new(Math.Abs(l - r) < 14 ? .5 : l / b.W, min == t ? 0 : 1);
     }
 
-    private static P Outward(LinkAnchor a) => a.X <= 0 ? (-1, 0) : a.X >= 1 ? (1, 0) : a.Y <= 0 ? (0, -1) : (0, 1);
+    private static P Outward(LinkAnchor a) =>
+        a.X <= 0 ? (-1, 0)
+        : a.X >= 1 ? (1, 0)
+        : a.Y <= 0 ? (0, -1)
+        : (0, 1);
 
     /// <summary>Extremo de la línea y dirección en la que sale del elemento.</summary>
     private static (P At, P Dir) End(Node n, LinkAnchor? anchor, P toward, LinkShape shape)
     {
-        if (anchor is not null) return (Point(n, anchor), Outward(anchor));
+        if (anchor is not null)
+            return (Point(n, anchor), Outward(anchor));
         var c = Geometry.Center(n);
-        double dx = toward.X - c.X, dy = toward.Y - c.Y, len = Math.Sqrt(dx * dx + dy * dy);
-        P dir = shape == LinkShape.Straight ? len == 0 ? (0, 0) : (dx / len, dy / len)
-            : Math.Abs(dx) > Math.Abs(dy) ? (Math.Sign(dx), 0) : (0, Math.Sign(dy));
+        double dx = toward.X - c.X,
+            dy = toward.Y - c.Y,
+            len = Math.Sqrt(dx * dx + dy * dy);
+        P dir =
+            shape == LinkShape.Straight
+                ? len == 0
+                    ? (0, 0)
+                    : (dx / len, dy / len)
+                : Math.Abs(dx) > Math.Abs(dy)
+                    ? (Math.Sign(dx), 0)
+                    : (0, Math.Sign(dy));
         var r = Geometry.Reach(n);
         return ((c.X + dir.X * r, c.Y + dir.Y * r), dir);
     }
@@ -48,30 +72,40 @@ public static class LinkPath
     {
         route ??= LinkRoute.Default;
         var bends = route.Bends.Select(p => (P)(p.X, p.Y)).ToList();
-        P ca = route.Start is { } s0 ? Point(a, s0) : Geometry.Center(a), cb = route.End is { } e0 ? Point(b, e0) : Geometry.Center(b);
+        P ca = route.Start is { } s0 ? Point(a, s0) : Geometry.Center(a),
+            cb = route.End is { } e0 ? Point(b, e0) : Geometry.Center(b);
         var (p, dp) = End(a, route.Start, bends.Count > 0 ? bends[0] : cb, route.Shape);
         var (q, dq) = End(b, route.End, bends.Count > 0 ? bends[^1] : ca, route.Shape);
         List<P> pts = [p, .. bends, q];
-        if (route.Shape == LinkShape.Straight) return [.. pts.Zip(pts.Skip(1), (u, v) => Chain([u, v]))];
-        if (route.Shape == LinkShape.Elbow) return Elbow(pts, dp, dq);
+        if (route.Shape == LinkShape.Straight)
+            return [.. pts.Zip(pts.Skip(1), (u, v) => Chain([u, v]))];
+        if (route.Shape == LinkShape.Elbow)
+            return Elbow(pts, dp, dq);
 
         if (bends.Count == 0)
         {
             var k = Math.Max(24, Math.Max(Math.Abs(cb.X - ca.X), Math.Abs(cb.Y - ca.Y)) * .4);
-            return [[p, (p.X + dp.X * k, p.Y + dp.Y * k), (q.X + dq.X * k, q.Y + dq.Y * k), q]];
+            return
+            [
+                [p, (p.X + dp.X * k, p.Y + dp.Y * k), (q.X + dq.X * k, q.Y + dq.Y * k), q],
+            ];
         }
         // La tangente en cada punto de curva es paralela a la recta entre sus vecinos: la línea pasa por él sin esquinas.
         var tan = new P[pts.Count];
-        tan[0] = dp; tan[^1] = (-dq.X, -dq.Y);
+        tan[0] = dp;
+        tan[^1] = (-dq.X, -dq.Y);
         for (var i = 1; i < pts.Count - 1; i++)
         {
-            double tx = pts[i + 1].X - pts[i - 1].X, ty = pts[i + 1].Y - pts[i - 1].Y, len = Math.Max(1e-6, Math.Sqrt(tx * tx + ty * ty));
+            double tx = pts[i + 1].X - pts[i - 1].X,
+                ty = pts[i + 1].Y - pts[i - 1].Y,
+                len = Math.Max(1e-6, Math.Sqrt(tx * tx + ty * ty));
             tan[i] = (tx / len, ty / len);
         }
         var legs = new List<List<P>>();
         for (var i = 0; i < pts.Count - 1; i++)
         {
-            var (u, v) = (pts[i], pts[i + 1]); var k = Distance(u, v) / 3;
+            var (u, v) = (pts[i], pts[i + 1]);
+            var k = Distance(u, v) / 3;
             legs.Add([u, (u.X + tan[i].X * k, u.Y + tan[i].Y * k), (v.X - tan[i + 1].X * k, v.Y - tan[i + 1].Y * k), v]);
         }
         return legs;
@@ -79,7 +113,8 @@ public static class LinkPath
 
     private static List<List<P>> Elbow(List<P> pts, P dp, P dq)
     {
-        double sp = Math.Min(Stub, Distance(pts[0], pts[1]) / 3), sq = Math.Min(Stub, Distance(pts[^1], pts[^2]) / 3);
+        double sp = Math.Min(Stub, Distance(pts[0], pts[1]) / 3),
+            sq = Math.Min(Stub, Distance(pts[^1], pts[^2]) / 3);
         List<P> way = [(pts[0].X + dp.X * sp, pts[0].Y + dp.Y * sp), .. pts.Skip(1).SkipLast(1), (pts[^1].X + dq.X * sq, pts[^1].Y + dq.Y * sq)];
         // Si el destino queda detrás de la salida, se gira en vez de cruzar el icono.
         static bool Horizontal(P d, P from, P to) => d.X != 0 ? (to.X - from.X) * d.X >= 0 : d.Y != 0 && (to.Y - from.Y) * d.Y < 0;
@@ -88,17 +123,22 @@ public static class LinkPath
         var legs = new List<List<P>>();
         for (var i = 0; i < way.Count - 1; i++)
         {
-            var (u, v) = (way[i], way[i + 1]); var last = i == way.Count - 2;
+            var (u, v) = (way[i], way[i + 1]);
+            var last = i == way.Count - 2;
             List<P> line = i == 0 ? [pts[0], u] : [u];
             if (last && h == endH)
             {
-                double mx = (u.X + v.X) / 2, my = (u.Y + v.Y) / 2;
+                double mx = (u.X + v.X) / 2,
+                    my = (u.Y + v.Y) / 2;
                 line.AddRange(h ? [(mx, u.Y), (mx, v.Y)] : [(u.X, my), (v.X, my)]);
             }
-            else line.Add(h ? (v.X, u.Y) : (u.X, v.Y));
+            else
+                line.Add(h ? (v.X, u.Y) : (u.X, v.Y));
             line.Add(v);
-            if (last) line.Add(pts[^1]);
-            if (h ? Math.Abs(u.Y - v.Y) > .5 : Math.Abs(u.X - v.X) > .5) h = !h;
+            if (last)
+                line.Add(pts[^1]);
+            if (h ? Math.Abs(u.Y - v.Y) > .5 : Math.Abs(u.X - v.X) > .5)
+                h = !h;
             legs.Add(Chain(line));
         }
         return legs;
@@ -108,7 +148,8 @@ public static class LinkPath
     {
         // Sin puntos repetidos: un tramo de longitud cero deja la flecha sin dirección.
         var clean = line.Where((p, i) => i == 0 || Distance(p, line[i - 1]) > .01).ToList();
-        if (clean.Count == 1) clean.Add(line[^1]);
+        if (clean.Count == 1)
+            clean.Add(line[^1]);
         List<P> c = [clean[0]];
         for (var i = 1; i < clean.Count; i++)
         {
@@ -125,11 +166,16 @@ public static class LinkPath
         List<P> pts = [];
         foreach (var c in legs)
             for (var i = 0; i + 3 < c.Count; i += 3)
-                for (var j = 0; j <= 20; j++)
-                {
-                    double t = j / 20d, u = 1 - t, b0 = u * u * u, b1 = 3 * u * u * t, b2 = 3 * u * t * t, b3 = t * t * t;
-                    pts.Add((b0 * c[i].X + b1 * c[i + 1].X + b2 * c[i + 2].X + b3 * c[i + 3].X, b0 * c[i].Y + b1 * c[i + 1].Y + b2 * c[i + 2].Y + b3 * c[i + 3].Y));
-                }
+            for (var j = 0; j <= 20; j++)
+            {
+                double t = j / 20d,
+                    u = 1 - t,
+                    b0 = u * u * u,
+                    b1 = 3 * u * u * t,
+                    b2 = 3 * u * t * t,
+                    b3 = t * t * t;
+                pts.Add((b0 * c[i].X + b1 * c[i + 1].X + b2 * c[i + 2].X + b3 * c[i + 3].X, b0 * c[i].Y + b1 * c[i + 1].Y + b2 * c[i + 2].Y + b3 * c[i + 3].Y));
+            }
         return pts;
     }
 
@@ -141,7 +187,8 @@ public static class LinkPath
         for (var i = 1; i < pts.Count; i++)
         {
             var d = Distance(pts[i - 1], pts[i]);
-            if (d > 0 && d >= left) return (pts[i - 1].X + (pts[i].X - pts[i - 1].X) * left / d, pts[i - 1].Y + (pts[i].Y - pts[i - 1].Y) * left / d);
+            if (d > 0 && d >= left)
+                return (pts[i - 1].X + (pts[i].X - pts[i - 1].X) * left / d, pts[i - 1].Y + (pts[i].Y - pts[i - 1].Y) * left / d);
             left -= d;
         }
         return pts[^1];
@@ -149,11 +196,14 @@ public static class LinkPath
 
     public static double DistanceTo(IEnumerable<List<P>> legs, double x, double y)
     {
-        var pts = Sample(legs); var best = double.MaxValue;
+        var pts = Sample(legs);
+        var best = double.MaxValue;
         for (var i = 1; i < pts.Count; i++)
         {
             var (u, v) = (pts[i - 1], pts[i]);
-            double dx = v.X - u.X, dy = v.Y - u.Y, len = dx * dx + dy * dy;
+            double dx = v.X - u.X,
+                dy = v.Y - u.Y,
+                len = dx * dx + dy * dy;
             var t = len == 0 ? 0 : Math.Clamp(((x - u.X) * dx + (y - u.Y) * dy) / len, 0, 1);
             best = Math.Min(best, Distance((u.X + t * dx, u.Y + t * dy), (x, y)));
         }

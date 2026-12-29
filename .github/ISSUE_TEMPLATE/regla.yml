@@ -1,0 +1,22 @@
+name: Regla incorrecta o que falta
+description: Un gap mal señalado, una traza errónea o una comprobación nueva
+labels: [regla]
+body:
+  - type: input
+    id: regla
+    attributes:
+      label: Regla
+      placeholder: Por ejemplo SEC-001, o «nueva»
+  - type: textarea
+    id: caso
+    attributes:
+      label: Qué diseño y qué resultado debería dar
+    validations:
+      required: true
+  - type: input
+    id: fuente
+    attributes:
+      label: Documentación oficial que lo respalda
+      placeholder: https://learn.microsoft.com/azure/...
+    validations:
+      required: true

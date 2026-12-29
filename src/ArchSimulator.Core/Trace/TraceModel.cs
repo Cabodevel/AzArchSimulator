@@ -1,7 +1,19 @@
 namespace ArchSimulator.Core.Trace;
 
-public enum HopStatus { Pass, Info, Unknown, Fail }
-public enum TraceOutcome { Allowed, Blocked, Indeterminate }
+public enum HopStatus
+{
+    Pass,
+    Info,
+    Unknown,
+    Fail,
+}
+
+public enum TraceOutcome
+{
+    Allowed,
+    Blocked,
+    Indeterminate,
+}
 
 /// <param name="Elements">Nodos o enlaces implicados, en orden de recorrido.</param>
 /// <param name="Missing">Dato que falta, como "elemento.propiedad".</param>
@@ -13,8 +25,11 @@ public sealed class TraceResult
 {
     public required TraceRequest Request { get; init; }
     public List<Hop> Hops { get; init; } = [];
+
     /// <summary>Nodos atravesados, para animar el recorrido.</summary>
     public List<string> Path { get; init; } = [];
-    public TraceOutcome Outcome => Hops.Any(h => h.Status == HopStatus.Fail) ? TraceOutcome.Blocked
-        : Hops.Any(h => h.Status == HopStatus.Unknown) ? TraceOutcome.Indeterminate : TraceOutcome.Allowed;
+    public TraceOutcome Outcome =>
+        Hops.Any(h => h.Status == HopStatus.Fail) ? TraceOutcome.Blocked
+        : Hops.Any(h => h.Status == HopStatus.Unknown) ? TraceOutcome.Indeterminate
+        : TraceOutcome.Allowed;
 }

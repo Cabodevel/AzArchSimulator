@@ -9,7 +9,15 @@ public sealed class ArchBuilder(string name)
 
     public ArchBuilder Meta(string region, string criticality, string classification, double rto, double rpo, string? secondary = null)
     {
-        Arch.Meta = new() { PrimaryRegion = region, Criticality = criticality, DataClassification = classification, RtoHours = rto, RpoHours = rpo, SecondaryRegion = secondary };
+        Arch.Meta = new()
+        {
+            PrimaryRegion = region,
+            Criticality = criticality,
+            DataClassification = classification,
+            RtoHours = rto,
+            RpoHours = rpo,
+            SecondaryRegion = secondary,
+        };
         return this;
     }
 
@@ -17,14 +25,33 @@ public sealed class ArchBuilder(string name)
     public ArchBuilder Node(string id, string service, string? parent = null, string? name = null, params string[] props)
     {
         _ = ServiceCatalog.Get(service);
-        Arch.Nodes.Add(new() { Id = id, Service = service, Parent = parent, Name = name ?? id, Props = Parse(props) });
+        Arch.Nodes.Add(
+            new()
+            {
+                Id = id,
+                Service = service,
+                Parent = parent,
+                Name = name ?? id,
+                Props = Parse(props),
+            }
+        );
         return this;
     }
 
     public ArchBuilder Link(LinkKind kind, string from, string to, params string[] props)
     {
-        if (Arch.Find(from) is null || Arch.Find(to) is null) throw new ArgumentException($"Enlace {from}->{to} con extremos inexistentes.");
-        Arch.Links.Add(new() { Id = Arch.NewId(kind.ToString().ToLowerInvariant()), Kind = kind, From = from, To = to, Props = Parse(props) });
+        if (Arch.Find(from) is null || Arch.Find(to) is null)
+            throw new ArgumentException($"Enlace {from}->{to} con extremos inexistentes.");
+        Arch.Links.Add(
+            new()
+            {
+                Id = Arch.NewId(kind.ToString().ToLowerInvariant()),
+                Kind = kind,
+                From = from,
+                To = to,
+                Props = Parse(props),
+            }
+        );
         return this;
     }
 
@@ -40,16 +67,20 @@ public static class Templates
         ("agent-rag", "Agente de IA con RAG", "Agente de Foundry en red privada con AI Search, MCP y AI Gateway.", AgentRag),
     ];
 
-    private const LinkKind T = LinkKind.Traffic, A = LinkKind.Association, D = LinkKind.DnsLink, P = LinkKind.PrivateEndpoint, R = LinkKind.Rbac;
+    private const LinkKind T = LinkKind.Traffic,
+        A = LinkKind.Association,
+        D = LinkKind.DnsLink,
+        P = LinkKind.PrivateEndpoint,
+        R = LinkKind.Rbac;
 
-    private static ArchBuilder Platform(ArchBuilder b) => b
-        .Node("entra", "entraId", null, "Entra ID", "mfa=true", "conditionalAccess=true", "pim=true", "breakGlass=true")
-        .Node("policy", "policy", null, "Azure Policy", "effect=deny", "initiatives=Diagnósticos a Log Analytics, Microsoft Cloud Security Benchmark")
-        .Node("defender", "defender", null, "Defender for Cloud", "allPlans=true", "aiThreatProtection=true")
-        .Node("logs", "logAnalytics", null, "log-central", "retentionDays=90", "localAuth=disabled")
-        .Node("sentinel", "sentinel", null, "Sentinel")
-        .Node("alerts", "monitor", null, "Alertas", "alerts=true", "serviceHealth=true")
-        .Link(A, "sentinel", "logs");
+    private static ArchBuilder Platform(ArchBuilder b) =>
+        b.Node("entra", "entraId", null, "Entra ID", "mfa=true", "conditionalAccess=true", "pim=true", "breakGlass=true")
+            .Node("policy", "policy", null, "Azure Policy", "effect=deny", "initiatives=Diagnósticos a Log Analytics, Microsoft Cloud Security Benchmark")
+            .Node("defender", "defender", null, "Defender for Cloud", "allPlans=true", "aiThreatProtection=true")
+            .Node("logs", "logAnalytics", null, "log-central", "retentionDays=90", "localAuth=disabled")
+            .Node("sentinel", "sentinel", null, "Sentinel")
+            .Node("alerts", "monitor", null, "Alertas", "alerts=true", "serviceHealth=true")
+            .Link(A, "sentinel", "logs");
 
     public static Architecture HubSpoke()
     {
@@ -63,28 +94,79 @@ public static class Templates
             .Node("s-fw", "subnet", "hub", "AzureFirewallSubnet", "prefix=10.0.0.0/26")
             .Node("s-gw", "subnet", "hub", "GatewaySubnet", "prefix=10.0.1.0/27")
             .Node("s-bas", "subnet", "hub", "AzureBastionSubnet", "prefix=10.0.2.0/26")
-            .Node("fw", "azureFirewall", "s-fw", "afw-hub", "sku=Standard", "zoneRedundant=true", "publicIp=true", "threatIntel=deny", "dnsProxy=true",
-                "rules=Allow Tcp 10.1.0.0/16 10.2.0.0/16 443\nAllow Tcp 192.168.0.0/16 10.1.0.0/16 443\nAllow Https 10.0.0.0/8 *.microsoft.com 443")
+            .Node(
+                "fw",
+                "azureFirewall",
+                "s-fw",
+                "afw-hub",
+                "sku=Standard",
+                "zoneRedundant=true",
+                "publicIp=true",
+                "threatIntel=deny",
+                "dnsProxy=true",
+                "rules=Allow Tcp 10.1.0.0/16 10.2.0.0/16 443\nAllow Tcp 192.168.0.0/16 10.1.0.0/16 443\nAllow Https 10.0.0.0/8 *.microsoft.com 443"
+            )
             .Node("gw", "vpnGateway", "s-gw", "vgw-hub", "sku=VpnGw2AZ", "zoneRedundant=true", "activeActive=true")
             .Node("bas", "bastion", "s-bas", "bas-hub", "sku=Standard", "zoneRedundant=true", "publicIp=true")
             .Node("sub-work", "subscription", "mg", "sub-workloads", "purpose=workload", "budget=true")
             .Node("rg-app", "resourceGroup", "sub-work", "rg-app", "deleteLock=true", "tags=owner=aplicaciones")
             .Node("spoke1", "vnet", "rg-app", "vnet-frontal", "addressSpace=10.1.0.0/16", "flowLogs=true")
             .Node("s-web", "subnet", "spoke1", "snet-web", "prefix=10.1.0.0/24")
-            .Node("web", "vmss", "s-web", "vmss-web", "zones=3", "instances=3", "autoscale=true", "publicIp=false", "identity=system", "secrets=none", "diskEncryption=true", "patching=automatic", "listenPorts=443")
+            .Node(
+                "web",
+                "vmss",
+                "s-web",
+                "vmss-web",
+                "zones=3",
+                "instances=3",
+                "autoscale=true",
+                "publicIp=false",
+                "identity=system",
+                "secrets=none",
+                "diskEncryption=true",
+                "patching=automatic",
+                "listenPorts=443"
+            )
             .Node("spoke2", "vnet", "rg-app", "vnet-backend", "addressSpace=10.2.0.0/16", "flowLogs=true")
             .Node("s-api", "subnet", "spoke2", "snet-api", "prefix=10.2.0.0/24")
-            .Node("api", "vmss", "s-api", "vmss-api", "zones=3", "instances=3", "autoscale=true", "publicIp=false", "identity=system", "secrets=none", "diskEncryption=true", "patching=automatic", "listenPorts=443")
+            .Node(
+                "api",
+                "vmss",
+                "s-api",
+                "vmss-api",
+                "zones=3",
+                "instances=3",
+                "autoscale=true",
+                "publicIp=false",
+                "identity=system",
+                "secrets=none",
+                "diskEncryption=true",
+                "patching=automatic",
+                "listenPorts=443"
+            )
             .Node("nsg-web", "nsg", null, "nsg-web", "rules=100 Allow Inbound Tcp 192.168.0.0/16 * 443\n4000 Deny Inbound * * * *")
             .Node("nsg-api", "nsg", null, "nsg-api", "rules=100 Allow Inbound Tcp 10.1.0.0/24 * 443\n4000 Deny Inbound * * * *")
             .Node("nsg-bas", "nsg", null, "nsg-bastion", "rules=100 Allow Inbound Tcp Internet * 443")
             .Node("rt-web", "routeTable", null, "rt-web", "routes=" + toFw, "bgpPropagation=disabled")
             .Node("rt-api", "routeTable", null, "rt-api", "routes=" + toFw, "bgpPropagation=disabled")
-            .Node("rt-gw", "routeTable", null, "rt-gateway", "routes=10.1.0.0/16 VirtualAppliance 10.0.0.4\n10.2.0.0/16 VirtualAppliance 10.0.0.4", "bgpPropagation=enabled")
+            .Node(
+                "rt-gw",
+                "routeTable",
+                null,
+                "rt-gateway",
+                "routes=10.1.0.0/16 VirtualAppliance 10.0.0.4\n10.2.0.0/16 VirtualAppliance 10.0.0.4",
+                "bgpPropagation=enabled"
+            )
             .Node("ddos", "ddosProtection", null, "ddos-plan")
             .Node("appi", "appInsights", null, "appi-corp", "localAuth=disabled")
-            .Link(A, "nsg-web", "s-web").Link(A, "nsg-api", "s-api").Link(A, "nsg-bas", "s-bas")
-            .Link(A, "rt-web", "s-web").Link(A, "rt-api", "s-api").Link(A, "rt-gw", "s-gw").Link(A, "ddos", "hub").Link(A, "appi", "logs")
+            .Link(A, "nsg-web", "s-web")
+            .Link(A, "nsg-api", "s-api")
+            .Link(A, "nsg-bas", "s-bas")
+            .Link(A, "rt-web", "s-web")
+            .Link(A, "rt-api", "s-api")
+            .Link(A, "rt-gw", "s-gw")
+            .Link(A, "ddos", "hub")
+            .Link(A, "appi", "logs")
             .Link(LinkKind.Peering, "hub", "spoke1", "allowForwardedTraffic=true", "gatewayTransit=true")
             .Link(LinkKind.Peering, "hub", "spoke2", "allowForwardedTraffic=true", "gatewayTransit=true")
             .Link(A, "onprem", "gw")
@@ -103,11 +185,61 @@ public static class Templates
             .Node("sub", "subscription", "mg", "sub-web-prod", "purpose=workload", "budget=true")
             .Node("rg", "resourceGroup", "sub", "rg-web-prod", "deleteLock=true", "tags=owner=web")
             .Node("vnet", "vnet", "rg", "vnet-web", "addressSpace=10.10.0.0/16", "flowLogs=true")
-            .Node("s-int", "subnet", "vnet", "snet-integracion", "prefix=10.10.1.0/26", "delegation=Microsoft.Web/serverFarms", "defaultOutboundAccess=disabled")
+            .Node(
+                "s-int",
+                "subnet",
+                "vnet",
+                "snet-integracion",
+                "prefix=10.10.1.0/26",
+                "delegation=Microsoft.Web/serverFarms",
+                "defaultOutboundAccess=disabled"
+            )
             .Node("s-pe", "subnet", "vnet", "snet-endpoints", "prefix=10.10.2.0/24", "privateEndpointPolicies=nsg", "defaultOutboundAccess=disabled")
-            .Node("app", "appService", "rg", "app-web", "sku=P1v4", "zoneRedundant=true", "instances=3", "autoscale=true", "publicNetworkAccess=disabled", "identity=system", "secrets=none", "minTls=1.2", "httpsOnly=true", "deploymentSlots=true", "basicAuthPublishing=false", "healthCheck=true")
-            .Node("sql", "sqlDatabase", "rg", "sql-web", "sku=BusinessCritical", "zoneRedundant=true", "publicNetworkAccess=disabled", "localAuth=disabled", "minTls=1.2", "backup=true", "geoReplication=true", "customerManagedKey=true", "auditing=true", "defenderEnabled=true")
-            .Node("kv", "keyVault", "rg", "kv-web", "sku=premium", "publicNetworkAccess=disabled", "authorization=rbac", "purgeProtection=true", "rotation=true")
+            .Node(
+                "app",
+                "appService",
+                "rg",
+                "app-web",
+                "sku=P1v4",
+                "zoneRedundant=true",
+                "instances=3",
+                "autoscale=true",
+                "publicNetworkAccess=disabled",
+                "identity=system",
+                "secrets=none",
+                "minTls=1.2",
+                "httpsOnly=true",
+                "deploymentSlots=true",
+                "basicAuthPublishing=false",
+                "healthCheck=true"
+            )
+            .Node(
+                "sql",
+                "sqlDatabase",
+                "rg",
+                "sql-web",
+                "sku=BusinessCritical",
+                "zoneRedundant=true",
+                "publicNetworkAccess=disabled",
+                "localAuth=disabled",
+                "minTls=1.2",
+                "backup=true",
+                "geoReplication=true",
+                "customerManagedKey=true",
+                "auditing=true",
+                "defenderEnabled=true"
+            )
+            .Node(
+                "kv",
+                "keyVault",
+                "rg",
+                "kv-web",
+                "sku=premium",
+                "publicNetworkAccess=disabled",
+                "authorization=rbac",
+                "purgeProtection=true",
+                "rotation=true"
+            )
             .Node("pe-sql", "privateEndpoint", "s-pe", "pe-sql", "groupId=sqlServer", "approval=approved")
             .Node("pe-kv", "privateEndpoint", "s-pe", "pe-kv", "groupId=vault", "approval=approved")
             .Node("dns-sql", "privateDnsZone", null, "dns-sql", "zoneName=privatelink.database.windows.net")
@@ -117,14 +249,22 @@ public static class Templates
             .Node("nat", "natGateway", null, "nat-web", "sku=StandardV2", "zoneRedundant=true")
             .Node("appi", "appInsights", null, "appi-web", "localAuth=disabled")
             .Link(LinkKind.VnetIntegration, "app", "s-int", "routeAll=true")
-            .Link(A, "nsg-int", "s-int").Link(A, "nsg-pe", "s-pe").Link(A, "nat", "s-int").Link(A, "appi", "logs")
-            .Link(P, "pe-sql", "sql").Link(P, "pe-kv", "kv")
-            .Link(D, "pe-sql", "dns-sql").Link(D, "pe-kv", "dns-kv").Link(D, "dns-sql", "vnet").Link(D, "dns-kv", "vnet")
+            .Link(A, "nsg-int", "s-int")
+            .Link(A, "nsg-pe", "s-pe")
+            .Link(A, "nat", "s-int")
+            .Link(A, "appi", "logs")
+            .Link(P, "pe-sql", "sql")
+            .Link(P, "pe-kv", "kv")
+            .Link(D, "pe-sql", "dns-sql")
+            .Link(D, "pe-kv", "dns-kv")
+            .Link(D, "dns-sql", "vnet")
+            .Link(D, "dns-kv", "vnet")
             .Link(T, "users", "afd", "protocol=Tcp", "port=443", "encrypted=true")
             .Link(T, "afd", "app", "protocol=Tcp", "port=443", "encrypted=true")
             .Link(T, "app", "sql", "protocol=Tcp", "port=1433", "auth=managedIdentity", "encrypted=true")
             .Link(T, "app", "kv", "protocol=Tcp", "port=443", "auth=managedIdentity", "encrypted=true")
-            .Link(R, "app", "sql", "role=db_datawriter").Link(R, "app", "kv", "role=Key Vault Secrets User");
+            .Link(R, "app", "sql", "role=db_datawriter")
+            .Link(R, "app", "kv", "role=Key Vault Secrets User");
         return AutoLayout.Arrange(b.Arch);
     }
 
@@ -139,15 +279,100 @@ public static class Templates
             .Node("s-agent", "subnet", "vnet", "snet-agentes", "prefix=10.20.1.0/24", "delegation=Microsoft.App/environments", "defaultOutboundAccess=disabled")
             .Node("s-pe", "subnet", "vnet", "snet-endpoints", "prefix=10.20.2.0/24", "privateEndpointPolicies=nsg", "defaultOutboundAccess=disabled")
             .Node("s-mcp", "subnet", "vnet", "snet-mcp", "prefix=10.20.3.0/24", "defaultOutboundAccess=disabled")
-            .Node("chat", "containerApps", "s-app", "ca-chat", "zoneRedundant=true", "instances=3", "publicNetworkAccess=disabled", "publicIp=false", "identity=system", "secrets=none", "httpsOnly=true", "healthCheck=true")
-            .Node("foundry", "foundryAccount", "rg", "aif-corp", "publicNetworkAccess=disabled", "localAuth=disabled", "identity=system", "customerManagedKey=true")
+            .Node(
+                "chat",
+                "containerApps",
+                "s-app",
+                "ca-chat",
+                "zoneRedundant=true",
+                "instances=3",
+                "publicNetworkAccess=disabled",
+                "publicIp=false",
+                "identity=system",
+                "secrets=none",
+                "httpsOnly=true",
+                "healthCheck=true"
+            )
+            .Node(
+                "foundry",
+                "foundryAccount",
+                "rg",
+                "aif-corp",
+                "publicNetworkAccess=disabled",
+                "localAuth=disabled",
+                "identity=system",
+                "customerManagedKey=true"
+            )
             .Node("project", "foundryProject", "foundry", "proj-asistente", "identity=system", "tracing=true", "evaluations=true")
-            .Node("model", "foundryModel", "foundry", "modelo-chat", "model=(indica modelo y versión)", "deploymentType=dataZoneStandard", "contentFilter=custom", "tpmLimit=200", "upgradePolicy=manual")
-            .Node("agent", "agentService", "foundry", "agente-soporte", "agentIdentity=dedicated", "userContext=obo", "setup=customerOwned", "humanApproval=writeActions", "promptShields=true", "tracing=true", "evaluations=true", "maxSteps=15", "canWrite=true", "handlesSensitiveData=true")
-            .Node("search", "aiSearch", "rg", "srch-corp", "sku=S1", "instances=3", "publicNetworkAccess=disabled", "localAuth=disabled", "identity=system", "customerManagedKey=true", "documentAccess=native")
-            .Node("docs", "storage", "rg", "stdocs", "sku=ZRS", "publicNetworkAccess=disabled", "localAuth=disabled", "minTls=1.2", "anonymousAccess=false", "softDelete=true", "versioning=true", "customerManagedKey=true")
+            .Node(
+                "model",
+                "foundryModel",
+                "foundry",
+                "modelo-chat",
+                "model=(indica modelo y versión)",
+                "deploymentType=dataZoneStandard",
+                "contentFilter=custom",
+                "tpmLimit=200",
+                "upgradePolicy=manual"
+            )
+            .Node(
+                "agent",
+                "agentService",
+                "foundry",
+                "agente-soporte",
+                "agentIdentity=dedicated",
+                "userContext=obo",
+                "setup=customerOwned",
+                "humanApproval=writeActions",
+                "promptShields=true",
+                "tracing=true",
+                "evaluations=true",
+                "maxSteps=15",
+                "canWrite=true",
+                "handlesSensitiveData=true"
+            )
+            .Node(
+                "search",
+                "aiSearch",
+                "rg",
+                "srch-corp",
+                "sku=S1",
+                "instances=3",
+                "publicNetworkAccess=disabled",
+                "localAuth=disabled",
+                "identity=system",
+                "customerManagedKey=true",
+                "documentAccess=native"
+            )
+            .Node(
+                "docs",
+                "storage",
+                "rg",
+                "stdocs",
+                "sku=ZRS",
+                "publicNetworkAccess=disabled",
+                "localAuth=disabled",
+                "minTls=1.2",
+                "anonymousAccess=false",
+                "softDelete=true",
+                "versioning=true",
+                "customerManagedKey=true"
+            )
             .Node("kv", "keyVault", "rg", "kv-ai", "sku=premium", "publicNetworkAccess=disabled", "authorization=rbac", "purgeProtection=true", "rotation=true")
-            .Node("mcp", "mcpServer", "s-mcp", "mcp-tickets", "auth=entraObo", "toolScope=allowlist", "canWrite=true", "trust=firstParty", "publicNetworkAccess=disabled", "publicIp=false", "identity=system", "logging=true")
+            .Node(
+                "mcp",
+                "mcpServer",
+                "s-mcp",
+                "mcp-tickets",
+                "auth=entraObo",
+                "toolScope=allowlist",
+                "canWrite=true",
+                "trust=firstParty",
+                "publicNetworkAccess=disabled",
+                "publicIp=false",
+                "identity=system",
+                "logging=true"
+            )
             .Node("pe-ai", "privateEndpoint", "s-pe", "pe-foundry", "groupId=account", "approval=approved")
             .Node("pe-srch", "privateEndpoint", "s-pe", "pe-search", "groupId=searchService", "approval=approved")
             .Node("pe-st", "privateEndpoint", "s-pe", "pe-storage", "groupId=blob", "approval=approved")
@@ -160,17 +385,35 @@ public static class Templates
             .Node("nat", "natGateway", null, "nat-ai", "sku=StandardV2", "zoneRedundant=true")
             .Node("appi", "appInsights", null, "appi-ai", "localAuth=disabled")
             .Link(LinkKind.VnetIntegration, "agent", "s-agent")
-            .Link(A, "appi", "logs").Link(A, "nat", "s-app").Link(A, "nat", "s-agent").Link(A, "nat", "s-mcp")
-            .Link(A, "nsg-ai", "s-app").Link(A, "nsg-ai", "s-agent").Link(A, "nsg-ai", "s-pe").Link(A, "nsg-ai", "s-mcp")
-            .Link(P, "pe-ai", "foundry").Link(P, "pe-srch", "search").Link(P, "pe-st", "docs").Link(P, "pe-kv", "kv")
-            .Link(D, "pe-ai", "dns-ai").Link(D, "pe-srch", "dns-srch").Link(D, "pe-st", "dns-st").Link(D, "pe-kv", "dns-kv")
-            .Link(D, "dns-ai", "vnet").Link(D, "dns-srch", "vnet").Link(D, "dns-st", "vnet").Link(D, "dns-kv", "vnet")
+            .Link(A, "appi", "logs")
+            .Link(A, "nat", "s-app")
+            .Link(A, "nat", "s-agent")
+            .Link(A, "nat", "s-mcp")
+            .Link(A, "nsg-ai", "s-app")
+            .Link(A, "nsg-ai", "s-agent")
+            .Link(A, "nsg-ai", "s-pe")
+            .Link(A, "nsg-ai", "s-mcp")
+            .Link(P, "pe-ai", "foundry")
+            .Link(P, "pe-srch", "search")
+            .Link(P, "pe-st", "docs")
+            .Link(P, "pe-kv", "kv")
+            .Link(D, "pe-ai", "dns-ai")
+            .Link(D, "pe-srch", "dns-srch")
+            .Link(D, "pe-st", "dns-st")
+            .Link(D, "pe-kv", "dns-kv")
+            .Link(D, "dns-ai", "vnet")
+            .Link(D, "dns-srch", "vnet")
+            .Link(D, "dns-st", "vnet")
+            .Link(D, "dns-kv", "vnet")
             .Link(T, "chat", "agent", "port=443", "auth=obo", "encrypted=true")
             .Link(T, "agent", "search", "port=443", "auth=managedIdentity", "encrypted=true")
             .Link(T, "agent", "docs", "port=443", "auth=managedIdentity", "encrypted=true")
             .Link(T, "agent", "mcp", "port=443", "auth=obo", "encrypted=true")
-            .Link(LinkKind.AgentTool, "agent", "search", "access=read").Link(LinkKind.AgentTool, "agent", "mcp", "access=write", "requiresApproval=true")
-            .Link(R, "agent", "search", "role=Search Index Data Reader").Link(R, "agent", "docs", "role=Storage Blob Data Contributor").Link(R, "chat", "foundry", "role=Azure AI User")
+            .Link(LinkKind.AgentTool, "agent", "search", "access=read")
+            .Link(LinkKind.AgentTool, "agent", "mcp", "access=write", "requiresApproval=true")
+            .Link(R, "agent", "search", "role=Search Index Data Reader")
+            .Link(R, "agent", "docs", "role=Storage Blob Data Contributor")
+            .Link(R, "chat", "foundry", "role=Azure AI User")
             .Link(R, "foundry", "kv", "role=Key Vault Crypto User");
         return AutoLayout.Arrange(b.Arch);
     }

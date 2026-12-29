@@ -1,0 +1,56 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace ArchSimulator.Core.Model;
+
+public static class ArchJson
+{
+    public static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
+    {
+        WriteIndented = true,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
+    };
+
+    public static string Serialize(Architecture a) => JsonSerializer.Serialize(a, Options);
+
+    public static Architecture Deserialize(string json)
+    {
+        var a = JsonSerializer.Deserialize<Architecture>(json, Options) ?? throw new JsonException("Documento vacío.");
+        if (a.SchemaVersion > Architecture.CurrentSchema)
+            throw new JsonException($"El archivo usa el formato {a.SchemaVersion}; esta versión admite hasta el {Architecture.CurrentSchema}.");
+        if (a.Nodes.Any(n => string.IsNullOrEmpty(n.Id)) || a.Nodes.GroupBy(n => n.Id).Any(g => g.Count() > 1))
+            throw new JsonException("El archivo contiene identificadores vacíos o repetidos.");
+        var ids = a.Nodes.ToDictionary(n => n.Id);
+        a.Links.RemoveAll(l => !ids.ContainsKey(l.From) || !ids.ContainsKey(l.To));
+        foreach (var l in a.Links)
+        {
+            l.Route = l.Route?.Clean();
+            l.Text = l.Text?.Clean();
+            if (l.Label?.Length > Link.MaxLabel)
+                l.Label = l.Label[..Link.MaxLabel];
+        }
+        a.Annotations = [.. (a.Annotations ?? []).Where(n => n is not null && n.Clean(ids.ContainsKey)).Take(Annotation.MaxCount)];
+        var used = ids.Keys.Concat(a.Links.Select(l => l.Id)).ToHashSet();
+        foreach (var n in a.Annotations.Where(n => string.IsNullOrEmpty(n.Id) || !used.Add(n.Id)))
+        {
+            n.Id = Guid.NewGuid().ToString("n");
+            used.Add(n.Id);
+        }
+        foreach (var n in a.Nodes)
+        {
+            n.Text = n.Text?.Clean();
+            if (n.Parent is not null && !ids.ContainsKey(n.Parent))
+                n.Parent = null;
+            // un ciclo de contenedores colgaría cualquier recorrido
+            var seen = new HashSet<string> { n.Id };
+            for (var p = n.Parent; p is not null; p = ids[p].Parent)
+                if (!ids.ContainsKey(p) || !seen.Add(p))
+                {
+                    n.Parent = null;
+                    break;
+                }
+        }
+        return a;
+    }
+}

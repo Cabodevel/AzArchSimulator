@@ -1,0 +1,40 @@
+name: Versión
+
+# Al subir una etiqueta vX.Y.Z crea un borrador de versión con la app de Windows. Publicarlo es manual.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet workload install maui-windows
+      - run: dotnet test tests/ArchSimulator.Tests -c Release
+      - run: ./scripts/Get-AzureIcons.ps1
+      - run: ./scripts/Publish-Windows.ps1
+      - name: Empaquetar
+        run: |
+          ./scripts/Get-ThirdPartyNotices.ps1 -Output artifacts/windows/LICENCIAS-DE-TERCEROS.txt
+          Copy-Item LICENSE.md, NOTICE.md artifacts/windows
+          Compress-Archive artifacts/windows/* "ArchSimulator-$env:GITHUB_REF_NAME-win-x64.zip"
+          Get-FileHash *.zip | ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } | Set-Content SHA256SUMS.txt
+      - name: Crear borrador
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create $env:GITHUB_REF_NAME (Get-Item *.zip) SHA256SUMS.txt --repo $env:GITHUB_REPOSITORY --draft --verify-tag --title "ArchSimulator $env:GITHUB_REF_NAME" --generate-notes
