@@ -32,7 +32,13 @@ public partial class ArchCanvas
     private void Down(PointerEventArgs e)
     {
         _choices = null;
+        _menu = null;
         _note = null;
+        if (e.Button == 2)
+        {
+            _mode = Mode.None;
+            return;
+        }
         var (x, y) = World(e);
         (_px, _py, _lastX, _lastY, _moved, _snapped) = (x, y, e.ClientX, e.ClientY, false, false);
         if (State.IsArmed || State.Preview is not null || e.Button == 1)
@@ -252,6 +258,8 @@ public partial class ArchCanvas
         if (mode == Mode.Drag && target is { Open: false } && Geometry.Expandable(target))
             Geometry.PutInside(A, target, n);
         Geometry.FitAncestors(A, n);
+        if (mode is Mode.Drag or Mode.Resize)
+            Geometry.SendBehindCovered(A, n);
         State.Evaluate();
     }
 
@@ -390,6 +398,7 @@ public partial class ArchCanvas
                 break;
             case "Escape":
                 _choices = null;
+                _menu = null;
                 _note = null;
                 State.Arm(null);
                 break;
@@ -423,6 +432,12 @@ public partial class ArchCanvas
                 break;
             case "D":
                 State.DuplicateSelected();
+                break;
+            case "C":
+                State.CopySelected();
+                break;
+            case "V":
+                State.Paste();
                 break;
         }
     }

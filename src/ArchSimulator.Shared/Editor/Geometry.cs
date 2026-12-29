@@ -26,6 +26,56 @@ public static class Geometry
         }
     }
 
+    /// <summary>De atrás adelante: cada contenedor seguido de lo que tiene dentro. Entre hermanos manda el orden de la lista.</summary>
+    public static List<Node> PaintOrder(Architecture a)
+    {
+        var ids = a.Nodes.Select(n => n.Id).ToHashSet();
+        var kids = a.Nodes.ToLookup(n => n.Parent is { } p && ids.Contains(p) ? p : null);
+        var order = new List<Node>(a.Nodes.Count);
+        void Add(string? parent)
+        {
+            foreach (var n in kids[parent])
+            {
+                order.Add(n);
+                Add(n.Id);
+            }
+        }
+        Add(null);
+        return order;
+    }
+
+    public static void Stack(Architecture a, string id, bool front)
+    {
+        if (a.Find(id) is { } n)
+        {
+            a.Nodes.Remove(n);
+            a.Nodes.Insert(front ? a.Nodes.Count : 0, n);
+        }
+        else if (a.Annotations.FirstOrDefault(x => x.Id == id) is { } note)
+        {
+            note.Behind = !front;
+            // El orden de los pasos es su número.
+            if (note.Kind == AnnotationKind.Step)
+                return;
+            a.Annotations.Remove(note);
+            a.Annotations.Insert(front ? a.Annotations.Count : 0, note);
+        }
+    }
+
+    /// <summary>Un contenedor que solo agrupa se dibuja detrás de los hermanos sobre los que se coloca.</summary>
+    public static void SendBehindCovered(Architecture a, Node n)
+    {
+        if (ServiceCatalog.Find(n.Service)?.IsGroup != true)
+            return;
+        var first = a.Nodes.FindIndex(s =>
+            s != n && s.Parent == n.Parent && AutoLayout.IsContainer(s) && s.W * s.H < n.W * n.H && Contains(n, s.X + s.W / 2, s.Y + s.H / 2)
+        );
+        if (first < 0 || first > a.Nodes.IndexOf(n))
+            return;
+        a.Nodes.Remove(n);
+        a.Nodes.Insert(first, n);
+    }
+
     /// <summary>Contenedor más interno bajo el punto que admite el servicio.</summary>
     public static Node? DropTarget(Architecture a, string service, double x, double y, Node? moving = null)
     {

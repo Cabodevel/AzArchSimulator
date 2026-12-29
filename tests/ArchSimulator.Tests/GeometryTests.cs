@@ -201,4 +201,71 @@ public class GeometryTests
         var a = ArchJson.Deserialize("""{"nodes":[{"id":"k","service":"aks","name":"k"},{"id":"p","service":"pod","name":"p","parent":"k"}]}""");
         Assert.True(AutoLayout.IsContainer(a.Find("k")!));
     }
+
+    private static List<string> Painted(EditorState st) => [.. Geometry.PaintOrder(st.Arch).Select(n => n.Id)];
+
+    [Fact]
+    public void Un_contenedor_nuevo_no_tapa_lo_que_ya_habia()
+    {
+        var st = new EditorState();
+        var k = st.Place("aks", 300, 300, null);
+        var mg = st.Place("managementGroup", 300, 300, null);
+        var sub = st.Place("subscription", 300, 300, mg.Id);
+        Assert.Equal([mg.Id, sub.Id, k.Id], Painted(st));
+    }
+
+    [Fact]
+    public void Traer_al_frente_gana_a_los_contenedores_anidados()
+    {
+        var st = new EditorState();
+        var k = st.Place("aks", 0, 0, null);
+        var mg = st.Place("managementGroup", 900, 900, null);
+        var sub = st.Place("subscription", 900, 900, mg.Id);
+        Assert.Equal([k.Id, mg.Id, sub.Id], Painted(st));
+        st.Stack(k.Id, true);
+        Assert.Equal([mg.Id, sub.Id, k.Id], Painted(st));
+        st.Stack(k.Id, false);
+        Assert.Equal([k.Id, mg.Id, sub.Id], Painted(st));
+        st.Undo();
+        Assert.Equal([mg.Id, sub.Id, k.Id], Painted(st));
+    }
+
+    [Fact]
+    public void Pegar_repite_el_contenido_y_sus_conexiones()
+    {
+        var st = new EditorState();
+        var k = st.Place("aks", 300, 300, null).Id;
+        st.AddInside(k);
+        st.AddInside(k);
+        st.Connect("pod-1", "pod-2", LinkKind.Traffic);
+        st.SetProp("pod-1", "namespace", "tienda");
+        st.Mutate(a => a.Find(k)!.Name = "Clúster");
+        st.Copy(k);
+        // Sigue disponible aunque se elimine el original.
+        st.Select(k);
+        st.DeleteSelected();
+        st.Paste(900, 500);
+        var copy = st.SelectedNode!;
+        Assert.Equal(("Clúster (copia)", 900, 500), (copy.Name, copy.X + copy.W / 2, copy.Y + copy.H / 2));
+        var pods = st.Arch.Nodes.Where(n => n.Parent == copy.Id).ToList();
+        Assert.Equal(2, pods.Count);
+        Assert.Equal("tienda", pods[0].Get("namespace"));
+        Assert.Contains(st.Arch.Links, l => l.From == pods[0].Id && l.To == pods[1].Id);
+        Assert.Equal(st.Arch.Nodes.Count, st.Arch.Nodes.Select(n => n.Id).Distinct().Count());
+    }
+
+    [Fact]
+    public void Pegar_una_flecha_cuyo_destino_ya_no_existe()
+    {
+        var st = new EditorState();
+        var vm = st.Place("vm", 300, 300, null).Id;
+        var arrow = st.PlaceAnnotation(AnnotationKind.Arrow, 100, 100, null);
+        st.EditAnnotation(arrow.Id, n => n.End = new(.5, .5, vm));
+        st.Copy(arrow.Id);
+        st.Select(vm);
+        st.DeleteSelected();
+        st.Paste(500, 500);
+        Assert.NotEqual(arrow.Id, st.SelectedAnnotation!.Id);
+        Assert.Null(st.SelectedAnnotation.End!.Target);
+    }
 }

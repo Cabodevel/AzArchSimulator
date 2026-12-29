@@ -10,7 +10,7 @@
 
 <div class="canvas-wrap @(State.IsArmed ? "is-armed" : "")">
     <svg @ref="_svg" class="canvas" tabindex="0" role="application" aria-label="Lienzo de la arquitectura"
-         @onpointerdown="Down" @onpointermove="Move" @onpointerup="Up" @onpointercancel="Cancel" @ondblclick="DoubleClick" @onkeydown="Key" @onwheel="Wheel" @onwheel:preventDefault="true">
+         @onpointerdown="Down" @onpointermove="Move" @onpointerup="Up" @onpointercancel="Cancel" @ondblclick="DoubleClick" @oncontextmenu="OpenMenu" @oncontextmenu:preventDefault="true" @onkeydown="Key" @onwheel="Wheel" @onwheel:preventDefault="true">
         <defs>
             <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse" patternTransform="@View"><circle cx="1" cy="1" r="1" class="grid-dot" /></pattern>
             <marker id="tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L8 4L0 8z" class="tip" /></marker>
@@ -99,6 +99,22 @@
                 <button type="button" role="menuitem" @onclick="() => Choose(k)">@ServiceCatalog.Links[k].Label</button>
             }
             <button type="button" class="quiet" @onclick="() => _choices = null">Cancelar</button>
+        </div>
+    }
+    @if (_menu is { } menu)
+    {
+        <div class="chooser menu" style="left:@(N(_cx))px;top:@(N(_cy))px" role="menu" @oncontextmenu:preventDefault="true">
+            @if (menu.Id is { } id)
+            {
+                @if (menu.Stacks)
+                {
+                    <button type="button" role="menuitem" @onclick="() => Run(() => State.Stack(id, true))">Traer al frente</button>
+                    <button type="button" role="menuitem" @onclick="() => Run(() => State.Stack(id, false))">Enviar al fondo</button>
+                    <button type="button" role="menuitem" @onclick="() => Run(() => State.Copy(id))">Copiar <kbd>Ctrl+C</kbd></button>
+                }
+            }
+            @if (State.CanPaste && menu.Stacks) { <button type="button" role="menuitem" @onclick="() => Run(() => State.Paste(menu.X, menu.Y))">Pegar aquí</button> }
+            @if (menu.Id is not null) { <button type="button" role="menuitem" class="danger" @onclick="() => Run(State.DeleteSelected)">Eliminar <kbd>Supr</kbd></button> }
         </div>
     }
     @if (_note is not null) { <p class="canvas-note" role="status">@_note</p> }

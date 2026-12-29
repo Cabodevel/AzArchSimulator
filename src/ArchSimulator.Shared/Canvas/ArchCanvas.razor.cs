@@ -75,7 +75,7 @@ public sealed partial class ArchCanvas
 
     private Architecture A => State.Shown;
     private string View => $"translate({N(_tx)} {N(_ty)}) scale({_z.ToString("0.###", CultureInfo.InvariantCulture)})";
-    private IEnumerable<Node> Ordered => A.Nodes.OrderBy(n => Geometry.Depth(A, n));
+    private IEnumerable<Node> Ordered => Geometry.PaintOrder(A);
     private IEnumerable<Link> VisibleLinks => A.Links.Where(l => !State.Hidden.Contains(l.Kind) && A.Find(l.From) is not null && A.Find(l.To) is not null);
 
     private IEnumerable<Annotation> Notes => State.HideAnnotations ? [] : A.Annotations;

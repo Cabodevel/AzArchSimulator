@@ -274,6 +274,23 @@ async (page) => {
   ok('un pod abre el clúster y queda dentro', (await kind()).startsWith('box') && pod.x > k.x && pod.y > k.y && pod.x + pod.width < k.x + k.width && pod.y + pod.height < k.y + k.height, JSON.stringify([k, pod]));
   await page.screenshot({ path: shots + '-pods.png' });
 
+
+  // Menú del botón derecho
+  await bar('Nueva').click(); await settle();
+  await place('Kubernetes', X + 40, Y + 60); await place('Management group', X + 260, Y + 60); await place('Suscripción', X + 260, Y + 70);
+  const order = () => page.evaluate(() => [...document.querySelectorAll('.box[data-id]')].map(e => e.dataset.id).join());
+  const menu = t => page.locator('.menu').getByRole('menuitem', { name: t });
+  const right = async (x, y) => { await page.mouse.click(x, y, { button: 'right' }); await settle(); };
+  k = await box('aks-1'); const spot = [k.x + 30, k.y + k.height - 20];
+  await right(...spot); ok('el botón derecho abre el menú', await page.locator('.menu button').count() === 4, await order());
+  await menu('Traer al frente').click(); await settle(); ok('traer al frente', (await order()).endsWith('aks-1'), await order());
+  await right(...spot); await page.screenshot({ path: shots + '-menu.png' }); await menu('Enviar al fondo').click(); await settle(); ok('enviar al fondo', (await order()).startsWith('aks-1'), await order());
+  await right(...spot); await menu('Copiar').click(); await settle();
+  await right(c.x + 200, c.y + 640); await menu('Pegar aquí').click(); await settle(); ok('copiar y pegar', await page.locator('[data-id="aks-2"]').count() === 1);
+  await page.keyboard.press('Control+v'); await settle(); ok('pegar con el teclado', await page.locator('[data-id="aks-3"]').count() === 1);
+  await page.keyboard.press('Delete'); await settle(); await right(...spot); await menu('Eliminar').click(); await settle();
+  ok('eliminar desde el menú', await page.locator('[data-id^="aks"]').count() === 1 && await page.locator('.menu').count() === 0);
+
   ok('sin errores de página', errors.length === 0 && !(await page.locator('#blazor-error-ui').isVisible()), errors.join(' | '));
   return log.join('\n');
 }

@@ -15,7 +15,7 @@ public enum SidePanel
 }
 
 /// <summary>Estado del editor: documento, selección, historial y resultados derivados.</summary>
-public sealed class EditorState
+public sealed partial class EditorState
 {
     private const int MaxHistory = 100;
     private readonly List<string> _undo = [],
@@ -254,6 +254,7 @@ public sealed class EditorState
                 Geometry.PutInside(a, host, node);
             else
                 Geometry.FitAncestors(a, node);
+            Geometry.SendBehindCovered(a, node);
         });
         Armed = null;
         Select(node.Id, true);
