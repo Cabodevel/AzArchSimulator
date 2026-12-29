@@ -225,6 +225,25 @@ async (page) => {
   await page.locator('.sheet[open] .linkish').filter({ hasText: new RegExp('^' + noteName + '$') }).first().click(); await settle(); await settle();
   ok('reabrir conserva las anotaciones', await drawn() === art && await page.locator('.save-state').innerText() === '');
 
+  // Propuesta sobre un diseño vacío, con un modelo simulado (en Windows no hay peticiones que interceptar)
+  if (!page.__name) {
+    const reply = body => route => route.fulfill({ contentType: 'application/json', body: JSON.stringify(body) });
+    await page.route('**/api/ai/propose', reply({ errors: [], rounds: 1, proposal: { summary: 'Prueba', add: [{ id: 'v', service: 'vnet', name: 'vnet-prueba' }, { id: 'k', service: 'keyVault', name: 'kv-prueba' }] } }));
+    await bar('Nueva').click(); await settle();
+    const welcome = page.locator('.canvas-empty'), empty = await welcome.isVisible();
+    await tab('Reglas'); await tab('Asistente'); await page.locator('#ask').fill('prueba');
+    const go = page.getByRole('button', { name: 'Proponer cambios' });
+    // Necesita algún modelo disponible en el equipo, aunque no se llega a llamar.
+    if (await go.isEnabled()) {
+      await go.click(); await page.locator('.proposal').waitFor(); await settle();
+      ok('la propuesta se ve sin la bienvenida encima', empty && await welcome.count() === 0 && await page.locator('.node[data-id]').count() > 0);
+      await page.screenshot({ path: shots + '-propuesta.png' });
+      await page.getByRole('button', { name: 'Descartar', exact: true }).click(); await settle();
+      ok('al descartarla vuelve la bienvenida', await welcome.isVisible());
+    }
+    await page.unroute('**/api/ai/propose'); await tab('Propiedades');
+  }
+
   // Exportar código
   await bar('Nueva').click(); await settle(); await page.locator('.template', { hasText: 'Web zonal' }).click(); await settle();
   await page.evaluate(() => { const o = URL.createObjectURL; URL.createObjectURL = b => { if (b.type === 'application/zip') window.__zip = b; return o.call(URL, b); }; });

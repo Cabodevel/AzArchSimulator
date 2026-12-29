@@ -78,7 +78,7 @@
         <textarea @ref="_editor" class="note-editor" aria-label="Texto de la anotación" maxlength="@Annotation.MaxText" @bind="_draft" @bind:event="oninput" @onblur="CommitEdit" @onkeydown="EditKey"
                   style="left:@(N(_tx + bx * _z))px;top:@(N(_ty + by * _z))px;width:@(N(Math.Max(120, bw * _z)))px;height:@(N(Math.Max(34, bh * _z)))px;font-size:@(N(Math.Max(11, f.Size * _z)))px;font-weight:@(f.Bold ? 600 : 400)"></textarea>
     }
-    @if (State.IsEmpty && !State.IsArmed)
+    @if (State.IsEmpty && !State.IsArmed && State.Preview is null)
     {
         <div class="canvas-empty">
             <h2>Monta tu arquitectura</h2>
