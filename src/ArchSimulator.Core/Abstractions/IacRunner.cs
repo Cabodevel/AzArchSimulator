@@ -11,6 +11,7 @@ public sealed record IacTarget(string User, string Subscription, string Subscrip
 
 public sealed record IacCompileRequest(IacFormat Format, Architecture Arch);
 
+/// <summary>Simulación en un resource group que ya existe.</summary>
 /// <param name="SubscriptionId">La que ha visto el usuario: si la sesión ha cambiado, la prueba no se hace.</param>
 /// <param name="Values">Parámetros obligatorios que no son secretos.</param>
 public sealed record IacPreviewRequest(IacFormat Format, Architecture Arch, string ResourceGroup, string SubscriptionId, Dictionary<string, string> Values);

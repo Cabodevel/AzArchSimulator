@@ -15,7 +15,7 @@ internal sealed class Obj : List<(object Key, object? Value)>
 {
     public Obj Add(string key, object? value)
     {
-        Add(((object)key, value));
+        Add((key, value));
         return this;
     }
 

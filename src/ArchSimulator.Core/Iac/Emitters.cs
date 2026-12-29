@@ -91,11 +91,14 @@ internal static partial class Emitters
         foreach (var n in c.Ix.Of("subnet").Where(n => c.Ix.Vnet(n) is null))
             c.Note(IacNoteKind.NotGenerated, n, "La subnet no está dentro de ninguna VNet.");
         foreach (var (service, emit) in Order)
-        foreach (var n in c.Ix.Of(service).ToList())
-            if (c.Options.SingleGroup && SubscriptionLevel.Contains(service))
-                c.Note(IacNoteKind.NotGenerated, n, "Afecta a toda la suscripción y no entra en la prueba.");
-            else
-                emit(c, n);
+        {
+            var outside = c.Options.SingleGroup && SubscriptionLevel.Contains(service);
+            foreach (var n in c.Ix.Of(service).ToList())
+                if (outside)
+                    c.Note(IacNoteKind.NotGenerated, n, "Afecta a toda la suscripción y no entra en la prueba.");
+                else
+                    emit(c, n);
+        }
         Relationships(c);
         c.Leftovers();
     }

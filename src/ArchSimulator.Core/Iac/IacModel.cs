@@ -11,6 +11,7 @@ public enum IacFormat
     Terraform,
 }
 
+/// <summary>Cómo se genera el código.</summary>
 /// <param name="SingleGroup">Junta todo en un resource group que ya existe, para probar sin crear grupos ni tocar la suscripción.</param>
 public sealed record IacOptions(IacFormat Format, bool SingleGroup = false);
 
@@ -68,6 +69,7 @@ public sealed record IacResult(IReadOnlyList<IacFile> Files, IReadOnlyList<IacPa
 
 public static class IacExporter
 {
+    /// <summary>Genera el proyecto a partir del diagrama, sin modificarlo.</summary>
     /// <param name="report">Validación actual del diseño, para recordar en el informe lo que falla.</param>
     public static IacResult Export(Architecture arch, IacOptions options, Report? report = null)
     {

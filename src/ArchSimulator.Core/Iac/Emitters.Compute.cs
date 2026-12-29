@@ -471,7 +471,7 @@ internal static partial class Emitters
             var workspace = c.Ix.Linked(n, LinkKind.Diagnostics, "logAnalytics").FirstOrDefault() ?? c.Ix.Of("logAnalytics").FirstOrDefault();
             logs = c.Has(workspace) ? c.Id(workspace!) : c.NodeParam(n, "defender_workspace_id", "área de Log Analytics para Defender for Containers.");
         }
-        var dns = c.Name(n) is string s ? Short(n, 40).ToLowerInvariant() : "aks";
+        var dns = c.Name(n) is string ? Short(n, 40).ToLowerInvariant() : "aks";
         var azure = plugin is "cni" or "cni-overlay" ? "azure" : plugin;
         var overlay = plugin == "cni-overlay" ? "overlay" : null;
         if (policy is not null && plugin is null)
