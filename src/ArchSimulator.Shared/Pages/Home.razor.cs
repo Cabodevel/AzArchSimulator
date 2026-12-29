@@ -142,7 +142,8 @@ public sealed partial class Home
     private ElementReference _export;
     private bool _transparent,
         _marks,
-        _exporting;
+        _exporting,
+        _iac;
     private int _scale = 2;
     private string? _exportError;
     private string FileStem => string.Concat(State.Arch.Name.Select(c => char.IsLetterOrDigit(c) ? c : '-'));
@@ -150,6 +151,7 @@ public sealed partial class Home
     private async Task ShowExport()
     {
         _exportError = null;
+        _iac = true;
         await _mod!.InvokeVoidAsync("showDialog", _export);
     }
 

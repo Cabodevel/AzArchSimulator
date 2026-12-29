@@ -20,6 +20,7 @@ public static class MauiProgram
         builder.Services.AddSingleton<IAiSettingsStore>(store);
         builder.Services.AddSingleton(new AiHostOptions(true, LocalCredential.Get, "tu sesión de Entra ID"));
         builder.Services.AddSingleton<IAiGateway, AiGateway>();
+        builder.Services.AddSingleton<IIacRunner>(new LocalIacRunner(IacToolPaths.Detect, FileProjectStore.TerraformCache));
 
 #if DEBUG
         builder.Services.AddBlazorWebViewDeveloperTools();

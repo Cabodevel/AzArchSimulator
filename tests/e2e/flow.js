@@ -225,6 +225,36 @@ async (page) => {
   await page.locator('.sheet[open] .linkish').filter({ hasText: new RegExp('^' + noteName + '$') }).first().click(); await settle(); await settle();
   ok('reabrir conserva las anotaciones', await drawn() === art && await page.locator('.save-state').innerText() === '');
 
+  // Exportar código
+  await bar('Nueva').click(); await settle(); await page.locator('.template', { hasText: 'Web zonal' }).click(); await settle();
+  await page.evaluate(() => { const o = URL.createObjectURL; URL.createObjectURL = b => { if (b.type === 'application/zip') window.__zip = b; return o.call(URL, b); }; });
+  const design = await d0();
+  await bar('Exportar').click(); await settle();
+  const sheet = page.locator('.sheet[open]');
+  for (const [format, main] of [['Bicep', 'main.bicepparam'], ['Terraform', 'providers.tf']]) {
+    await page.getByLabel('Formato', { exact: true }).selectOption(format); await settle();
+    const wait = page.waitForEvent('download', { timeout: 8000 }).catch(() => null);
+    await sheet.getByRole('button', { name: 'Descargar proyecto' }).click(); await wait; await settle();
+    const names = await page.evaluate(async () => new TextDecoder('latin1').decode(await window.__zip.arrayBuffer()));
+    ok(`descarga en ${format}`, names.startsWith('PK') && names.includes(main) && names.includes('PENDIENTE.md'), names.slice(0, 80));
+  }
+  ok('resumen del código', /\d+ recursos generados, 1\d datos por rellenar y 3 elementos sin generar/.test(await page.locator('[data-iac=summary]').innerText()), await page.locator('[data-iac=summary]').innerText());
+  await page.getByLabel('Formato', { exact: true }).selectOption('Bicep'); await settle();
+  const local = sheet.getByText('Comprobar el código en este equipo');
+  if (await local.count()) {
+    await local.click(); await settle();
+    // Solo si este equipo tiene Bicep.
+    const compile = sheet.getByRole('button', { name: 'Compilar', exact: true });
+    if (await compile.count()) {
+      await compile.click();
+      const done = await sheet.getByText('El código compila.', { exact: true }).waitFor({ timeout: 60000 }).then(() => true, () => false);
+      ok('compilar con Bicep', done, await sheet.innerText());
+    } else ok('dice cómo instalar Bicep', await sheet.getByRole('link', { name: 'Cómo instalar Bicep' }).isVisible());
+  }
+  await page.screenshot({ path: shots + '-codigo.png' });
+  await page.keyboard.press('Escape'); await settle();
+  ok('exportar código no altera el diseño', await d0() === design && await page.locator('.sheet[open]').count() === 0);
+
   // Descarga del informe
   await tab('Validación');
   const dl = page.waitForEvent('download', { timeout: 6000 }).catch(() => null);

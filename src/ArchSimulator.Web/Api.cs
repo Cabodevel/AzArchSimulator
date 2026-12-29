@@ -10,7 +10,7 @@ namespace ArchSimulator.Web;
 
 public static class Api
 {
-    public static RouteGroupBuilder MapArchApi(this IEndpointRouteBuilder app)
+    public static RouteGroupBuilder MapArchApi(this IEndpointRouteBuilder app, bool iac)
     {
         var api = app.MapGroup("/api").DisableAntiforgery();
         api.AddEndpointFilter(
@@ -82,6 +82,17 @@ public static class Api
         api.MapPost("/ai/advise", async (HttpRequest rq, IAiGateway ai, CancellationToken ct) =>
             Json(await ai.AdviseAsync(Read<AdviceRequest>(await Text(rq, 10_000_000, ct)), ct))
         );
+        if (iac)
+        {
+            api.MapGet("/iac/tools", async (IIacRunner r, CancellationToken ct) => Json(await r.ToolsAsync(ct)));
+            api.MapGet("/iac/target", async (string resourceGroup, IIacRunner r, CancellationToken ct) => Json(await r.TargetAsync(resourceGroup, ct)));
+            api.MapPost("/iac/compile", async (HttpRequest rq, IIacRunner r, CancellationToken ct) =>
+                Json(await r.CompileAsync(Read<IacCompileRequest>(await Text(rq, 10_000_000, ct)), ct))
+            );
+            api.MapPost("/iac/preview", async (HttpRequest rq, IIacRunner r, CancellationToken ct) =>
+                Json(await r.PreviewAsync(Read<IacPreviewRequest>(await Text(rq, 10_000_000, ct)), ct))
+            );
+        }
         return api;
     }
 

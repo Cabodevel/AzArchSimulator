@@ -17,6 +17,9 @@ public static partial class ProjectIds
 public sealed class FileProjectStore(string root) : IProjectStore, IAiSettingsStore
 {
     public static string DefaultRoot => Path.Join(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ArchSimulator");
+
+    /// <summary>Proveedores de Terraform ya descargados.</summary>
+    public static string TerraformCache => Path.Join(DefaultRoot, "terraform");
     private readonly string _projects = Directory.CreateDirectory(Path.Join(root, "projects")).FullName;
     private string RulesFile => Path.Join(root, "reglas.yaml");
     private string SettingsFile => Path.Join(root, "ia.json");

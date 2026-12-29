@@ -17,6 +17,7 @@ Un «Packet Tracer» para Azure: dibujas una arquitectura, trazas el tráfico sa
 - **Valida el diseño** con reglas de seguridad, fiabilidad, operación, rendimiento y coste, basadas en Well-Architected y Landing Zones, incluida la seguridad de agentes de IA. Muchos fallos se arreglan con un clic.
 - **Relaciona los gaps** con ISO 27001, ENS, NIS2 y DORA, de forma orientativa, y descarga un informe.
 - **Admite tus reglas**, escritas en YAML.
+- **Exporta a Bicep o Terraform** todo lo que se puede desplegar, con una lista de lo que falta por decidir.
 - **Usa IA si quieres** para proponer cambios, crear el diseño desde un documento (DOCX, PDF, Markdown o TXT) o revisarlo.
 - **Presenta** con notas, globos, formas y pasos numerados, y exporta a PNG, con o sin fondo.
 
@@ -81,7 +82,7 @@ En Windows, las dos versiones comparten los proyectos, guardados en `%LOCALAPPDA
 | Dar formato al texto | En «Propiedades», para iconos, contenedores y líneas. Puedes copiarlo a todos los de su clase. |
 | Anotar | Primer grupo de la paleta. Doble clic para escribir. La punta de un globo o flecha sigue al icono donde la sueltes. |
 | Hacer otra versión | «Guardar como». La original no cambia. |
-| Exportar | Imagen PNG o archivo JSON del proyecto. |
+| Exportar | Imagen PNG, código Bicep o Terraform, o archivo JSON del proyecto. |
 
 Atajos sobre el lienzo: `Ctrl+Z` deshace, `Ctrl+Y` rehace, `Ctrl+D` duplica una anotación, `Supr` elimina, las flechas mueven y `Esc` cancela.
 
@@ -104,6 +105,23 @@ Las casillas bajo el lienzo muestran u ocultan relaciones. No cambian la validac
 ### Reglas
 
 Las incluidas están en `src/ArchSimulator.Core/Rules` y su relación con las normas, en `rules/frameworks.yaml`. Las tuyas se escriben en la pestaña «Reglas»; hay un ejemplo en `rules/ejemplo-reglas-propias.yaml`.
+
+## Exportar a Bicep o Terraform
+
+En **Exportar** eliges el formato y descargas un ZIP con el proyecto. Bicep trae un módulo por resource group; Terraform usa el proveedor AzureRM, con un archivo por familia de servicios.
+
+- **No se inventa nada.** Lo que Azure exige y el diagrama no tiene es un parámetro obligatorio, y las contraseñas nunca se escriben en un archivo.
+- **`PENDIENTE.md` lista lo que falta:** datos por rellenar, elementos que no se generan y por qué, nombres que cambian y fallos del diseño, que el código reproduce tal cual.
+- **Quedan fuera** Internet, la red on-premises, Entra ID, los management groups, los agentes de Foundry y los permisos internos de las bases de datos.
+
+En la aplicación de Windows y en la web local también puedes comprobar el código:
+
+| Comprobación | Necesita | Qué hace |
+|---|---|---|
+| Compilar | [Bicep](https://learn.microsoft.com/azure/azure-resource-manager/bicep/install) o [Terraform](https://developer.hashicorp.com/terraform/install) | Busca errores en el código. No usa tu cuenta de Azure. |
+| Simular el despliegue | Lo anterior, [Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli) con `az login` hecho y un resource group que ya exista | Ejecuta `what-if` o `terraform plan` dentro de ese grupo. Antes ves la cuenta y la suscripción. |
+
+La aplicación nunca despliega. Que compile no garantiza que Azure lo acepte: las cuotas, los nombres ocupados y los permisos solo se ven allí.
 
 ## Modelos de IA
 
@@ -134,7 +152,7 @@ Con `User`, cada persona llama a Foundry con sus propios permisos. Hay una sola 
 
 ## Estado
 
-Se han probado la web local, la aplicación de Windows, Claude y LM Studio. **No se han probado** el despliegue en Azure, Foundry ni las versiones móviles. `-p:IncludeMobile=true` activa Android, iOS y Mac, pero falta que usen la IA y los proyectos a través del servidor.
+Se han probado la web local, la aplicación de Windows, Claude y LM Studio. En cada cambio, la CI compila con Bicep y Terraform las plantillas y un diseño con todo el catálogo. **No se han probado** la simulación del código contra una suscripción real, el despliegue en Azure, Foundry ni las versiones móviles. `-p:IncludeMobile=true` activa Android, iOS y Mac, pero falta que usen la IA y los proyectos a través del servidor.
 
 ## Contribuir
 

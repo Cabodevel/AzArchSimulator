@@ -23,6 +23,8 @@ else
     builder.Services.AddSingleton<IAiSettingsStore>(s => s.GetRequiredService<FileProjectStore>());
     builder.Services.AddSingleton(new AiHostOptions(true, LocalCredential.Get, "tu sesión de Entra ID"));
     builder.Services.AddSingleton<IAiGateway, AiGateway>();
+    // Lanza programas del equipo: solo existe en local.
+    builder.Services.AddSingleton<IIacRunner>(new LocalIacRunner(IacToolPaths.Detect, FileProjectStore.TerraformCache));
 }
 
 var app = builder.Build();
@@ -54,7 +56,7 @@ app.Use(
 app.UseAntiforgery();
 
 var assets = app.MapStaticAssets();
-var api = app.MapArchApi();
+var api = app.MapArchApi(iac: !azure);
 var pages = app.MapRazorComponents<App>()
     .AddInteractiveWebAssemblyRenderMode()
     .AddAdditionalAssemblies(typeof(ArchSimulator.Shared._Imports).Assembly, typeof(ArchSimulator.Web.Client._Imports).Assembly);

@@ -1,7 +1,6 @@
-using System.Diagnostics;
 using System.Runtime.CompilerServices;
-using System.Text;
 using System.Text.Json;
+using ArchSimulator.Ai.Local;
 using ArchSimulator.Core.Abstractions;
 using Microsoft.Extensions.AI;
 
@@ -23,15 +22,8 @@ public sealed class ClaudeCliChatClient(string executable, string model) : IChat
 
     private static readonly TimeSpan Timeout = TimeSpan.FromMinutes(10);
 
-    public static string? FindExecutable()
-    {
-        var name = OperatingSystem.IsWindows() ? "claude.exe" : "claude";
-        var dirs = (Environment.GetEnvironmentVariable("PATH") ?? "")
-            .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
-            .Append(Path.Join(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "bin"));
-        // Solo rutas absolutas: evita ejecutar un «claude» dejado en la carpeta actual.
-        return dirs.Where(Path.IsPathFullyQualified).Select(d => Path.Join(d, name)).FirstOrDefault(File.Exists);
-    }
+    public static string? FindExecutable() =>
+        LocalProcess.Find("claude", Path.Join(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "bin"));
 
     public async Task<ChatResponse> GetResponseAsync(
         IEnumerable<ChatMessage> messages,
@@ -40,74 +32,35 @@ public sealed class ClaudeCliChatClient(string executable, string model) : IChat
     )
     {
         var list = messages.ToList();
-        var psi = new ProcessStartInfo(executable)
-        {
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            StandardInputEncoding = new UTF8Encoding(false),
-            StandardOutputEncoding = Encoding.UTF8,
-            StandardErrorEncoding = Encoding.UTF8,
-            WorkingDirectory = Path.GetTempPath(),
-        };
-        foreach (
-            var a in new[]
-            {
-                "-p",
-                "--output-format",
-                "json",
-                "--tools",
-                "",
-                "--safe-mode",
-                "--strict-mcp-config",
-                "--no-session-persistence",
-                "--model",
-                model,
-                "--system-prompt",
-                string.Join("\n\n", list.Where(m => m.Role == ChatRole.System).Select(m => m.Text)),
-            }
-        )
-            psi.ArgumentList.Add(a);
+        List<string> args =
+        [
+            "-p",
+            "--output-format",
+            "json",
+            "--tools",
+            "",
+            "--safe-mode",
+            "--strict-mcp-config",
+            "--no-session-persistence",
+            "--model",
+            model,
+            "--system-prompt",
+            string.Join("\n\n", list.Where(m => m.Role == ChatRole.System).Select(m => m.Text)),
+        ];
         if (options?.ResponseFormat is ChatResponseFormatJson { Schema: { } schema })
-        {
-            psi.ArgumentList.Add("--json-schema");
-            psi.ArgumentList.Add(schema.GetRawText());
-        }
-        // Marcas de sesión anidada, por si la app se arranca desde Claude Code. La autenticación no se toca: la elige el usuario.
-        foreach (var v in new[] { "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT" })
-            psi.Environment.Remove(v);
-
-        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        limit.CancelAfter(Timeout);
-        using var p = Process.Start(psi) ?? throw new UserFacingException("No se ha podido iniciar Claude Code.");
-        try
-        {
-            var stdout = p.StandardOutput.ReadToEndAsync(limit.Token);
-            var stderr = p.StandardError.ReadToEndAsync(limit.Token);
-            try
+            args.AddRange(["--json-schema", schema.GetRawText()]);
+        var r = await LocalProcess.RunAsync(
+            new(executable, args)
             {
-                await p.StandardInput.WriteAsync(string.Join("\n\n", list.Where(m => m.Role != ChatRole.System).Select(m => m.Text)).AsMemory(), limit.Token);
-                p.StandardInput.Close();
-            }
-            catch (IOException)
-            { /* terminó antes de leer; el motivo está en la salida */
-            }
-            var output = await stdout;
-            _ = await stderr;
-            await p.WaitForExitAsync(limit.Token);
-            return new(new ChatMessage(ChatRole.Assistant, Parse(output, p.ExitCode)));
-        }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-        {
-            throw new UserFacingException("Claude no ha respondido en 10 minutos.");
-        }
-        finally
-        {
-            if (!p.HasExited)
-                p.Kill(entireProcessTree: true);
-        }
+                Input = string.Join("\n\n", list.Where(m => m.Role != ChatRole.System).Select(m => m.Text)),
+                // Marcas de sesión anidada, por si la app se arranca desde Claude Code. La autenticación no se toca: la elige el usuario.
+                Environment = new Dictionary<string, string?> { ["CLAUDECODE"] = null, ["CLAUDE_CODE_ENTRYPOINT"] = null },
+                Timeout = Timeout,
+                TimeoutMessage = "Claude no ha respondido en 10 minutos.",
+            },
+            cancellationToken
+        );
+        return new(new ChatMessage(ChatRole.Assistant, Parse(r.Output, r.ExitCode)));
     }
 
     public static string Parse(string output, int exitCode)
