@@ -261,6 +261,7 @@ internal sealed class IacContext
             "sqlDatabase" or "postgres" or "redis" => (3, 60, "-", true, true),
             "cosmosDb" => (3, 44, "-", true, true),
             "appService" or "functionApp" => (2, 60, "-", false, true),
+            "staticWebApp" => (1, 40, "-", false, false),
             "containerApps" => (2, 32, "-", true, false),
             "apim" or "aiGateway" or "appConfig" or "eventGrid" => (3, 50, "-", false, true),
             "serviceBus" or "eventHubs" => (6, 50, "-", false, true),

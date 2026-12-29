@@ -144,6 +144,8 @@ public class IacTests
                     Join(a, LinkKind.Traffic, made[lb], n, "port=443", "protocol=Tcp");
         }
         Join(a, LinkKind.Diagnostics, made["appService"], made["appInsights"]);
+        Join(a, LinkKind.Diagnostics, made["staticWebApp"], made["appInsights"]);
+        Join(a, LinkKind.Traffic, made["staticWebApp"], made[i == 2 ? "containerApps" : "functionApp"], "port=443");
         Join(a, LinkKind.PrivateEndpoint, made["privateEndpoint"], made["keyVault"]);
         Join(a, LinkKind.Association, made["nsg"], pe);
         Join(a, LinkKind.Association, made["routeTable"], pe);

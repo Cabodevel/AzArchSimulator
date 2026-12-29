@@ -23,7 +23,7 @@ public static class ServiceCatalog
     private static readonly PropDef Nets = T(
         "allowedNetworks",
         "Redes permitidas",
-        "Subnets, NAT o firewall por nombre, o CIDR, separados por comas. Solo con acceso 'selected'."
+        "Subnets, NAT o firewall por nombre, CIDR o AzureFrontDoor.Backend, separados por comas. Solo con acceso 'selected'."
     );
     private static readonly PropDef Local = E("localAuth", "Autenticación con claves o contraseñas", "disabled", "enabled");
     private static readonly PropDef Tls = E("minTls", "TLS mínimo", "1.3", "1.2", "1.1", "1.0");
@@ -381,6 +381,16 @@ public static class ServiceCatalog
                 B("httpsOnly", "Solo HTTPS"),
             ],
             LearnUrl = L + "azure-functions/functions-overview",
+        },
+        new("staticWebApp", "Azure Static Web Apps", Computo, Paas)
+        {
+            Icon = "01007",
+            Ports = [("Tcp", 443)],
+            // Azure asigna el número de partición al crear la aplicación.
+            PrivateDnsZones = ["privatelink.{partitionId}.azurestaticapps.net", "privatelink.azurestaticapps.net"],
+            PublicSuffix = "azurestaticapps.net",
+            Props = [E("sku", "Plan", "Standard", "Free"), Pub, Nets, Mi, Secrets, B("previewEnvironments", "Entornos de vista previa")],
+            LearnUrl = L + "static-web-apps/overview",
         },
         new("containerApps", "Azure Container Apps", Computo, Paas)
         {

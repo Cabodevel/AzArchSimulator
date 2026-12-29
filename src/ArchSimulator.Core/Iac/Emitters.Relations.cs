@@ -16,6 +16,7 @@ internal static partial class Emitters
         ["acr"] = "registry",
         ["appService"] = "sites",
         ["functionApp"] = "sites",
+        ["staticWebApp"] = "staticSites",
         ["containerApps"] = "managedEnvironments",
         ["apim"] = "Gateway",
         ["aiGateway"] = "Gateway",
@@ -285,6 +286,7 @@ internal static partial class Emitters
         "aks",
         "appService",
         "functionApp",
+        "staticWebApp",
         "sqlDatabase",
         "recoveryVault",
     ];

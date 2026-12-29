@@ -264,6 +264,66 @@ public class RuleTests
         yield return B().Node("f", "foundryAccount").Node("d", "defender", null, null, "aiThreatProtection=true").Arch;
         yield return B().Node("a", "agentService", null, null, "canWrite=true").Arch; // AI-005
         yield return B().Node("kv", "keyVault").Node("a", "appService", null, null, "secrets=keyVault").Arch; // SEC-011
+        yield return B().Node("s", "staticWebApp").Node("f", "functionApp").Link(LinkKind.Traffic, "s", "f").Arch; // NET-030
+        yield return B().Node("s", "staticWebApp").Node("q", "sqlDatabase").Link(LinkKind.Traffic, "s", "q").Arch;
+    }
+
+    [Theory]
+    [InlineData("selected", "AzureFrontDoor.Backend", RuleStatus.Pass)]
+    [InlineData("selected", "AzureFrontDoor.Backend, 203.0.113.9", RuleStatus.Fail)]
+    [InlineData("selected", null, RuleStatus.Unknown)]
+    [InlineData("enabled", null, RuleStatus.Fail)]
+    [InlineData(null, null, RuleStatus.Unknown)]
+    public void Static_web_app_detras_de_front_door_se_protege_sin_private_link(string? access, string? nets, RuleStatus expected)
+    {
+        var b = new ArchBuilder("t").Node("fd", "frontDoor").Node("s", "staticWebApp").Link(LinkKind.Traffic, "fd", "s");
+        if (access is not null)
+            b.Arch.Find("s")!.Props["publicNetworkAccess"] = access;
+        if (nets is not null)
+            b.Arch.Find("s")!.Props["allowedNetworks"] = nets;
+        Assert.Equal([expected], Status(b.Arch, "NET-028"));
+    }
+
+    [Fact]
+    public void Front_door_con_mas_origenes_sigue_necesitando_private_link()
+    {
+        var b = new ArchBuilder("t")
+            .Node("fd", "frontDoor", null, null, "privateOrigin=false")
+            .Node("s", "staticWebApp", null, null, "publicNetworkAccess=selected", "allowedNetworks=AzureFrontDoor.Backend")
+            .Node("a", "appService")
+            .Link(LinkKind.Traffic, "fd", "s")
+            .Link(LinkKind.Traffic, "fd", "a");
+        Assert.Equal([RuleStatus.Pass, RuleStatus.Fail], Status(b.Arch, "NET-028"));
+    }
+
+    [Theory]
+    [InlineData("privatelink.3.azurestaticapps.net", RuleStatus.Pass)]
+    [InlineData("privatelink.azurestaticapps.net", RuleStatus.Pass)]
+    [InlineData("privatelink.x.azurestaticapps.net", RuleStatus.Fail)]
+    [InlineData("privatelink..azurestaticapps.net", RuleStatus.Fail)]
+    [InlineData("privatelink.azurewebsites.net", RuleStatus.Fail)]
+    public void Zona_dns_de_static_web_apps_admite_cualquier_particion(string zone, RuleStatus expected)
+    {
+        var b = new ArchBuilder("t")
+            .Node("pe", "privateEndpoint")
+            .Node("s", "staticWebApp")
+            .Node("z", "privateDnsZone", null, null, "zoneName=" + zone)
+            .Link(LinkKind.PrivateEndpoint, "pe", "s")
+            .Link(LinkKind.DnsLink, "pe", "z");
+        Assert.Equal([expected], Status(b.Arch, "NET-010"));
+    }
+
+    [Theory]
+    [InlineData("functionApp", RuleStatus.Pass)]
+    [InlineData("apim", RuleStatus.Pass)]
+    [InlineData("sqlDatabase", RuleStatus.Fail)]
+    [InlineData("functionApp,apim", RuleStatus.Fail)]
+    public void Static_web_app_enlaza_una_sola_api(string services, RuleStatus expected)
+    {
+        var b = new ArchBuilder("t").Node("s", "staticWebApp").Node("e", "entraId").Link(LinkKind.Traffic, "s", "e");
+        foreach (var x in services.Split(','))
+            b.Node(x, x).Link(LinkKind.Traffic, "s", x);
+        Assert.Equal([expected], Status(b.Arch, "NET-030"));
     }
 
     [Fact]

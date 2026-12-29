@@ -86,7 +86,7 @@ public sealed partial class TraceEngine
         var zones = ix.ZonesFor(dst);
         var linkedZones = dnsVnet is null
             ? []
-            : ix.Linked(dnsVnet, LinkKind.DnsLink, "privateDnsZone").Where(z => zones.Contains(z.Get("zoneName"), StringComparer.OrdinalIgnoreCase)).ToList();
+            : ix.Linked(dnsVnet, LinkKind.DnsLink, "privateDnsZone").Where(z => ix.IsZoneOf(dst, z.Get("zoneName"))).ToList();
         foreach (var candidate in pes.OrderByDescending(p => ix.Vnet(p) == src.Vnet))
             if (ix.Linked(candidate, LinkKind.DnsLink, "privateDnsZone").FirstOrDefault(linkedZones.Contains) is { } zone)
             {

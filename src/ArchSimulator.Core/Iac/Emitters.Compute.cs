@@ -1084,4 +1084,120 @@ internal static partial class Emitters
                 )
         );
     }
+
+    /// <summary>Regiones donde se puede crear Static Web Apps. El contenido se distribuye por todo el mundo.</summary>
+    private static readonly string[] StaticWebAppRegions = ["westeurope", "eastus2", "centralus", "westus2", "eastasia"];
+
+    private static void StaticWebApp(IacContext c, Node n)
+    {
+        const string web = "@2024-11-01";
+        var sku = c.Need(n, "sku", "plan de Static Web Apps.", "Standard", "Free");
+        var free = sku is "Free";
+        var region = c.Ix.Region(n)?.Replace(" ", "");
+        object location = c.Loc(n);
+        if (region is null || !StaticWebAppRegions.Contains(region))
+        {
+            location = c.NodeParam(n, "location", $"región de Static Web Apps. Disponible en {string.Join(", ", StaticWebAppRegions)}.");
+            c.Partial(
+                n,
+                $"Static Web Apps solo se crea en algunas regiones{(region is null ? "" : $" y «{region}» no es una de ellas")}: indica cuál en los parámetros."
+            );
+        }
+        var access = Public(c, n);
+        var previews = c.Flag(n, "previewEnvironments");
+        if (c.Get(n, "publicNetworkAccess") == "selected" && c.Get(n, "allowedNetworks") is { } nets)
+            c.Partial(n, $"Las redes permitidas ({nets}) se configuran en «networking.allowedIpRanges» de staticwebapp.config.json, no en el recurso.");
+        c.Ignore(n, "allowedNetworks");
+        if (c.Ix.LinksOf(n, LinkKind.Traffic).Any(l => c.Ix.Node(l.From)?.Service == "frontDoor"))
+            c.Partial(
+                n,
+                "Exige la cabecera X-Azure-FDID de tu Front Door en «forwardingGateway» de staticwebapp.config.json, para que no se pueda entrar por otro."
+            );
+        if (c.Ix.PrivateEndpointsOf(n).Any())
+            c.Partial(
+                n,
+                free
+                    ? "El plan Free no admite private endpoints: cambia a Standard."
+                    : "Azure asigna el número de su dominio al crear la aplicación. Comprueba que la zona DNS privada lleva el mismo: privatelink.<número>.azurestaticapps.net."
+            );
+        var identity = IdentityOf(c, n);
+        if (free && identity is not null)
+        {
+            c.Partial(n, "El plan Free no admite managed identity: se queda sin ella.");
+            identity = null;
+        }
+
+        var apis = Targets(c, n).Select(t => t.To).Where(t => ArchIndex.StaticWebAppApis.Contains(t.Service) && c.Has(t)).Distinct().ToList();
+        var api = apis.FirstOrDefault();
+        if (apis.Count > 1)
+            c.Partial(n, $"Solo puede enlazar una API: se usa «{api!.Name}».");
+        if (free && api is not null)
+        {
+            c.Partial(n, $"El plan Free no puede enlazar «{api.Name}» como API: cambia a Standard.");
+            api = null;
+        }
+        if (!c.Bicep && api is not null and not { Service: "functionApp" })
+        {
+            c.Partial(n, $"AzureRM solo enlaza API de Functions. Enlaza «{api.Name}» en el portal o con «az staticwebapp backends link».");
+            api = null;
+        }
+        // Solo la usan las funciones administradas: una API enlazada tiene su propia configuración.
+        var insights = InsightsOf(c, n);
+        if (apis.Count > 0 && insights is not null)
+        {
+            c.Partial(n, "Con una API enlazada, la telemetría se configura en la propia API.");
+            insights = null;
+        }
+        c.Partial(n, "El contenido se publica aparte, con GitHub Actions, Azure DevOps o la CLI de Static Web Apps.");
+
+        if (c.Bicep)
+        {
+            c.Arm(
+                n,
+                null,
+                "Microsoft.Web/staticSites" + web,
+                c.Name(n),
+                O(
+                    ("location", location),
+                    ("sku", O(("name", sku), ("tier", sku))),
+                    ("identity", identity),
+                    ("properties", O(("publicNetworkAccess", EnabledText(access)), ("stagingEnvironmentPolicy", EnabledText(previews))))
+                )
+            );
+            if (insights is not null)
+                c.Arm(
+                    n,
+                    "ajustes",
+                    "Microsoft.Web/staticSites/config" + web,
+                    "appsettings",
+                    O(("properties", O(("APPLICATIONINSIGHTS_CONNECTION_STRING", insights)))),
+                    parent: c.Sym(n)
+                );
+            if (api is not null)
+                c.Arm(
+                    n,
+                    "api",
+                    "Microsoft.Web/staticSites/linkedBackends" + web,
+                    "api",
+                    O(("properties", O(("backendResourceId", c.Id(api)), ("region", c.Loc(api))))),
+                    parent: c.Sym(n)
+                );
+            return;
+        }
+        c.Tf(
+            n,
+            null,
+            "azurerm_static_web_app",
+            c.Base(n, location: false)
+                .Add("location", location)
+                .Add("sku_tier", sku)
+                .Add("sku_size", sku)
+                .Add("public_network_access_enabled", access)
+                .Add("preview_environments_enabled", previews)
+                .Add("app_settings", insights is null ? null : O(("APPLICATIONINSIGHTS_CONNECTION_STRING", insights)))
+                .Add("identity", identity)
+        );
+        if (api is not null)
+            c.Tf(n, "api", "azurerm_static_web_app_function_app_registration", O(("static_web_app_id", c.Id(n)), ("function_app_id", c.Id(api))));
+    }
 }
