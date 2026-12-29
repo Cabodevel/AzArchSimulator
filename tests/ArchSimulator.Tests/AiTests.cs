@@ -200,7 +200,7 @@ public class AiTests
             var s = new FileProjectStore(dir.FullName);
             var a = Templates.HubSpoke();
             await s.SaveAsync(a);
-            File.WriteAllText(Path.Combine(dir.FullName, "projects", "roto.json"), "{");
+            File.WriteAllText(Path.Join(dir.FullName, "projects", "roto.json"), "{");
             Assert.Equal(a.Id, Assert.Single(await s.ListAsync()).Id);
             Assert.Equal(ArchJson.Serialize(a), ArchJson.Serialize((await s.LoadAsync(a.Id))!));
             await Assert.ThrowsAsync<UserFacingException>(() => s.LoadAsync("../ia"));
@@ -230,7 +230,7 @@ public class AiTests
     [Fact]
     public void Pdf_con_texto()
     {
-        var b = new UglyToad.PdfPig.Writer.PdfDocumentBuilder();
+        using var b = new UglyToad.PdfPig.Writer.PdfDocumentBuilder();
         var f = b.AddStandard14Font(UglyToad.PdfPig.Fonts.Standard14Fonts.Standard14Font.Helvetica);
         b.AddPage(500, 500).AddText("Front Door delante de App Service", 12, new(30, 400), f);
         Assert.Contains("Front Door delante de App Service", DocumentReader.Read("a.pdf", b.Build()).Text);

@@ -27,8 +27,10 @@ public static class Routing
             routes.Add(new(c, RouteSource.System, "VnetLocal", null, vnet, null, $"{c} VnetLocal"));
         var peers = ix.Peers(vnet).ToList();
         foreach (var (p, link) in peers)
-        foreach (var c in ix.AddressSpace(p))
-            routes.Add(new(c, RouteSource.System, "VNetPeering", null, p, link, $"{c} VNetPeering ({p.Name})"));
+        {
+            foreach (var c in ix.AddressSpace(p))
+                routes.Add(new(c, RouteSource.System, "VNetPeering", null, p, link, $"{c} VNetPeering ({p.Name})"));
+        }
 
         foreach (var pe in ix.Of("privateEndpoint"))
             if (ix.IpOf(pe) is { } ip && ix.Vnet(pe) is { } pv && (pv == vnet || peers.Any(p => p.Vnet == pv)))

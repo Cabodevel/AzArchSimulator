@@ -60,7 +60,10 @@ public sealed class HttpServices(HttpClient http) : IProjectStore, IAiGateway
         {
             detail = JsonElement.Parse(text).TryGetProperty("detail", out var d) ? d.GetString() : null;
         }
-        catch (JsonException) { }
+        catch (JsonException)
+        {
+            // Un proxy puede responder con HTML: se usa el mensaje genérico.
+        }
         throw new UserFacingException(
             detail
                 ?? (

@@ -61,7 +61,7 @@ public static class AnnotationGeometry
             AnnotationKind.Callout => ("#eaf3ff", "#1c58b8"),
             AnnotationKind.Zone => (null, "#7a3fa0"),
             AnnotationKind.Step => ("#17313a", "#ffffff"),
-            AnnotationKind.Text => (null, (string?)null),
+            AnnotationKind.Text => (null, null),
             AnnotationKind.Arrow or AnnotationKind.Line => (null, "#17313a"),
             _ => ("#ffffff", "#4b636b"),
         };
@@ -313,6 +313,7 @@ public static class AnnotationGeometry
 
     public static bool Contains(Annotation a, double x, double y) => x >= a.X && x <= a.X + a.W && y >= a.Y && y <= a.Y + a.H;
 
+    /// <summary>Indica si el punto toca la anotación. Los marcos solo responden en el borde y el título.</summary>
     /// <param name="near">Tolerancia, en unidades del diagrama.</param>
     public static bool Hit(Architecture arch, Annotation a, double x, double y, double near)
     {

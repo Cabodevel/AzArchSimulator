@@ -270,7 +270,7 @@ public partial class ArchCanvas
         _choiceTo = to.Id;
         _choices = kinds;
         _cx = Math.Min(e.ClientX - _rect[0], _rect[2] - 250);
-        _cy = Math.Min(e.ClientY - _rect[1], Math.Max(0, _rect[3] - 60 - kinds.Count * 34));
+        _cy = Math.Min(e.ClientY - _rect[1], Math.Max(0, _rect[3] - 60 - kinds.Count * 34d));
     }
 
     private bool HitHandle(Link l, double x, double y)

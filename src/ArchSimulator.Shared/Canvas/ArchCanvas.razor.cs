@@ -130,6 +130,14 @@ public sealed partial class ArchCanvas
             }
             : "";
 
+    /// <summary>El texto libre sustituye al puerto, que solo se muestra en el tráfico.</summary>
+    private static string? Caption(Link l)
+    {
+        if (l.Label is not null)
+            return l.Label;
+        return l.Kind == LinkKind.Traffic ? l.Get("port") : null;
+    }
+
     private string Mark(string id)
     {
         if (State.Preview is { } p)
@@ -139,7 +147,7 @@ public sealed partial class ArchCanvas
         if (State.Trace.Count == 0)
             return "";
         var stop = State.Trace[^1].Hops.LastOrDefault(h => h.Status is HopStatus.Fail or HopStatus.Unknown);
-        if (stop?.Elements.Contains(id) == true)
+        if (stop is not null && stop.Elements.Contains(id))
             return stop.Status == HopStatus.Fail ? "is-stop" : "is-doubt";
         return State.Trace.Any(t => t.Path.Contains(id)) ? "is-visited" : "";
     }
@@ -292,6 +300,9 @@ public sealed partial class ArchCanvas
             if (_mod is not null)
                 await _mod.DisposeAsync();
         }
-        catch (JSDisconnectedException) { }
+        catch (JSDisconnectedException)
+        {
+            // La página ya no existe: no queda nada que liberar.
+        }
     }
 }

@@ -30,8 +30,13 @@ public sealed class WebTests : IDisposable
         return c;
     }
 
-    private static WebApplicationFactory<Program> Azure() =>
-        new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
+    private sealed class App(Action<IWebHostBuilder> configure) : WebApplicationFactory<Program>
+    {
+        protected override void ConfigureWebHost(IWebHostBuilder builder) => configure(builder);
+    }
+
+    private static App Azure() =>
+        new(b =>
         {
             const string id = "11111111-1111-1111-1111-111111111111";
             foreach (
@@ -87,7 +92,7 @@ public sealed class WebTests : IDisposable
     [Fact]
     public async Task Local_rechaza_peticiones_de_otras_paginas()
     {
-        using var f = new WebApplicationFactory<Program>().WithWebHostBuilder(b => b.UseSetting("DataDir", _dir.FullName));
+        using var f = new App(b => b.UseSetting("DataDir", _dir.FullName));
         Assert.Equal(HttpStatusCode.OK, (await Client(f).GetAsync("/api/projects")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await Client(f, false).GetAsync("/api/projects")).StatusCode);
         foreach (var (h, v) in new[] { ("Origin", "https://evil.com"), ("Sec-Fetch-Site", "cross-site") })
@@ -101,7 +106,7 @@ public sealed class WebTests : IDisposable
     [Fact]
     public async Task Las_paginas_no_pueden_cargar_ni_enviar_nada_a_otros_sitios()
     {
-        using var f = new WebApplicationFactory<Program>().WithWebHostBuilder(b => b.UseEnvironment("Production").UseSetting("DataDir", _dir.FullName));
+        using var f = new App(b => b.UseEnvironment("Production").UseSetting("DataDir", _dir.FullName));
         var csp = (await Client(f).GetAsync("/healthz")).Headers.GetValues("Content-Security-Policy").Single();
         Assert.Contains("default-src 'self'", csp);
         Assert.EndsWith("connect-src 'self'", csp);

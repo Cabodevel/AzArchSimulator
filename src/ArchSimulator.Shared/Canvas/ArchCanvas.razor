@@ -24,10 +24,10 @@
                 var legs = Legs(l);
                 <g @key="l.Id" class="link link-@l.Kind.ToString().ToLowerInvariant() @(l.Id == State.SelectedId ? "is-selected" : "") @Mark(l.Id) @LinkState(l)" data-link="@l.Id">
                     <path d="@Path(legs)" marker-end="@(l.Kind is LinkKind.Peering or LinkKind.Association or LinkKind.DnsLink ? null : "url(#tip)")" />
-                    @if ((l.Label ?? (l.Kind == LinkKind.Traffic ? l.Get("port") : null)) is { } port)
+                    @if (Caption(l) is { } caption)
                     {
                         var mid = LinkPath.Middle(legs);
-                        <SvgText X="mid.X" Y="mid.Y - 5" Anchor="middle" Value="@port" Style="@SvgText.Css(l.Text)" />
+                        <SvgText X="mid.X" Y="mid.Y - 5" Anchor="middle" Value="@caption" Style="@SvgText.Css(l.Text)" />
                     }
                 </g>
             }

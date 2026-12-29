@@ -174,7 +174,7 @@ public class AnnotationTests
     public void Los_pasos_se_renumeran_y_se_reordenan()
     {
         var st = new EditorState();
-        var ids = Enumerable.Range(0, 3).Select(i => st.PlaceAnnotation(AnnotationKind.Step, i * 50, 0, null).Id).ToList();
+        var ids = Enumerable.Range(0, 3).Select(i => st.PlaceAnnotation(AnnotationKind.Step, i * 50d, 0, null).Id).ToList();
         int[] Numbers() => [.. ids.Select(i => st.Arch.Annotations.FirstOrDefault(n => n.Id == i) is { } n ? AnnotationGeometry.StepNumber(st.Arch, n) : 0)];
         Assert.Equal([1, 2, 3], Numbers());
         st.Mutate(a => AnnotationGeometry.SetStepNumber(a, a.Annotations.First(n => n.Id == ids[2]), 1));

@@ -347,7 +347,7 @@ public sealed partial class TraceEngine
             return hit.Allow;
         }
         // Reglas predeterminadas 65000, 65001 y 65500.
-        var allowed = inbound ? src.Ip is not null && dip is not null : true;
+        var allowed = !inbound || src.Ip is not null && dip is not null;
         Add(
             stage,
             allowed ? HopStatus.Pass : HopStatus.Fail,

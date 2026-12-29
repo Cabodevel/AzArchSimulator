@@ -1,0 +1,14 @@
+name: ArchSimulator
+queries:
+  - uses: security-and-quality
+# Solo se excluyen consultas de estilo, nunca de seguridad.
+query-filters:
+  - exclude:
+      id:
+        # Preferencia de estilo: aquí un «if» dentro del «foreach» se lee mejor que otro «Where».
+        - cs/linq/missed-where
+        - cs/linq/missed-select
+        # La geometría compara a propósito con cero, con un mínimo ya calculado o con un valor sin cambios.
+        - cs/equality-on-floats
+        # Los recorridos de tests/e2e son una función suelta que ejecuta Playwright.
+        - js/useless-expression

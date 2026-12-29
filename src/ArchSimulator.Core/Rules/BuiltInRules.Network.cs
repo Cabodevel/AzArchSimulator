@@ -68,15 +68,14 @@ public static partial class BuiltInRules
                     .ToList();
                 var res = new List<Check>();
                 for (var i = 0; i < nets.Count; i++)
-                for (var j = i + 1; j < nets.Count; j++)
-                    res.Add(
-                        When(
-                            !nets[i].C.Any(a => nets[j].C.Any(a.Overlaps)),
-                            $"{nets[i].N.Name} y {nets[j].N.Name} usan rangos solapados: no se pueden conectar.",
-                            nets[i].N,
-                            nets[j].N
-                        )
-                    );
+                {
+                    var (left, ranges) = nets[i];
+                    foreach (var (right, others) in nets.Skip(i + 1))
+                    {
+                        var overlap = ranges.Any(a => others.Any(a.Overlaps));
+                        res.Add(When(!overlap, $"{left.Name} y {right.Name} usan rangos solapados: no se pueden conectar.", left, right));
+                    }
+                }
                 return res;
             }
         );

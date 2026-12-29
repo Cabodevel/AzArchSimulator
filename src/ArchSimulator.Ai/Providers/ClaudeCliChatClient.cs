@@ -28,9 +28,9 @@ public sealed class ClaudeCliChatClient(string executable, string model) : IChat
         var name = OperatingSystem.IsWindows() ? "claude.exe" : "claude";
         var dirs = (Environment.GetEnvironmentVariable("PATH") ?? "")
             .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
-            .Append(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "bin"));
+            .Append(Path.Join(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "bin"));
         // Solo rutas absolutas: evita ejecutar un «claude» dejado en la carpeta actual.
-        return dirs.Where(Path.IsPathFullyQualified).Select(d => Path.Combine(d, name)).FirstOrDefault(File.Exists);
+        return dirs.Where(Path.IsPathFullyQualified).Select(d => Path.Join(d, name)).FirstOrDefault(File.Exists);
     }
 
     public async Task<ChatResponse> GetResponseAsync(

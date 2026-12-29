@@ -55,7 +55,7 @@ async (page) => {
   const [, , vm] = [0, 0, parents.find(p => p.startsWith('vm'))], st = parents.find(p => p.startsWith('storage'));
   const inside = async () => { const v = await box(vm), s = await box(parents.find(p => p.startsWith('subnet'))); return v.x > s.x && v.x + v.width < s.x + s.width; };
   ok('vm dentro de la subnet', await inside());
-  await clickNode(vm); let b = await box(vm), t = await box(st);
+  await clickNode(vm); let b, t = await box(st);
   const port = await page.locator('.port').boundingBox();
   await drag(port.x + port.width / 2, port.y + port.height / 2, t.x + t.width / 2, t.y + 30);
   await page.locator('.chooser button').first().click(); await settle();
@@ -176,7 +176,7 @@ async (page) => {
   await page.locator('.chooser button', { hasNotText: 'Tráfico' }).first().click(); await settle();
   await page.getByLabel('Texto', { exact: true }).fill('réplica de datos'); await page.getByLabel('Texto', { exact: true }).press('Tab'); await settle();
   ok('texto libre en una línea que no es de tráfico', !(await page.locator('.link').first().getAttribute('class')).includes('link-traffic') && await page.locator('.link text').innerHTML() === 'réplica de datos');
-  const verdict = await chip(), last = () => page.locator('.anno').last().getAttribute('data-note');
+  const verdict = await chip();
   const nbox = async i => page.locator(`[data-note="${i}"] path`).last().boundingBox();
   const note = async (name, x, y, text) => {
     await page.locator('.service').getByText(name, { exact: true }).click(); await settle(); await page.mouse.click(c.x + x, c.y + y); await settle();

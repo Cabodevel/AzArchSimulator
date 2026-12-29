@@ -146,7 +146,10 @@ public static partial class Proposer
             if (a >= 0 && b > a)
                 return JsonSerializer.Deserialize<T>(text[a..(b + 1)], JsonSerializerOptions.Web)!;
         }
-        catch (JsonException) { }
+        catch (JsonException)
+        {
+            // Se explica abajo, igual que si no hubiera JSON.
+        }
         throw new UserFacingException(
             "El modelo no ha devuelto una respuesta con el formato esperado. Vuelve a intentarlo, acorta la petición o usa otro modelo."
         );
@@ -191,10 +194,12 @@ public static partial class Proposer
                 p.Assumptions.Add($"{(string.IsNullOrWhiteSpace(a.Name) ? a.Id : a.Name)}: el modelo no ha citado un fragmento del documento que lo respalde.");
         }
         foreach (var c in p.Connect)
-        foreach (var k in c.Props.Where(k => !Found(k.Quote)).ToList())
         {
-            c.Props.Remove(k);
-            dropped.Add($"{c.Kind} {c.From}->{c.To}.{k.Key} = {k.Value}: sin cita en el documento; queda sin declarar.");
+            foreach (var k in c.Props.Where(k => !Found(k.Quote)).ToList())
+            {
+                c.Props.Remove(k);
+                dropped.Add($"{c.Kind} {c.From}->{c.To}.{k.Key} = {k.Value}: sin cita en el documento; queda sin declarar.");
+            }
         }
         foreach (var s in p.Set.Where(s => !Found(s.Quote)).ToList())
         {

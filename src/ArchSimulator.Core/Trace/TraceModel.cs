@@ -15,6 +15,7 @@ public enum TraceOutcome
     Indeterminate,
 }
 
+/// <summary>Una comprobación del recorrido, como el DNS o un NSG.</summary>
 /// <param name="Elements">Nodos o enlaces implicados, en orden de recorrido.</param>
 /// <param name="Missing">Dato que falta, como "elemento.propiedad".</param>
 public sealed record Hop(string Stage, HopStatus Status, string Title, string Detail, string[] Elements, string? Missing = null);

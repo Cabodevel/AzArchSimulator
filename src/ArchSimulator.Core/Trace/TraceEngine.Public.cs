@@ -79,12 +79,10 @@ public sealed partial class TraceEngine
                 if (dst.Get("allowedNetworks") is not { } nets)
                     return Missing("Firewall del servicio", dst, "allowedNetworks", $"{dst.Name} limita las redes, pero no se ha declarado cuáles.");
                 var list = nets.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-                var match = list.FirstOrDefault(x =>
-                    viaServiceEndpoint && Same(x, src.Subnet!)
-                    || egress is not null && ix.Node(egress) is { } e && Same(x, e)
-                    || Same(x, src.Node)
-                    || src.Node.Service == "frontDoor" && x.Equals("AzureFrontDoor.Backend", StringComparison.OrdinalIgnoreCase)
-                );
+                // Elementos cuya regla de red dejaría pasar este tráfico.
+                Node?[] allowed = [src.Node, viaServiceEndpoint ? src.Subnet : null, ix.Node(egress)];
+                var tag = src.Node.Service == "frontDoor" ? "AzureFrontDoor.Backend" : null;
+                var match = list.FirstOrDefault(x => allowed.OfType<Node>().Any(n => Same(x, n)) || x.Equals(tag, StringComparison.OrdinalIgnoreCase));
                 Add(
                     "Firewall del servicio",
                     match is null ? HopStatus.Fail : HopStatus.Pass,

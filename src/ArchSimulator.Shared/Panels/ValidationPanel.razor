@@ -82,8 +82,10 @@
     private ElementReference _dialog;
     private IJSObjectReference? _mod;
 
-    private IEnumerable<Finding> Gaps => State.Report.Gaps.Where(f => (_sev == "" || f.Rule.Severity.ToString() == _sev) && (_status == "" || f.Check.Status.ToString() == _status)
-        && (!_only || State.SelectedElement is null || f.Check.Elements.Contains(State.SelectedElement)));
+    private IEnumerable<Finding> Gaps => State.Report.Gaps
+        .Where(f => _sev == "" || f.Rule.Severity.ToString() == _sev)
+        .Where(f => _status == "" || f.Check.Status.ToString() == _status)
+        .Where(f => !_only || State.SelectedElement is not { } id || f.Check.Elements.Contains(id));
 
     private static string Explain(Report r)
     {
