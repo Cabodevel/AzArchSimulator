@@ -46,10 +46,10 @@ public sealed class Architecture
             Links.RemoveAll(l => l.From == id || l.To == id);
             foreach (var n in Annotations)
             {
-                if (n.Start?.Target == id)
-                    n.Start = new(n.Start.X, n.Start.Y);
-                if (n.End?.Target == id)
-                    n.End = new(n.End.X, n.End.Y);
+                if (n.Start is { } start && start.Target == id)
+                    n.Start = new(start.X, start.Y);
+                if (n.End is { } end && end.Target == id)
+                    n.End = new(end.X, end.Y);
             }
         }
         Links.RemoveAll(l => l.Id == id);

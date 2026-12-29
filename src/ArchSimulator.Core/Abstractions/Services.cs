@@ -17,6 +17,7 @@ public interface IProjectStore
     Task SaveRulesAsync(string yaml, CancellationToken ct = default);
 }
 
+/// <summary>Modelo de IA que se puede elegir y si está listo para usarse.</summary>
 /// <param name="Destination">Adónde viajan los datos, en palabras del usuario.</param>
 public sealed record ProviderInfo(string Id, string Name, string Destination, bool Ready, string? Problem);
 

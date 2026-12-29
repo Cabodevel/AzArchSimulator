@@ -4,6 +4,14 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # El proyecto usa .NET 10 (LTS). El salto de versión se hace a mano y en todo a la vez.
+    ignore:
+      - dependency-name: Microsoft.AspNetCore.*
+        update-types: [version-update:semver-major]
+      - dependency-name: Microsoft.Bcl.*
+        update-types: [version-update:semver-major]
+      - dependency-name: Microsoft.Extensions.Logging.*
+        update-types: [version-update:semver-major]
     groups:
       menores:
         update-types: [minor, patch]
@@ -18,3 +26,6 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    ignore:
+      - dependency-name: dotnet/*
+        update-types: [version-update:semver-major]

@@ -25,7 +25,8 @@ public static class Frameworks
     private static Dictionary<string, IReadOnlyDictionary<string, string[]>> Load()
     {
         var y = new YamlStream();
-        y.Load(new StringReader(Resource("frameworks.yaml")));
+        using var reader = new StringReader(Resource("frameworks.yaml"));
+        y.Load(reader);
         var root = (YamlMappingNode)((YamlMappingNode)y.Documents[0].RootNode)["marcos"];
         return root.ToDictionary(
             f => f.Key.ToString(),
@@ -54,7 +55,8 @@ public static class CustomRules
         try
         {
             var y = new YamlStream();
-            y.Load(new StringReader(yaml));
+            using var reader = new StringReader(yaml);
+            y.Load(reader);
             if (y.Documents.Count == 0)
                 return (rules, errors);
             root = y.Documents[0].RootNode;

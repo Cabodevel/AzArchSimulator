@@ -20,6 +20,7 @@ public interface IAiSettingsStore
     Task SaveAsync(AiSettings s, CancellationToken ct);
 }
 
+/// <summary>Qué modelos ofrece el anfitrión y con qué identidad.</summary>
 /// <param name="AllowLocal">Claude y LM Studio. Falso en la web desplegada: el proveedor ni siquiera existe.</param>
 /// <param name="Credential">Identidad con la que se llama a Foundry.</param>
 public sealed record AiHostOptions(bool AllowLocal, Func<TokenCredential> Credential, string FoundryIdentity);

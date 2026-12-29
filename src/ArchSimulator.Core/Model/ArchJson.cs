@@ -44,12 +44,15 @@ public static class ArchJson
                 n.Parent = null;
             // un ciclo de contenedores colgaría cualquier recorrido
             var seen = new HashSet<string> { n.Id };
-            for (var p = n.Parent; p is not null; p = ids[p].Parent)
-                if (!ids.ContainsKey(p) || !seen.Add(p))
+            for (var p = n.Parent; p is not null; )
+            {
+                if (!ids.TryGetValue(p, out var parent) || !seen.Add(p))
                 {
                     n.Parent = null;
                     break;
                 }
+                p = parent.Parent;
+            }
         }
         return a;
     }

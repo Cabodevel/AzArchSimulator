@@ -16,12 +16,12 @@ public static partial class ProjectIds
 /// <summary>Carpeta compartida por la app de Windows y la web local: ambas ven los mismos proyectos.</summary>
 public sealed class FileProjectStore(string root) : IProjectStore, IAiSettingsStore
 {
-    public static string DefaultRoot => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ArchSimulator");
-    private readonly string _projects = Directory.CreateDirectory(Path.Combine(root, "projects")).FullName;
-    private string RulesFile => Path.Combine(root, "reglas.yaml");
-    private string SettingsFile => Path.Combine(root, "ia.json");
+    public static string DefaultRoot => Path.Join(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ArchSimulator");
+    private readonly string _projects = Directory.CreateDirectory(Path.Join(root, "projects")).FullName;
+    private string RulesFile => Path.Join(root, "reglas.yaml");
+    private string SettingsFile => Path.Join(root, "ia.json");
 
-    private string FileOf(string id) => Path.Combine(_projects, ProjectIds.Check(id) + ".json");
+    private string FileOf(string id) => Path.Join(_projects, ProjectIds.Check(id) + ".json");
 
     public async Task<IReadOnlyList<ProjectInfo>> ListAsync(CancellationToken ct = default)
     {

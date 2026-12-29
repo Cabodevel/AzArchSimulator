@@ -71,7 +71,7 @@ public static class LinkPath
     public static List<List<P>> Legs(Node a, Node b, LinkRoute? route)
     {
         route ??= LinkRoute.Default;
-        var bends = route.Bends.Select(p => (P)(p.X, p.Y)).ToList();
+        var bends = route.Bends.Select(p => (p.X, p.Y)).ToList();
         P ca = route.Start is { } s0 ? Point(a, s0) : Geometry.Center(a),
             cb = route.End is { } e0 ? Point(b, e0) : Geometry.Center(b);
         var (p, dp) = End(a, route.Start, bends.Count > 0 ? bends[0] : cb, route.Shape);

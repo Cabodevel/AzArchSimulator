@@ -225,11 +225,8 @@ public static class ProposalApplier
     {
         foreach (var id in fix.Remove)
         {
-            if (p.Add.RemoveAll(a => a.Id == id) == 0)
-            {
-                if (!p.Remove.Contains(id))
-                    p.Remove.Add(id);
-            }
+            if (p.Add.RemoveAll(a => a.Id == id) == 0 && !p.Remove.Contains(id))
+                p.Remove.Add(id);
             p.Connect.RemoveAll(c => c.From == id || c.To == id);
             p.Set.RemoveAll(s => s.Id == id);
         }

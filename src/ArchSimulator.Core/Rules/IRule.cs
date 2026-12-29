@@ -29,6 +29,7 @@ public enum Pillar
 /// <summary>Arreglo inequívoco: fijar una propiedad de un nodo o enlace.</summary>
 public sealed record PropFix(string ElementId, string Key, string Value);
 
+/// <summary>Resultado de una regla sobre unos elementos concretos.</summary>
 /// <param name="Missing">Propiedad sin declarar, cuando el estado es Unknown.</param>
 public sealed record Check(RuleStatus Status, string[] Elements, string Message, PropFix? Fix = null, string? Missing = null);
 

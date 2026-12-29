@@ -60,7 +60,8 @@ public static class DocumentReader
         using (var zip = new ZipArchive(new MemoryStream(c), ZipArchiveMode.Read))
             if (zip.Entries.Sum(e => e.Length) > MaxExpanded)
                 throw new UserFacingException("El documento descomprimido es demasiado grande.");
-        using var d = WordprocessingDocument.Open(new MemoryStream(c), false, new OpenSettings { MaxCharactersInPart = 20_000_000 });
+        using var stream = new MemoryStream(c);
+        using var d = WordprocessingDocument.Open(stream, false, new OpenSettings { MaxCharactersInPart = 20_000_000 });
         var body = d.MainDocumentPart?.Document?.Body;
         if (body is null)
             return "";
