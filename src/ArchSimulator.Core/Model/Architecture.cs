@@ -14,13 +14,15 @@ public sealed class Architecture
     public List<Node> Nodes { get; set; } = [];
     public List<Link> Links { get; set; } = [];
     public List<Exemption> Exemptions { get; set; } = [];
+    /// <summary>Notas y dibujos explicativos. Aparte de los nodos: no se validan.</summary>
+    public List<Annotation> Annotations { get; set; } = [];
 
     public Node? Find(string? id) => id is null ? null : Nodes.FirstOrDefault(n => n.Id == id);
     public Architecture Clone() => ArchJson.Deserialize(ArchJson.Serialize(this));
 
     public string NewId(string stem)
     {
-        var used = Nodes.Select(n => n.Id).Concat(Links.Select(l => l.Id)).ToHashSet();
+        var used = Nodes.Select(n => n.Id).Concat(Links.Select(l => l.Id)).Concat(Annotations.Select(n => n.Id)).ToHashSet();
         for (var i = 1; ; i++)
             if (!used.Contains($"{stem}-{i}")) return $"{stem}-{i}";
     }
@@ -37,8 +39,14 @@ public sealed class Architecture
             }
             Nodes.Remove(node);
             Links.RemoveAll(l => l.From == id || l.To == id);
+            foreach (var n in Annotations)
+            {
+                if (n.Start?.Target == id) n.Start = new(n.Start.X, n.Start.Y);
+                if (n.End?.Target == id) n.End = new(n.End.X, n.End.Y);
+            }
         }
         Links.RemoveAll(l => l.Id == id);
+        Annotations.RemoveAll(n => n.Id == id);
     }
 }
 
@@ -92,8 +100,10 @@ public sealed record TextStyle
     public TextStyle Clean() => this with
     {
         Size = double.IsFinite(Size) ? Math.Clamp(Size, MinSize, MaxSize) : DefaultSize,
-        Color = Color is { Length: 7 } c && c[0] == '#' && c.Skip(1).All(char.IsAsciiHexDigit) ? c : null,
+        Color = Hex(Color),
     };
+
+    public static string? Hex(string? c) => c is { Length: 7 } && c[0] == '#' && c.Skip(1).All(char.IsAsciiHexDigit) ? c : null;
 }
 
 public enum LinkKind { Traffic, Peering, VnetIntegration, PrivateEndpoint, DnsLink, Rbac, Diagnostics, AgentTool, Association }
@@ -107,6 +117,9 @@ public sealed class Link
     public Dictionary<string, string> Props { get; set; } = [];
     /// <summary>Trazado elegido por el usuario. Nulo: automático.</summary>
     public LinkRoute? Route { get; set; }
+    public const int MaxLabel = 200;
+    /// <summary>Texto libre sobre la línea. En el dibujo sustituye al puerto.</summary>
+    public string? Label { get; set; }
     /// <summary>Formato del texto sobre la línea. Nulo: el predeterminado.</summary>
     public TextStyle? Text { get; set; }
     public string? Get(string key) => Props.TryGetValue(key, out var v) && !string.IsNullOrWhiteSpace(v) ? v.Trim() : null;
@@ -176,7 +189,10 @@ public static class ArchJson
             throw new JsonException("El archivo contiene identificadores vacíos o repetidos.");
         var ids = a.Nodes.ToDictionary(n => n.Id);
         a.Links.RemoveAll(l => !ids.ContainsKey(l.From) || !ids.ContainsKey(l.To));
-        foreach (var l in a.Links) { l.Route = l.Route?.Clean(); l.Text = l.Text?.Clean(); }
+        foreach (var l in a.Links) { l.Route = l.Route?.Clean(); l.Text = l.Text?.Clean(); if (l.Label?.Length > Link.MaxLabel) l.Label = l.Label[..Link.MaxLabel]; }
+        a.Annotations = [.. (a.Annotations ?? []).Where(n => n is not null && n.Clean(ids.ContainsKey)).Take(Annotation.MaxCount)];
+        var used = ids.Keys.Concat(a.Links.Select(l => l.Id)).ToHashSet();
+        foreach (var n in a.Annotations.Where(n => string.IsNullOrEmpty(n.Id) || !used.Add(n.Id))) { n.Id = Guid.NewGuid().ToString("n"); used.Add(n.Id); }
         foreach (var n in a.Nodes)
         {
             n.Text = n.Text?.Clean();

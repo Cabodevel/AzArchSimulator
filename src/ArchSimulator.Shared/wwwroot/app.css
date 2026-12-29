@@ -126,3 +126,7 @@ main { grid-area: main; display: flex; flex-direction: column; min-width: 0; min
 .text-format { border: 0; padding: 0; margin: 0 0 11px; min-width: 0; } .text-format legend { padding: 0; margin-bottom: 3px; }
 .format-row { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; } .format-row select { width: 88px; } .format-row input[type=color] { width: 40px; height: 32px; padding: 2px; margin-left: 4px; }
 .fmt { width: 34px; padding: 5px 0; } .fmt[aria-pressed=true] { background: var(--ink); border-color: var(--ink); color: #fff; }
+.anno { cursor: move; } .anno-arrow text, .anno-line text { paint-order: stroke; stroke: #f3f7f6; stroke-width: 3px; }
+.note-frame { fill: none; stroke: var(--signal); stroke-width: 1; vector-effect: non-scaling-stroke; pointer-events: none; } .route .note-size { fill: #fff; cursor: nwse-resize; }
+.note-icon path { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
+.note-editor { position: absolute; z-index: 4; resize: none; font-family: inherit; line-height: 1.3; padding: 6px 9px; border: 2px solid var(--signal); border-radius: 3px; background: #fff; color: var(--ink); }

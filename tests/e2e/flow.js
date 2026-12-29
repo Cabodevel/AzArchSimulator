@@ -13,7 +13,7 @@ async (page) => {
   const clickNode = async id => { const b = await box(id); await page.mouse.click(b.x + b.width / 2, b.y + 20); await settle(); };
   const place = async (search, x, y) => {
     const q = page.getByPlaceholder('Buscar servicio'); await q.fill(search);
-    await page.locator('.service').first().click(); await settle(); await page.mouse.click(x, y); await q.fill(''); await settle();
+    await page.locator('.service', { hasText: search }).first().click(); await settle(); await page.mouse.click(x, y); await q.fill(''); await settle();
   };
   const drag = async (x1, y1, x2, y2) => { await page.mouse.move(x1, y1); await page.mouse.down(); await page.mouse.move((x1 + x2) / 2, (y1 + y2) / 2, { steps: 4 }); await page.mouse.move(x2, y2, { steps: 4 }); await page.mouse.up(); await settle(); };
 
@@ -167,6 +167,63 @@ async (page) => {
   ok('exportar no altera el lienzo', await d0() === shaped && await page.locator('svg.canvas').count() === 1);
   for (let i = 0; i < 12 && await page.getByLabel('Forma').inputValue() !== 'Curve'; i++) { await bar('Deshacer').click(); await settle(); }
   ok('deshacer el trazado', await page.getByLabel('Forma').inputValue() === 'Curve');
+
+  // Anotaciones y texto libre
+  await bar('Nueva').click(); await settle();
+  await place('Virtual Machine', c.x + 420, c.y + 330); await place('Key Vault', c.x + 700, c.y + 330);
+  const [m1, m2] = await page.evaluate(() => [...document.querySelectorAll('.node[data-id]')].map(e => e.dataset.id));
+  await clickNode(m1); q = await box(m2); await drag(...await at('.port'), q.x + q.width / 2, q.y + 30);
+  await page.locator('.chooser button', { hasNotText: 'Tráfico' }).first().click(); await settle();
+  await page.getByLabel('Texto', { exact: true }).fill('réplica de datos'); await page.getByLabel('Texto', { exact: true }).press('Tab'); await settle();
+  ok('texto libre en una línea que no es de tráfico', !(await page.locator('.link').first().getAttribute('class')).includes('link-traffic') && await page.locator('.link text').innerHTML() === 'réplica de datos');
+  const verdict = await chip(), last = () => page.locator('.anno').last().getAttribute('data-note');
+  const nbox = async i => page.locator(`[data-note="${i}"] path`).last().boundingBox();
+  const note = async (name, x, y, text) => {
+    await page.locator('.service').getByText(name, { exact: true }).click(); await settle(); await page.mouse.click(c.x + x, c.y + y); await settle();
+    if (text) { await page.keyboard.type(text); await page.mouse.click(c.x + 5, c.y + 5); await settle(); }
+    return await page.evaluate(() => [...document.querySelectorAll('[data-note]')].map(e => e.dataset.note));
+  };
+  await note('Marco de zona', 420, 340, 'Zona de aplicación');
+  await note('Texto', 110, 40, 'Título del diseño'); await note('Nota', 110, 130, 'Revisión pendiente:\nla copia de seguridad todavía no está decidida y hay que hablarlo con el equipo de operación antes de junio');
+  await note('Cuadro explicativo', 720, 330, 'Guarda los secretos'); await note('Globo', 425, 320, 'Aquí corre la aplicación');
+  await note('Rectángulo', 90, 330, 'Rectángulo'); await note('Rectángulo redondeado', 90, 430, 'Redondeado'); await note('Elipse', 90, 540, 'Elipse');
+  await note('Rombo', 260, 540, '¿Sí?'); await note('Cilindro', 420, 560, 'Datos'); await note('Flecha', 560, 540); await note('Línea', 560, 580);
+  await note('Número de paso', 330, 60); const all = await note('Número de paso', 380, 60);
+  ok('todas las anotaciones', all.length === 14, all.join());
+  ok('los pasos se numeran', (await page.locator('.anno-step text').allInnerTexts()).join() === '1,2' || (await page.locator('.anno-step text').evaluateAll(e => e.map(x => x.textContent))).join() === '1,2');
+  ok('las notas no cambian el veredicto', await chip() === verdict);
+  const fitted = await page.evaluate(() => { const g = document.querySelector('.anno-note'), p = g.querySelector('path').getBoundingClientRect(), t = g.querySelector('text').getBoundingClientRect(); return { lines: g.querySelectorAll('tspan').length, ok: t.left >= p.left && t.right <= p.right && t.bottom <= p.bottom }; });
+  ok('el texto se ajusta a la nota y la nota crece', fitted.ok && fitted.lines >= 5, JSON.stringify(fitted));
+  await page.screenshot({ path: shots + '-notas.png' });
+  await note('Texto', 640, 700); await page.keyboard.press('Escape'); await settle(); await note('Texto', 640, 700); await page.mouse.click(c.x + 5, c.y + 5); await settle();
+  ok('un texto vacío desaparece', await page.locator('[data-note]').count() === 14);
+  const ball = all.find(i => i.startsWith('callout')), shape = () => page.locator(`[data-note="${ball}"] path`).first().getAttribute('d');
+  const s0 = await shape(), start0 = s0.split('L')[0]; q = await box(m1);
+  await drag(q.x + q.width / 2, q.y + 20, q.x + q.width / 2 - 60, q.y + 60);
+  ok('la punta del globo sigue al icono', await shape() !== s0 && (await shape()).split('L')[0] === start0);
+  const rect = all.find(i => i.startsWith('rectangle')); let rb = await nbox(rect);
+  await page.mouse.click(rb.x + 15, rb.y + 12); await settle(); await drag(...await at('.note-size'), rb.x + rb.width + 40, rb.y + rb.height + 10);
+  ok('redimensionar una forma', (await nbox(rect)).width > rb.width + 25);
+  const arrow = all.find(i => i.startsWith('arrow')); rb = await nbox(arrow); await page.mouse.click(rb.x + rb.width / 3, rb.y + rb.height / 2); await settle();
+  q = await box(m2); await drag(...await at('[data-tip=end]'), q.x + q.width / 2, q.y + q.height - 5);
+  ok('enganchar una flecha', (await page.locator('.hint', { hasText: 'extremos' }).count()) === 1 && await page.locator(`[data-note="${arrow}"] path`).getAttribute('marker-end') !== null);
+  await page.locator('.canvas').press('Control+d'); await settle(); ok('duplicar', await page.locator('[data-note]').count() === 15);
+  await page.locator('.canvas').press('Delete'); await settle(); ok('eliminar', await page.locator('[data-note]').count() === 14);
+  rb = await nbox(rect); await page.mouse.dblclick(rb.x + 20, rb.y + 20); await settle();
+  await page.locator('.note-editor').fill('Se descarta'); await page.keyboard.press('Escape'); await settle();
+  ok('Esc cancela la edición', (await page.locator(`[data-note="${rect}"]`).textContent()).includes('Rectángulo'));
+  await page.getByLabel('Color de relleno').fill('#ffe0e0'); await page.getByLabel('Color de relleno').dispatchEvent('change'); await settle();
+  ok('color de relleno', await page.locator(`[data-note="${rect}"] path`).first().getAttribute('fill') === '#ffe0e0');
+  await page.getByLabel('Anotaciones', { exact: true }).uncheck(); await settle(); ok('ocultar la capa', await page.locator('[data-note]').count() === 0);
+  await page.getByLabel('Anotaciones', { exact: true }).check(); await settle();
+  const drawn = () => page.locator('.anno').evaluateAll(e => e.map(x => x.innerHTML).join()), art = await drawn();
+  const nc = await png(true, '.playwright-mcp/notas-transparente.png'), ns = await png(false, '.playwright-mcp/notas-blanco.png');
+  ok('las anotaciones salen en la imagen', nc.corner === '0,0,0,0' && ns.seen === 1 && nc.seen > .15, JSON.stringify([nc, ns]));
+  const noteName = 'E2E notas ' + (page.__name || 'web');
+  await page.mouse.click(c.x + 5, c.y + 5); await tab('Propiedades'); await page.locator('#an').fill(noteName); await page.locator('#an').press('Tab'); await settle();
+  await bar('Guardar').click(); await settle(); await bar('Nueva').click(); await settle(); await bar('Abrir').click(); await settle();
+  await page.locator('.sheet[open] .linkish').filter({ hasText: new RegExp('^' + noteName + '$') }).first().click(); await settle(); await settle();
+  ok('reabrir conserva las anotaciones', await drawn() === art && await page.locator('.save-state').innerText() === '');
 
   // Descarga del informe
   await tab('Validación');

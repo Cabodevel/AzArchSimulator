@@ -1,6 +1,18 @@
 <aside class="palette" aria-label="Servicios">
     <input type="search" placeholder="Buscar servicio" aria-label="Buscar servicio" @bind="_q" @bind:event="oninput" />
     <div class="palette-list">
+        @if (Notes.Any())
+        {
+            <details open><summary>Anotaciones</summary>
+                @foreach (var (k, name) in Notes)
+                {
+                    <button type="button" class="service @(State.ArmedAnnotation == k ? "is-armed" : "")" aria-pressed="@(State.ArmedAnnotation == k ? "true" : "false")" @onclick="() => State.ArmAnnotation(State.ArmedAnnotation == k ? null : k)" disabled="@(State.Preview is not null)">
+                        <svg class="note-icon" width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="@Icon(k)" /></svg>
+                        <span>@name</span>
+                    </button>
+                }
+            </details>
+        }
         @foreach (var g in ServiceCatalog.All.Where(Match).GroupBy(s => s.Category))
         {
             <details open="@(_q.Length > 0 || g.Key is Category.Contenedor or Category.Red or Category.IA)">
@@ -14,12 +26,20 @@
                 }
             </details>
         }
-        @if (!ServiceCatalog.All.Any(Match)) { <p class="hint">Ningún servicio coincide con «@_q».</p> }
+        @if (!Notes.Any() && !ServiceCatalog.All.Any(Match)) { <p class="hint">Nada coincide con «@_q».</p> }
     </div>
 </aside>
 @code {
     [CascadingParameter] public EditorState State { get; set; } = default!;
     private string _q = "";
+    private IEnumerable<(AnnotationKind Kind, string Name)> Notes => AnnotationGeometry.Kinds.Where(k => _q.Length == 0 || k.Name.Contains(_q, StringComparison.CurrentCultureIgnoreCase) || "Anotaciones".Contains(_q, StringComparison.CurrentCultureIgnoreCase));
+    private static string Icon(AnnotationKind k) => k switch
+    {
+        AnnotationKind.Text => "M4 5h14M11 5v13", AnnotationKind.Note => "M4 4h10l4 4v10H4zM14 4v4h4", AnnotationKind.Box => "M8 3h11v9H8zM8 12l-5 7", AnnotationKind.Callout => "M5 3h12a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-6l-5 5 1-5H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z",
+        AnnotationKind.Rectangle => "M3 5h16v12H3z", AnnotationKind.Rounded => "M7 5h8a4 4 0 0 1 4 4v4a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a4 4 0 0 1 4-4z", AnnotationKind.Ellipse => "M3 11a8 6 0 1 1 16 0a8 6 0 1 1-16 0z",
+        AnnotationKind.Diamond => "M11 3l8 8-8 8-8-8z", AnnotationKind.Cylinder => "M4 6v10c0 4 14 4 14 0V6c0-4-14-4-14 0c0 4 14 4 14 0", AnnotationKind.Arrow => "M3 18L18 4M10 4h8v8", AnnotationKind.Line => "M3 18L19 4",
+        AnnotationKind.Zone => "M3 3h16v16H3zM3 8h8V3", _ => "M3 11a8 8 0 1 1 16 0a8 8 0 1 1-16 0zM9 9l2.5-2v8.5",
+    };
     private bool Match(ServiceDefinition s) => _q.Length == 0 || s.Name.Contains(_q, StringComparison.CurrentCultureIgnoreCase) || s.Id.Contains(_q, StringComparison.OrdinalIgnoreCase);
     private static string Label(Category c) => c switch
     {

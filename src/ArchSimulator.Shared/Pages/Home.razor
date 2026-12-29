@@ -13,9 +13,9 @@
         <nav aria-label="Archivo">
             <button type="button" @onclick="New">Nueva</button>
             <button type="button" @onclick="ShowOpen">Abrir</button>
-            <button type="button" @onclick="Save" disabled="@(State.Arch.Nodes.Count == 0)">Guardar</button>
-            <button type="button" @onclick="ShowSaveAs" disabled="@(State.Arch.Nodes.Count == 0 || State.Preview is not null)">Guardar como</button>
-            <button type="button" @onclick="ShowExport" disabled="@(State.Arch.Nodes.Count == 0 || State.Preview is not null)">Exportar</button>
+            <button type="button" @onclick="Save" disabled="@(State.IsEmpty)">Guardar</button>
+            <button type="button" @onclick="ShowSaveAs" disabled="@(State.IsEmpty || State.Preview is not null)">Guardar como</button>
+            <button type="button" @onclick="ShowExport" disabled="@(State.IsEmpty || State.Preview is not null)">Exportar</button>
             <button type="button" @onclick="State.Undo" disabled="@(!State.CanUndo)">Deshacer</button>
             <button type="button" @onclick="State.Redo" disabled="@(!State.CanRedo)">Rehacer</button>
         </nav>

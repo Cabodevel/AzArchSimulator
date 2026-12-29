@@ -3,8 +3,34 @@ export function watch(el, net) {
   const send = () => { if (el.isConnected) net.invokeMethodAsync("Resized", rect(el)).catch(() => {}); };
   new ResizeObserver(send).observe(el);
   addEventListener("resize", send);
+  el.addEventListener("keydown", e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "d") e.preventDefault(); });
   el.addEventListener("pointerdown", e => { el.focus({ preventScroll: true }); el.setPointerCapture(e.pointerId); });
 }
+/** Parte cada texto en las líneas que caben en su ancho. SVG no lo hace solo. */
+export function wrapText(items) {
+  const g = document.createElement("canvas").getContext("2d"), family = getComputedStyle(document.body).fontFamily;
+  return items.map(({ text, width, size, bold, italic }) => {
+    g.font = `${italic ? "italic " : ""}${bold ? 600 : 400} ${size}px ${family}`;
+    const fits = s => g.measureText(s).width <= width, lines = [];
+    for (const paragraph of text.split("\n")) {
+      let line = "";
+      for (let word of paragraph.split(" ")) {
+        const joined = line ? line + " " + word : word;
+        if (fits(joined)) { line = joined; continue; }
+        if (line) lines.push(line);
+        while (!fits(word) && [...word].length > 1) {
+          const chars = [...word]; let n = 1;
+          while (n < chars.length && fits(chars.slice(0, n + 1).join(""))) n++;
+          lines.push(chars.slice(0, n).join("")); word = chars.slice(n).join("");
+        }
+        line = word;
+      }
+      lines.push(line);
+    }
+    return lines;
+  });
+}
+
 const PAINT = ["fill", "fill-opacity", "stroke", "stroke-opacity", "stroke-width", "stroke-dasharray", "stroke-linejoin", "paint-order", "opacity",
   "font-family", "font-size", "font-style", "font-weight", "text-decoration-line", "text-anchor"];
 const MAX_SIDE = 16000, MAX_PIXELS = 120e6; // por encima, el navegador devuelve un lienzo vacío

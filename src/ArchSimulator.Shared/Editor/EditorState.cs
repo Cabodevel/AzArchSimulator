@@ -37,10 +37,18 @@ public sealed class EditorState
     private static DateOnly Today => DateOnly.FromDateTime(DateTime.Now);
     public Architecture Shown => Preview?.Result ?? Arch;
     public Node? SelectedNode => Arch.Find(SelectedId);
+    public Annotation? SelectedAnnotation => Arch.Annotations.FirstOrDefault(n => n.Id == SelectedId);
+    /// <summary>Servicio o conexión seleccionados: lo que se puede validar.</summary>
+    public string? SelectedElement => SelectedAnnotation is null ? SelectedId : null;
     public Link? SelectedLink => Arch.Links.FirstOrDefault(l => l.Id == SelectedId);
     public bool CanUndo => _undo.Count > 0;
     public bool CanRedo => _redo.Count > 0;
-    public bool Dirty => Arch.Nodes.Count > 0 && ArchJson.Serialize(Arch) != _saved;
+    public AnnotationKind? ArmedAnnotation { get; private set; }
+    public bool IsArmed => Armed is not null || ArmedAnnotation is not null;
+    public bool HideAnnotations { get; set; }
+    public TextLayout Text { get; } = new();
+    public bool IsEmpty => Arch.Nodes.Count == 0 && Arch.Annotations.Count == 0;
+    public bool Dirty => !IsEmpty && ArchJson.Serialize(Arch) != _saved;
     public IReadOnlyList<IRule> Rules => _evaluator.Rules;
 
     public void Notify() => Changed?.Invoke();
@@ -50,7 +58,7 @@ public sealed class EditorState
         Arch = a;
         _undo.Clear(); _redo.Clear();
         _saved = saved ? ArchJson.Serialize(a) : "";
-        SelectedId = null; Armed = null; Trace = []; Preview = null; Pending = null; TraceFrom = TraceTo = "";
+        SelectedId = null; Armed = null; ArmedAnnotation = null; Trace = []; Preview = null; Pending = null; TraceFrom = TraceTo = "";
         DocumentVersion++;
         Evaluate();
     }
@@ -82,12 +90,13 @@ public sealed class EditorState
         to.Add(ArchJson.Serialize(Arch));
         Arch = ArchJson.Deserialize(from[^1]);
         from.RemoveAt(from.Count - 1);
-        if (SelectedNode is null && SelectedLink is null) SelectedId = null;
+        if (SelectedNode is null && SelectedLink is null && SelectedAnnotation is null) SelectedId = null;
         Evaluate();
     }
 
     public void Evaluate()
     {
+        AnnotationGeometry.Sync(Arch);
         Report = _evaluator.Evaluate(Arch, Today);
         if (Trace.Count > 0) RunTrace(false);
         Notify();
@@ -100,7 +109,45 @@ public sealed class EditorState
         Notify();
     }
 
-    public void Arm(string? service) { Armed = service; Notify(); }
+    public void Arm(string? service) { Armed = service; ArmedAnnotation = null; Notify(); }
+    public void ArmAnnotation(AnnotationKind? kind) { ArmedAnnotation = kind; Armed = null; Notify(); }
+
+    public Annotation PlaceAnnotation(AnnotationKind kind, double x, double y, Node? over)
+    {
+        Annotation n = null!;
+        Mutate(a => { n = AnnotationGeometry.Create(kind, x, y, over); n.Id = a.NewId(kind.ToString().ToLowerInvariant()); a.Annotations.Add(n); });
+        ArmedAnnotation = null; HideAnnotations = false;
+        Select(n.Id, true);
+        return n;
+    }
+
+    public void EditAnnotation(string id, Action<Annotation> change) => Mutate(a =>
+    {
+        if (a.Annotations.FirstOrDefault(n => n.Id == id) is not { } n) return;
+        change(n);
+        // Un texto vacío no se ve: quedaría perdido en el diagrama.
+        if (n.Kind == AnnotationKind.Text && string.IsNullOrWhiteSpace(n.Text)) { a.Remove(id); if (SelectedId == id) SelectedId = null; return; }
+        if (n.Text.Length > Annotation.MaxText) n.Text = n.Text[..Annotation.MaxText];
+        n.Style = n.Style?.Clean() is { } s && s != Annotation.DefaultStyle(n.Kind) ? s : null;
+        n.Fill = TextStyle.Hex(n.Fill); n.Stroke = TextStyle.Hex(n.Stroke);
+    });
+
+    /// <summary>Copia el formato del texto a las anotaciones del mismo tipo.</summary>
+    public void SpreadAnnotationStyle(string id) => Mutate(a => { var s = a.Annotations.First(n => n.Id == id); foreach (var n in a.Annotations.Where(n => n.Kind == s.Kind)) n.Style = s.Style; });
+
+    public void DuplicateSelected()
+    {
+        if (Preview is not null || SelectedAnnotation is not { } s || Arch.Annotations.Count >= Annotation.MaxCount) return;
+        string id = "";
+        Mutate(a => id = AnnotationGeometry.Duplicate(a, s).Id);
+        Select(id);
+    }
+
+    public void SetLinkLabel(string id, string? text) => Mutate(a =>
+    {
+        text = text?.Trim();
+        if (a.Links.FirstOrDefault(l => l.Id == id) is { } l) l.Label = string.IsNullOrEmpty(text) ? null : text.Length > Link.MaxLabel ? text[..Link.MaxLabel] : text;
+    });
 
     public Node Place(string service, double cx, double cy, string? parent)
     {
@@ -246,8 +293,9 @@ public static class Geometry
             .OrderByDescending(n => Depth(a, n)).ThenBy(n => n.W * n.H).FirstOrDefault();
     }
 
-    public static void Move(Architecture a, Node n, double dx, double dy)
+    public static void Move(Architecture a, Node n, double dx, double dy, IEnumerable<Annotation>? carried = null)
     {
+        foreach (var x in carried ?? []) x.Shift(dx, dy);
         var moved = Descendants(a, n).Append(n).ToList();
         foreach (var c in moved) { c.X += dx; c.Y += dy; }
         // Una línea con los dos extremos dentro de lo que se mueve conserva su forma.

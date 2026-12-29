@@ -1,0 +1,38 @@
+<g class="anno anno-@Kind.ToString().ToLowerInvariant()" data-note="@Id">
+    @if (Shape.Leader is { } l) { <path d="@l" fill="none" stroke="@(Stroke ?? "#4b636b")" stroke-width="@N(StrokeWidth)" marker-end="url(#tip)" /> }
+    @if (Line)
+    {
+        <path d="@Shape.Outline" fill="none" stroke="@(Stroke ?? "#17313a")" stroke-width="@N(StrokeWidth)" stroke-dasharray="@Dash"
+              marker-end="@(Heads == ArrowHeads.None ? null : "url(#tip)")" marker-start="@(Heads == ArrowHeads.Both ? "url(#tip)" : null)" />
+    }
+    else
+    {
+        <path d="@Shape.Outline" fill="@(Fill ?? "none")" stroke="@(Stroke ?? "none")" stroke-width="@N(StrokeWidth)" stroke-linejoin="round" stroke-dasharray="@Dash" />
+        @if (Shape.Detail is { } d) { <path d="@d" fill="none" stroke="@(Stroke ?? "none")" stroke-width="@N(StrokeWidth)" stroke-linejoin="round" /> }
+    }
+    @if (Lines.Length > 0) { <SvgText X="Shape.TextX" Y="Shape.TextY" Anchor="@Shape.Anchor" Lines="Lines" LineHeight="Format.Size * AnnotationGeometry.LineHeight" Style="@SvgText.Css(Format)" /> }
+</g>
+@code {
+    [Parameter] public string Id { get; set; } = "";
+    [Parameter] public AnnotationKind Kind { get; set; }
+    [Parameter] public Drawing Shape { get; set; } = default!;
+    [Parameter] public string[] Lines { get; set; } = [];
+    [Parameter] public TextStyle Format { get; set; } = default!;
+    [Parameter] public string? Fill { get; set; }
+    [Parameter] public string? Stroke { get; set; }
+    [Parameter] public double StrokeWidth { get; set; }
+    [Parameter] public bool Dashed { get; set; }
+    [Parameter] public ArrowHeads Heads { get; set; }
+
+    private bool Line => Kind is AnnotationKind.Arrow or AnnotationKind.Line;
+    private string? Dash => Dashed ? "7 5" : null;
+    private (Drawing, string, TextStyle, string?, string?, double, bool, ArrowHeads)? _last;
+    protected override bool ShouldRender()
+    {
+        var now = (Shape, string.Join('\n', Lines), Format, Fill, Stroke, StrokeWidth, Dashed, Heads);
+        if (now.Equals(_last)) return false;
+        _last = now;
+        return true;
+    }
+    private static string N(double v) => v.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+}

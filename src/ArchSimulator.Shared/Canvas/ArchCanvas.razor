@@ -8,7 +8,7 @@
 @inject IJSRuntime Js
 @implements IAsyncDisposable
 
-<div class="canvas-wrap @(State.Armed is not null ? "is-armed" : "")">
+<div class="canvas-wrap @(State.IsArmed ? "is-armed" : "")">
     <svg @ref="_svg" class="canvas" tabindex="0" role="application" aria-label="Lienzo de la arquitectura"
          @onpointerdown="Down" @onpointermove="Move" @onpointerup="Up" @onpointercancel="Cancel" @ondblclick="DoubleClick" @onkeydown="Key" @onwheel="Wheel" @onwheel:preventDefault="true">
         <defs>
@@ -18,12 +18,13 @@
         <rect width="100%" height="100%" fill="url(#grid)" />
         <g transform="@View">
             @foreach (var n in Ordered.Where(AutoLayout.IsContainer)) { @Shape(n) }
+            @foreach (var n in Notes.Where(n => n.Behind)) { @NoteShape(n) }
             @foreach (var l in VisibleLinks)
             {
                 var legs = Legs(l);
                 <g @key="l.Id" class="link link-@l.Kind.ToString().ToLowerInvariant() @(l.Id == State.SelectedId ? "is-selected" : "") @Mark(l.Id) @LinkState(l)" data-link="@l.Id">
                     <path d="@Path(legs)" marker-end="@(l.Kind is LinkKind.Peering or LinkKind.Association or LinkKind.DnsLink ? null : "url(#tip)")" />
-                    @if (l.Kind == LinkKind.Traffic && l.Get("port") is { } port)
+                    @if ((l.Label ?? (l.Kind == LinkKind.Traffic ? l.Get("port") : null)) is { } port)
                     {
                         var mid = LinkPath.Middle(legs);
                         <SvgText X="mid.X" Y="mid.Y - 5" Anchor="middle" Value="@port" Style="@SvgText.Css(l.Text)" />
@@ -31,6 +32,7 @@
                 </g>
             }
             @foreach (var n in Ordered.Where(n => !AutoLayout.IsContainer(n))) { @Shape(n) }
+            @foreach (var n in Notes.Where(n => !n.Behind)) { @NoteShape(n) }
             @if (TracePath is { } tp)
             {
                 <g class="flight @(State.Trace[^1].Outcome.ToString().ToLowerInvariant())">
@@ -52,11 +54,31 @@
                     <circle class="route-end" data-end="end" cx="@N(legs[^1][^1].X)" cy="@N(legs[^1][^1].Y)" r="@N(7 / _z)" />
                 </g>
             }
+            @if (State.Preview is null && !State.HideAnnotations && State.SelectedAnnotation is { } sa)
+            {
+                <g class="route">
+                    @if (sa.IsLine()) { var m = AnnotationGeometry.Middle(A, sa); <circle class="@(sa.Bend is null ? "route-add" : "route-bend")" cx="@N(m.X)" cy="@N(m.Y)" r="@N(6 / _z)" /> }
+                    else
+                    {
+                        <rect class="note-frame" x="@N(sa.X)" y="@N(sa.Y)" width="@N(sa.W)" height="@N(sa.H)" />
+                        <circle class="note-size" cx="@N(sa.X + sa.W)" cy="@N(sa.Y + sa.H)" r="@N(6 / _z)" />
+                    }
+                    @if (sa.Start is { } s0) { var p = AnnotationGeometry.At(A, s0); <circle class="route-end" data-tip="start" cx="@N(p.X)" cy="@N(p.Y)" r="@N(7 / _z)" /> }
+                    @if (sa.End is { } e0) { var p = AnnotationGeometry.At(A, e0); <circle class="route-end" data-tip="end" cx="@N(p.X)" cy="@N(p.Y)" r="@N(7 / _z)" /> }
+                </g>
+            }
             @if (_drop is { } dr) { <rect class="drop" x="@N(dr.X)" y="@N(dr.Y)" width="@N(dr.W)" height="@N(dr.H)" rx="6" /> }
         </g>
     </svg>
 
-    @if (A.Nodes.Count == 0 && State.Armed is null)
+    @if (_editing is { } ed)
+    {
+        var f = ed.Format();
+        var (bx, by, bw, bh) = ed.IsLine() ? (AnnotationGeometry.Middle(A, ed).X - 80, AnnotationGeometry.Middle(A, ed).Y - 30, 160d, 40d) : (ed.X, ed.Y, ed.W, ed.Kind == AnnotationKind.Zone ? 34 : ed.H);
+        <textarea @ref="_editor" class="note-editor" aria-label="Texto de la anotación" maxlength="@Annotation.MaxText" @bind="_draft" @bind:event="oninput" @onblur="CommitEdit" @onkeydown="EditKey"
+                  style="left:@(N(_tx + bx * _z))px;top:@(N(_ty + by * _z))px;width:@(N(Math.Max(120, bw * _z)))px;height:@(N(Math.Max(34, bh * _z)))px;font-size:@(N(Math.Max(11, f.Size * _z)))px;font-weight:@(f.Bold ? 600 : 400)"></textarea>
+    }
+    @if (State.IsEmpty && !State.IsArmed)
     {
         <div class="canvas-empty">
             <h2>Monta tu arquitectura</h2>
@@ -81,6 +103,8 @@
     @if (_note is not null) { <p class="canvas-note" role="status">@_note</p> }
     @if (State.Armed is { } armed) { <p class="canvas-note" role="status">Haz clic donde quieras colocar @ServiceCatalog.Get(armed).Name. Esc cancela.</p> }
 
+    @if (State.ArmedAnnotation is { } ak) { <p class="canvas-note" role="status">Haz clic donde quieras colocar: @AnnotationGeometry.Name(ak). Esc cancela.</p> }
+
     <div class="canvas-tools">
         <button type="button" title="Alejar" aria-label="Alejar" @onclick="() => Zoom(1 / 1.2)">−</button>
         <button type="button" title="Ajustar a la ventana" @onclick="Fit">Ajustar</button>
@@ -91,12 +115,13 @@
             {
                 <label><input type="checkbox" checked="@(!kinds.All(State.Hidden.Contains))" @onchange="e => Toggle(kinds, (bool)e.Value!)" /> @label</label>
             }
+            <label><input type="checkbox" checked="@(!State.HideAnnotations)" @onchange="e => { State.HideAnnotations = !(bool)e.Value!; State.Notify(); }" /> Anotaciones</label>
         </span>
     </div>
 </div>
 
 @code {
-    private enum Mode { None, Pan, Drag, Resize, Connect, LinkStart, LinkEnd, Bend }
+    private enum Mode { None, Pan, Drag, Resize, Connect, LinkStart, LinkEnd, Bend, Annotate }
     private static readonly (string, LinkKind[])[] Layers =
     [
         ("Tráfico", [LinkKind.Traffic, LinkKind.AgentTool]), ("Red", [LinkKind.Peering, LinkKind.VnetIntegration, LinkKind.PrivateEndpoint]),
@@ -115,6 +140,12 @@
     private int _bend;
     private double[] _rect = [0, 0, 1000, 600];
     private Node? _drop;
+    private readonly AnnotationDrag _anno = new();
+    private List<Annotation> _carried = [];
+    private Annotation? _editing;
+    private ElementReference _editor;
+    private string _draft = "";
+    private bool _focus, _measuring;
     private List<LinkKind>? _choices;
     private string _choiceTo = "";
     private string? _note;
@@ -127,6 +158,14 @@
     private string View => $"translate({N(_tx)} {N(_ty)}) scale({_z.ToString("0.###", CultureInfo.InvariantCulture)})";
     private IEnumerable<Node> Ordered => A.Nodes.OrderBy(n => Geometry.Depth(A, n));
     private IEnumerable<Link> VisibleLinks => A.Links.Where(l => !State.Hidden.Contains(l.Kind) && A.Find(l.From) is not null && A.Find(l.To) is not null);
+
+    private IEnumerable<Annotation> Notes => State.HideAnnotations ? [] : A.Annotations;
+
+    private RenderFragment NoteShape(Annotation n)
+    {
+        var lines = n.Kind == AnnotationKind.Step ? [AnnotationGeometry.StepNumber(A, n).ToString()] : State.Text.Lines(n);
+        return @<AnnotationShape @key="n.Id" Id="@n.Id" Kind="n.Kind" Shape="AnnotationGeometry.Draw(A, n, lines.Length)" Lines="lines" Format="n.Format()" Fill="@n.Fill" Stroke="@n.Stroke" StrokeWidth="n.StrokeWidth" Dashed="n.Dashed" Heads="n.Heads" />;
+    }
 
     private static string N(double v) => v.ToString("0.#", CultureInfo.InvariantCulture);
     private List<List<(double X, double Y)>> Legs(Link l) => LinkPath.Legs(A.Find(l.From)!, A.Find(l.To)!, l.Route);
@@ -195,7 +234,32 @@
             _version = State.DocumentVersion;
             await Fit();
         }
+        if (_focus) { _focus = false; await _editor.FocusAsync(); }
+        await MeasureText();
     }
+
+    /// <summary>Pide al navegador el reparto en líneas de los textos nuevos y hace sitio a los que no caben.</summary>
+    private async Task MeasureText()
+    {
+        if (_mod is null || _measuring) return;
+        var ask = State.Text.TakePending();
+        if (ask.Length > 0)
+        {
+            _measuring = true;
+            try { State.Text.Learn(ask, await _mod.InvokeAsync<string[][]>("wrapText", (object)ask)); }
+            finally { _measuring = false; }
+        }
+        if (State.Text.Settle(A) || ask.Length > 0) State.Notify();
+    }
+
+    private void StartEdit(Annotation n) { if (!n.HasText()) return; _editing = n; _draft = n.Text; _focus = true; }
+    private void CommitEdit()
+    {
+        if (_editing is not { } n) return;
+        _editing = null;
+        if (_draft.TrimEnd() != n.Text || n.Kind == AnnotationKind.Text && n.Text.Length == 0) State.EditAnnotation(n.Id, x => x.Text = _draft.TrimEnd());
+    }
+    private void EditKey(KeyboardEventArgs e) { if (e.Key != "Escape" || _editing is not { } n) return; _draft = n.Text; CommitEdit(); }
 
     [JSInvokable] public void Resized(double[] rect) => _rect = rect;
     private async Task Measure() => _rect = await _mod!.InvokeAsync<double[]>("rect", _svg);
@@ -204,12 +268,13 @@
     {
         if (_mod is null) return;
         await Measure();
-        if (A.Nodes.Count == 0) { (_tx, _ty, _z) = (20, 20, 1); }
+        if (A.Nodes.Count == 0 && A.Annotations.Count == 0) { (_tx, _ty, _z) = (20, 20, 1); }
         else
         {
             var bends = VisibleLinks.SelectMany(l => l.Route?.Bends ?? []).ToList();
-            double x0 = A.Nodes.Select(n => n.X).Concat(bends.Select(b => b.X)).Min(), y0 = A.Nodes.Select(n => n.Y).Concat(bends.Select(b => b.Y)).Min();
-            double x1 = A.Nodes.Select(n => n.X + n.W).Concat(bends.Select(b => b.X)).Max(), y1 = A.Nodes.Select(n => n.Y + n.H).Concat(bends.Select(b => b.Y)).Max();
+            List<(double X0, double Y0, double X1, double Y1)> boxes = [.. A.Nodes.Select(n => (X0: n.X, Y0: n.Y, X1: n.X + n.W, Y1: n.Y + n.H)).Concat(bends.Select(b => (b.X, b.Y, b.X, b.Y)))
+                .Concat(A.Annotations.Select(n => n.Bounds())).Concat(A.Annotations.Where(n => n.End is not null).Select(n => AnnotationGeometry.At(A, n.End!)).Select(p => (p.X, p.Y, p.X, p.Y)))];
+            double x0 = boxes.Min(b => b.X0), y0 = boxes.Min(b => b.Y0), x1 = boxes.Max(b => b.X1), y1 = boxes.Max(b => b.Y1);
             _z = Math.Clamp(Math.Min((_rect[2] - 48) / Math.Max(1, x1 - x0), (_rect[3] - 96) / Math.Max(1, y1 - y0)), .15, 1.25);
             _tx = (_rect[2] - (x1 - x0) * _z) / 2 - x0 * _z;
             _ty = 24 - y0 * _z;
@@ -238,21 +303,26 @@
         _choices = null; _note = null;
         var (x, y) = World(e);
         (_px, _py, _lastX, _lastY, _moved, _snapped) = (x, y, e.ClientX, e.ClientY, false, false);
-        if (State.Armed is not null || State.Preview is not null || e.Button == 1) { _mode = Mode.Pan; return; }
+        if (State.IsArmed || State.Preview is not null || e.Button == 1) { _mode = Mode.Pan; return; }
 
+        if (_anno.OnHandle(State, x, y, _z)) { _mode = Mode.Annotate; return; }
         if (State.SelectedLink is { } sl && VisibleLinks.Contains(sl) && HitHandle(sl, x, y)) { _active = sl.Id; return; }
         if (State.SelectedNode is { } s)
         {
             if (!AutoLayout.IsContainer(s) && Math.Abs(x - s.X - s.W) < 14 && Math.Abs(y - s.Y - Geometry.PortY(s.H, AutoLayout.TextSize(s))) < 14) { _mode = Mode.Connect; _active = s.Id; return; }
             if (x > s.X + s.W - 18 && x < s.X + s.W + 6 && y > s.Y + s.H - 18 && y < s.Y + s.H + 6) { _mode = Mode.Resize; _active = s.Id; return; }
         }
+        if (!e.ShiftKey && _anno.OnBody(State, x, y, _z, false)) { _mode = Mode.Annotate; return; }
         var node = HitNode(x, y);
         if (node is null || AutoLayout.IsContainer(node))
+        {
             if (HitLink(x, y) is { } link) { _mode = Mode.None; State.Select(link.Id, true); return; }
+            if (!e.ShiftKey && _anno.OnBody(State, x, y, _z, true)) { _mode = Mode.Annotate; return; }
+        }
         // Mayúsculas + arrastrar conecta también desde contenedores.
         if (node is not null && e.ShiftKey) { _mode = Mode.Connect; _active = node.Id; State.Select(node.Id); return; }
         if (node is null) { _mode = Mode.Pan; return; }
-        _mode = Mode.Drag; _active = node.Id;
+        _mode = Mode.Drag; _active = node.Id; _carried = AnnotationGeometry.Inside(A, node);
         State.Select(node.Id, State.Panel != SidePanel.Validation);
     }
 
@@ -265,6 +335,7 @@
         _moved = true; _lastX = e.ClientX; _lastY = e.ClientY;
         (_px, _py) = World(e);
         if (_mode == Mode.Pan) { _tx += dx; _ty += dy; return; }
+        if (_mode == Mode.Annotate) { _anno.Move(State, _px, _py, dx / _z, dy / _z, HitNode(_px, _py)); _drop = _anno.Drop; return; }
         if (_mode is Mode.LinkStart or Mode.LinkEnd or Mode.Bend) { MoveLink(); return; }
         if (A.Find(_active) is not { } n) return;
         if (_mode == Mode.Connect) { _drop = HitNode(_px, _py) is { } h && h != n ? h : null; return; }
@@ -274,7 +345,7 @@
             Geometry.Resize(A, n, _px, _py);
             return;
         }
-        Geometry.Move(A, n, dx / _z, dy / _z);
+        Geometry.Move(A, n, dx / _z, dy / _z, _carried);
         _drop = Geometry.DropTarget(A, n.Service, n.X + n.W / 2, AutoLayout.IsContainer(n) ? n.Y + 15 : n.Y + n.H / 2, n);
     }
 
@@ -283,6 +354,15 @@
         var mode = _mode; _mode = Mode.None;
         var target = _drop; _drop = null;
         var (x, y) = World(e);
+        if (State.ArmedAnnotation is { } kind)
+        {
+            if (_moved || State.Preview is not null) return;
+            if (A.Annotations.Count >= Annotation.MaxCount) { _note = $"Un diagrama admite {Annotation.MaxCount} anotaciones como máximo."; return; }
+            var placed = State.PlaceAnnotation(kind, x, y, HitNode(x, y) is { } on && !AutoLayout.IsContainer(on) ? on : null);
+            if (!placed.IsLine()) StartEdit(placed);
+            return;
+        }
+        if (mode == Mode.Annotate) { _anno.Up(State, x, y, _moved); return; }
         if (State.Armed is { } svc)
         {
             if (_moved) return;
@@ -317,7 +397,7 @@
                 break;
             case Mode.Resize:
                 Geometry.FitAncestors(A, n);
-                State.Notify();
+                State.Evaluate();
                 break;
             case Mode.Connect when target is not null:
                 var kinds = LinkRules.Suggest(n, target);
@@ -363,13 +443,20 @@
 
     private void DoubleClick(MouseEventArgs e)
     {
-        if (State.Preview is not null || State.SelectedLink is not { Route: { Bends.Count: > 0 } r } l) return;
+        if (State.Preview is not null) return;
         double x = (e.ClientX - _rect[0] - _tx) / _z, y = (e.ClientY - _rect[1] - _ty) / _z;
+        if (State.SelectedAnnotation is { } n && !State.HideAnnotations)
+        {
+            if (n.Bend is { } nb && Math.Abs(nb.X - x) < 10 / _z && Math.Abs(nb.Y - y) < 10 / _z) State.EditAnnotation(n.Id, a => a.Bend = null);
+            else if (AnnotationGeometry.Hit(A, n, x, y, 7 / _z)) StartEdit(n);
+            return;
+        }
+        if (State.SelectedLink is not { Route: { Bends.Count: > 0 } r } l) return;
         var i = r.Bends.ToList().FindIndex(b => Math.Abs(b.X - x) < 10 / _z && Math.Abs(b.Y - y) < 10 / _z);
         if (i >= 0) State.SetRoute(l.Id, r with { Bends = [.. r.Bends.Where((_, j) => j != i)] });
     }
 
-    private void Cancel(PointerEventArgs e) { _mode = Mode.None; _drop = null; }
+    private void Cancel(PointerEventArgs e) { _mode = Mode.None; _drop = null; _anno.Cancel(); }
     private void Choose(LinkKind k) { _choices = null; if (_active is { } f) State.Connect(f, _choiceTo, k); }
 
     private void Key(KeyboardEventArgs e)
@@ -378,8 +465,11 @@
         else if (e.Key == "Escape") { _choices = null; _note = null; State.Arm(null); }
         else if ((e.CtrlKey || e.MetaKey) && e.Key.Equals("z", StringComparison.OrdinalIgnoreCase)) { if (e.ShiftKey) State.Redo(); else State.Undo(); }
         else if ((e.CtrlKey || e.MetaKey) && e.Key.Equals("y", StringComparison.OrdinalIgnoreCase)) State.Redo();
+        else if ((e.CtrlKey || e.MetaKey) && e.Key.Equals("d", StringComparison.OrdinalIgnoreCase)) State.DuplicateSelected();
+        else if (e.Key.StartsWith("Arrow") && State.SelectedAnnotation is { } a0 && State.Preview is null)
+            State.EditAnnotation(a0.Id, a => a.Shift(e.Key == "ArrowLeft" ? -8 : e.Key == "ArrowRight" ? 8 : 0, e.Key == "ArrowUp" ? -8 : e.Key == "ArrowDown" ? 8 : 0));
         else if (e.Key.StartsWith("Arrow") && State.SelectedNode is { } n && State.Preview is null)
-            State.Mutate(a => Geometry.Move(a, n, e.Key == "ArrowLeft" ? -8 : e.Key == "ArrowRight" ? 8 : 0, e.Key == "ArrowUp" ? -8 : e.Key == "ArrowDown" ? 8 : 0));
+            State.Mutate(a => Geometry.Move(a, n, e.Key == "ArrowLeft" ? -8 : e.Key == "ArrowRight" ? 8 : 0, e.Key == "ArrowUp" ? -8 : e.Key == "ArrowDown" ? 8 : 0, AnnotationGeometry.Inside(a, n)));
     }
 
     public async ValueTask DisposeAsync() { _self?.Dispose(); try { if (_mod is not null) await _mod.DisposeAsync(); } catch (JSDisconnectedException) { } }

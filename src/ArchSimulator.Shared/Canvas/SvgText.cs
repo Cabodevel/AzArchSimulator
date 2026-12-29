@@ -13,6 +13,9 @@ public sealed class SvgText : ComponentBase
     [Parameter] public string Anchor { get; set; } = "start";
     [Parameter] public string Value { get; set; } = "";
 
+    /// <summary>Varias líneas en lugar de Value.</summary>
+    [Parameter] public string[]? Lines { get; set; }
+    [Parameter] public double LineHeight { get; set; }
     [Parameter] public string? Style { get; set; }
 
     public static string? Css(ArchSimulator.Core.Model.TextStyle? t) => t is null ? null
@@ -26,7 +29,16 @@ public sealed class SvgText : ComponentBase
         b.AddAttribute(3, "y", Y.ToString("0.#", CultureInfo.InvariantCulture));
         b.AddAttribute(4, "text-anchor", Anchor);
         b.AddAttribute(5, "style", Style);
-        b.AddContent(6, Value);
+        if (Lines is null) b.AddContent(6, Value);
+        else
+            for (var i = 0; i < Lines.Length; i++)
+            {
+                b.OpenElement(7, "tspan");
+                b.AddAttribute(8, "x", X.ToString("0.#", CultureInfo.InvariantCulture));
+                b.AddAttribute(9, "y", (Y + i * LineHeight).ToString("0.#", CultureInfo.InvariantCulture));
+                b.AddContent(10, Lines[i]);
+                b.CloseElement();
+            }
         b.CloseElement();
     }
 }

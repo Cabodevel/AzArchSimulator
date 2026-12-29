@@ -13,12 +13,22 @@ public static class AutoLayout
 
     public static Architecture Arrange(Architecture a)
     {
+        // Cada anotación acompaña al elemento que señala o, si no señala nada, al contenedor donde está.
+        var owners = a.Annotations.Select(x => (Note: x, Owner: a.Find(x.End?.Target) ?? a.Find(x.Start?.Target) ?? Around(a, x)))
+            .Where(t => t.Owner is not null).Select(t => (t.Note, Owner: t.Owner!, t.Owner!.X, t.Owner.Y)).ToList();
         var kids = a.Nodes.ToLookup(n => a.Find(n.Parent) is null ? null : n.Parent);
         Size(kids, null, out var pos);
         foreach (var (n, x, y) in pos) Shift(kids, n, x, y);
+        foreach (var (note, owner, x, y) in owners) note.Shift(owner.X - x, owner.Y - y);
         // Los puntos de curva estaban pensados para las posiciones anteriores; la forma y los lados siguen valiendo.
         foreach (var l in a.Links.Where(l => l.Route is { Bends.Count: > 0 })) l.Route = (l.Route! with { Bends = [] }).Clean();
         return a;
+    }
+
+    private static Node? Around(Architecture a, Annotation x)
+    {
+        var b = x.Bounds();
+        return a.Nodes.Where(n => IsContainer(n) && b.X0 >= n.X && b.Y0 >= n.Y && b.X1 <= n.X + n.W && b.Y1 <= n.Y + n.H).MinBy(n => n.W * n.H);
     }
 
     public static bool IsContainer(Node n) => ServiceCatalog.Find(n.Service)?.IsContainer == true;

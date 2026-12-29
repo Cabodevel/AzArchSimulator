@@ -1,4 +1,5 @@
-@if (State.SelectedNode is { } n)
+@if (State.SelectedAnnotation is { } note) { <AnnotationPanel @key="note.Id" Note="note" /> }
+else if (State.SelectedNode is { } n)
 {
     var def = ServiceCatalog.Find(n.Service);
     <header class="panel-head">
@@ -28,11 +29,13 @@ else if (State.SelectedLink is { } l && State.Arch.Find(l.From) is { } f && Stat
 {
     <header class="panel-head"><div><h2>@ServiceCatalog.Links[l.Kind].Label</h2><p>De @f.Name a @t.Name</p></div></header>
     <LinkFormat Link="l" />
-    @if (l.Kind == LinkKind.Traffic)
+    <div class="field"><label for="ll">Texto</label><input id="ll" maxlength="@Link.MaxLabel" value="@l.Label" placeholder="@(l.Kind == LinkKind.Traffic ? "Vacío: se muestra el puerto" : "Ejemplo: réplica de datos")" @onchange="e => State.SetLinkLabel(l.Id, e.Value?.ToString())" /></div>
+    @if (l.Label is not null || l.Kind == LinkKind.Traffic)
     {
         <TextFormat Title="Texto sobre la línea" Value="l.Text" Default="TextStyle.LinkDefault" DefaultColor="#1c58b8" Changed="t => State.SetLinkText(l.Id, t)"
             Spread="() => State.SpreadLinkText(l.Id)" SpreadLabel="Usar en todas las líneas" />
-        @if (l.Get("port") is null) { <p class="hint">El texto es el puerto: aparecerá cuando lo declares más abajo.</p> }
+        @if (l.Label is not null && l.Get("port") is { } port) { <p class="hint">En el dibujo sustituye al puerto (@port), que sigue declarado.</p> }
+        else if (l.Label is null && l.Get("port") is null) { <p class="hint">Escribe un texto o declara el puerto para que se vea.</p> }
     }
     @foreach (var p in ServiceCatalog.Links[l.Kind].Props)
     {

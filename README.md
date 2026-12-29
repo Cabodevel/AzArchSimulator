@@ -28,6 +28,8 @@ Las dos comparten los proyectos de `%LOCALAPPDATA%\ArchSimulator`.
 - **Formato del texto:** en «Propiedades», con un icono, un contenedor o una línea de tráfico seleccionados. Puedes copiarlo a todos los de su clase.
 - **Guardar como:** crea otra versión con nombre propio; la original no cambia.
 - **Modificar una línea:** selecciónala y arrastra sus extremos (por el borde o a otro elemento) o los puntos pequeños para curvarla. Doble clic quita un punto de curva. En «Propiedades» eliges forma y lados.
+- **Anotaciones:** textos, notas, cuadros, globos, formas, flechas, marcos y números de paso, en el primer grupo de la paleta. Doble clic para escribir. Suelta la punta sobre un icono y lo seguirá. No se validan; la IA lee sus textos como contexto.
+- **Texto en una línea:** en «Propiedades» de cualquier conexión. En el dibujo sustituye al puerto.
 - **Exportar:** imagen PNG, con fondo blanco o transparente, o archivo JSON del proyecto.
 - **Trazo discontinuo:** falta un dato. Nunca cuenta como correcto.
 

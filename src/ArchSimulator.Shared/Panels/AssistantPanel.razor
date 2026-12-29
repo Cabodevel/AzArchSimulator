@@ -2,7 +2,7 @@
 <header class="panel-head"><div><h2>Asistente</h2><p>Propone cambios y revisa el diseño. Nada se aplica sin tu aprobación.</p></div></header>
 <div class="field"><label for="prov">Modelo</label>
     <select id="prov" @bind="_provider">@foreach (var p in _providers) { <option value="@p.Id">@p.Name@(p.Ready ? "" : " (no disponible)")</option> }</select>
-    @if (Current is { } c) { <p class="hint">Los datos se envían a: @c.Destination</p> @if (!c.Ready) { <p class="error">@c.Problem</p> } }
+    @if (Current is { } c) { <p class="hint">Los datos se envían a: @c.Destination</p> @if (NotesDigest.Of(State.Arch) is { } nd && nd.Notes.Count + nd.Labels.Count > 0) { <p class="hint">Se incluyen los textos de tus notas y líneas.@(nd.Trimmed ? $" Son demasiado largos: solo se envían los primeros {NotesDigest.MaxChars:N0} caracteres." : "")</p> } @if (!c.Ready) { <p class="error">@c.Problem</p> } }
 </div>
 <details class="settings"><summary>Configurar modelos</summary>
     @if (_settings.Managed) { <p class="hint">La configuración la gestiona el despliegue.</p> }

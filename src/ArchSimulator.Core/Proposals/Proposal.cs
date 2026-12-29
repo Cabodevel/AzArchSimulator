@@ -43,7 +43,7 @@ public static class ProposalApplier
 
         foreach (var op in p.Add)
         {
-            if (string.IsNullOrWhiteSpace(op.Id) || a.Find(op.Id) is not null || a.Links.Any(l => l.Id == op.Id)) { Bad(op, $"add '{op.Id}': identificador vacío o repetido."); continue; }
+            if (string.IsNullOrWhiteSpace(op.Id) || a.Find(op.Id) is not null || a.Links.Any(l => l.Id == op.Id) || a.Annotations.Any(n => n.Id == op.Id)) { Bad(op, $"add '{op.Id}': identificador vacío o repetido."); continue; }
             if (ServiceCatalog.Find(op.Service) is null) { Bad(op, $"add '{op.Id}': el servicio '{op.Service}' no existe en el catálogo."); continue; }
             a.Nodes.Add(new() { Id = op.Id, Service = op.Service, Name = string.IsNullOrWhiteSpace(op.Name) ? op.Id : op.Name.Trim(), Source = string.IsNullOrWhiteSpace(op.Quote) ? null : op.Quote.Trim() });
             added.Add(op.Id);

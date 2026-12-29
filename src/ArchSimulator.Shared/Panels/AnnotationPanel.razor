@@ -1,0 +1,57 @@
+<header class="panel-head"><div><h2>@AnnotationGeometry.Name(Note.Kind)</h2><p>Es solo explicativo: no se valida.</p></div></header>
+@if (Note.HasText())
+{
+    <div class="field"><label for="an-text">Texto</label><textarea id="an-text" rows="4" maxlength="@Annotation.MaxText" value="@Note.Text" @onchange="e => Edit(n => n.Text = e.Value?.ToString() ?? string.Empty)"></textarea></div>
+}
+else
+{
+    <div class="field"><label for="an-step">Número</label><input id="an-step" type="number" min="1" max="@Steps" value="@AnnotationGeometry.StepNumber(State.Arch, Note)" @onchange="Reorder" /></div>
+}
+<TextFormat Value="Note.Style" Default="Annotation.DefaultStyle(Note.Kind)" DefaultColor="@(Annotation.DefaultStyle(Note.Kind).Color ?? "#17313a")" Changed="t => Edit(n => n.Style = t)"
+    Spread="() => State.SpreadAnnotationStyle(Note.Id)" SpreadLabel="Usar en todas las de este tipo" />
+@if (Note.HasText() && !Note.IsLine())
+{
+    <div class="field"><label for="an-align">Alineación</label><select id="an-align" value="@Note.Align.ToString()" @onchange="e => Edit(n => n.Align = Enum.Parse<NoteAlign>(e.Value!.ToString()!))">
+        <option value="Left">Izquierda</option><option value="Center">Centro</option><option value="Right">Derecha</option></select></div>
+}
+<fieldset class="text-format"><legend>Aspecto</legend>
+    @if (!Note.IsLine()) { @Colour("Relleno", Note.Fill, "#ffffff", (n, c) => n.Fill = c) }
+    @Colour(Note.IsLine() ? "Color" : "Borde", Note.Stroke, "#4b636b", (n, c) => n.Stroke = c, !Note.IsLine())
+    <div class="field-row">
+        <div class="field"><label for="an-width">Grosor</label><select id="an-width" value="@Inv(Note.StrokeWidth)" @onchange="e => Edit(n => n.StrokeWidth = double.Parse(e.Value!.ToString()!, System.Globalization.CultureInfo.InvariantCulture))">
+            @foreach (var w in new[] { 1, 1.5, 2, 3, 4, 6 }.Append(Note.StrokeWidth).Distinct().Order()) { <option value="@Inv(w)">@w px</option> }</select></div>
+        @if (Note.IsLine())
+        {
+            <div class="field"><label for="an-heads">Puntas</label><select id="an-heads" value="@Note.Heads.ToString()" @onchange="e => Edit(n => n.Heads = Enum.Parse<ArrowHeads>(e.Value!.ToString()!))">
+                <option value="None">Ninguna</option><option value="End">Al final</option><option value="Both">En los dos extremos</option></select></div>
+        }
+    </div>
+    <p><label class="check"><input type="checkbox" checked="@Note.Dashed" @onchange="e => Edit(n => n.Dashed = (bool)e.Value!)" /> Trazo discontinuo</label></p>
+    <p><label class="check"><input type="checkbox" checked="@Note.Behind" @onchange="e => Edit(n => n.Behind = (bool)e.Value!)" /> Detrás de los iconos</label></p>
+    @if (Note.Kind is AnnotationKind.Note or AnnotationKind.Box)
+    {
+        <p><label class="check"><input type="checkbox" checked="@(Note.End is not null)" @onchange="e => Edit(n => n.End = (bool)e.Value! ? new(n.X - 24, n.Y + n.H + 44) : null)" /> Señalar un elemento</label></p>
+    }
+</fieldset>
+<p class="hint">@Help</p>
+<div class="actions"><button type="button" @onclick="State.DuplicateSelected" title="Ctrl+D">Duplicar</button><button type="button" class="danger" @onclick="State.DeleteSelected">Eliminar</button></div>
+@code {
+    [CascadingParameter] public EditorState State { get; set; } = default!;
+    [Parameter, EditorRequired] public Annotation Note { get; set; } = default!;
+    private int Steps => State.Arch.Annotations.Count(n => n.Kind == AnnotationKind.Step);
+    private void Edit(Action<Annotation> change) => State.EditAnnotation(Note.Id, change);
+    private void Reorder(ChangeEventArgs e) { if (int.TryParse(e.Value?.ToString(), out var n)) State.Mutate(a => AnnotationGeometry.SetStepNumber(a, Note, n)); }
+    private static string Inv(double v) => v.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    private string Help => Note.IsLine() ? "Arrastra los extremos; si los sueltas sobre un elemento, lo siguen. El punto central la curva y el doble clic escribe."
+        : Note.End is { } p ? State.Arch.Find(p.Target) is { } t ? $"Señala a {t.Name} y lo sigue si se mueve. Arrastra la punta para cambiarlo." : "Arrastra la punta hasta un elemento para que lo siga."
+        : Note.Kind == AnnotationKind.Zone ? "Se selecciona por el borde o el título. Moverlo no mueve lo que rodea." : Note.HasText() ? "Doble clic en el diagrama para escribir." : "Los pasos se numeran solos.";
+
+    private RenderFragment Colour(string label, string? value, string fallback, Action<Annotation, string?> set, bool optional = true) => __builder =>
+    {
+        <div class="format-row">
+            @if (optional) { <label class="check"><input type="checkbox" checked="@(value is not null)" @onchange="e => Edit(n => set(n, (bool)e.Value! ? fallback : null))" /> @label</label> }
+            else { <span>@label</span> }
+            @if (value is not null || !optional) { <input type="color" aria-label="@($"Color de {label.ToLowerInvariant()}")" value="@(value ?? fallback)" @onchange="e => Edit(n => set(n, e.Value?.ToString()))" /> }
+        </div>
+    };
+}

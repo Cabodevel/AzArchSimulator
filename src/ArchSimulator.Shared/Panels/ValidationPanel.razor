@@ -16,7 +16,7 @@
         <select aria-label="Severidad" @bind="_sev"><option value="">Todas las severidades</option>@foreach (var s in Enum.GetValues<Severity>().Reverse()) { <option value="@s">@ReportWriter.Label(s)</option> }</select>
         <select aria-label="Estado" @bind="_status"><option value="">Fallos y datos sin declarar</option><option value="Fail">Solo fallos</option><option value="Unknown">Solo sin declarar</option></select>
     </div>
-    @if (State.SelectedId is not null) { <label class="check"><input type="checkbox" @bind="_only" /> Solo el elemento seleccionado</label> }
+    @if (State.SelectedElement is not null) { <label class="check"><input type="checkbox" @bind="_only" /> Solo el elemento seleccionado</label> }
 
     @foreach (var g in Gaps.GroupBy(f => f.Rule))
     {
@@ -83,7 +83,7 @@
     private IJSObjectReference? _mod;
 
     private IEnumerable<Finding> Gaps => State.Report.Gaps.Where(f => (_sev == "" || f.Rule.Severity.ToString() == _sev) && (_status == "" || f.Check.Status.ToString() == _status)
-        && (!_only || State.SelectedId is null || f.Check.Elements.Contains(State.SelectedId)));
+        && (!_only || State.SelectedElement is null || f.Check.Elements.Contains(State.SelectedElement)));
 
     private static string Explain(Report r)
     {
