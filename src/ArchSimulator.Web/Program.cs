@@ -1,0 +1,55 @@
+using System.Net;
+using ArchSimulator.Ai;
+using ArchSimulator.Ai.Local;
+using ArchSimulator.Core.Abstractions;
+using ArchSimulator.Web;
+using ArchSimulator.Web.Components;
+
+var builder = WebApplication.CreateBuilder(args);
+var azure = builder.Configuration["Mode"] == "Azure";
+
+builder.Services.AddRazorComponents().AddInteractiveWebAssemblyComponents();
+builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = 25 * 1024 * 1024);
+if (azure) builder.AddAzureMode();
+else
+{
+    var port = builder.Configuration.GetValue("Port", 5166);
+    builder.WebHost.ConfigureKestrel(k => k.Listen(IPAddress.Loopback, port));
+    // Host fijo: impide el DNS rebinding contra el servidor local.
+    builder.Services.AddHostFiltering(o => o.AllowedHosts = ["localhost", "127.0.0.1"]);
+    builder.Services.AddSingleton(new FileProjectStore(builder.Configuration["DataDir"] ?? FileProjectStore.DefaultRoot));
+    builder.Services.AddSingleton<IProjectStore>(s => s.GetRequiredService<FileProjectStore>());
+    builder.Services.AddSingleton<IAiSettingsStore>(s => s.GetRequiredService<FileProjectStore>());
+    builder.Services.AddSingleton(new AiHostOptions(true, LocalCredential.Get, "tu sesión de Entra ID"));
+    builder.Services.AddSingleton<IAiGateway, AiGateway>();
+}
+
+var app = builder.Build();
+if (app.Environment.IsDevelopment()) app.UseWebAssemblyDebugging();
+else app.UseExceptionHandler("/error");
+
+if (azure) app.UseAzureMode();
+app.Use(async (ctx, next) =>
+{
+    var h = ctx.Response.Headers;
+    h.XContentTypeOptions = "nosniff";
+    h["Referrer-Policy"] = "no-referrer";
+    h.XFrameOptions = "DENY";
+    await next();
+});
+app.UseAntiforgery();
+
+var assets = app.MapStaticAssets();
+var api = app.MapArchApi();
+var pages = app.MapRazorComponents<App>().AddInteractiveWebAssemblyRenderMode()
+    .AddAdditionalAssemblies(typeof(ArchSimulator.Shared._Imports).Assembly, typeof(ArchSimulator.Web.Client._Imports).Assembly);
+app.Map("/error", () => Results.Problem("Error interno.")).DisableAntiforgery();
+if (azure)
+{
+    assets.AllowAnonymous(); api.RequireAuthorization(); pages.RequireAuthorization();
+    app.MapGet("/healthz", () => "ok").AllowAnonymous();
+    app.MapGet("/login", () => Results.Challenge(new() { RedirectUri = "/" })).AllowAnonymous();
+}
+app.Run();
+
+public partial class Program;

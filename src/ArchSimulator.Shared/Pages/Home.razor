@@ -1,0 +1,205 @@
+@page "/"
+@implements IDisposable
+@inject IProjectStore Store
+@inject IJSRuntime Js
+<PageTitle>@State.Arch.Name - ArchSimulator</PageTitle>
+
+<CascadingValue Value="State">
+<div class="app @(_palette ? "" : "no-palette") @(_side ? "" : "no-side")">
+    <header class="bar">
+        <button type="button" class="icon" aria-label="Mostrar u ocultar servicios" title="Servicios" @onclick="() => _palette = !_palette">☰</button>
+        <h1>@State.Arch.Name</h1>
+        <span class="save-state">@(State.Dirty ? "Sin guardar" : "")</span>
+        <nav aria-label="Archivo">
+            <button type="button" @onclick="New">Nueva</button>
+            <button type="button" @onclick="ShowOpen">Abrir</button>
+            <button type="button" @onclick="Save" disabled="@(State.Arch.Nodes.Count == 0)">Guardar</button>
+            <button type="button" @onclick="ShowSaveAs" disabled="@(State.Arch.Nodes.Count == 0 || State.Preview is not null)">Guardar como</button>
+            <button type="button" @onclick="ShowExport" disabled="@(State.Arch.Nodes.Count == 0 || State.Preview is not null)">Exportar</button>
+            <button type="button" @onclick="State.Undo" disabled="@(!State.CanUndo)">Deshacer</button>
+            <button type="button" @onclick="State.Redo" disabled="@(!State.CanRedo)">Rehacer</button>
+        </nav>
+        <button type="button" class="send" @onclick="ToggleTrace" aria-pressed="@(State.Tracing ? "true" : "false")">Trazar tráfico</button>
+        <button type="button" class="verdict-chip verdict-@State.Report.Verdict.ToString().ToLowerInvariant()" @onclick="() => Show(SidePanel.Validation)">@ReportWriter.Label(State.Report.Verdict)</button>
+        <button type="button" class="icon" aria-label="Mostrar u ocultar el panel lateral" title="Panel lateral" @onclick="() => _side = !_side">◨</button>
+    </header>
+    @if (_message is not null) { <p class="toast" role="status">@_message <button type="button" class="quiet" @onclick="() => _message = null">Cerrar</button></p> }
+    <Palette />
+    <main><ArchCanvas />@if (State.Tracing) { <TraceStrip /> }</main>
+    <aside class="side">
+        <div class="tabs" role="tablist">
+            @foreach (var (p, label) in Tabs) { <button type="button" role="tab" aria-selected="@(State.Panel == p ? "true" : "false")" @onclick="() => Show(p)">@label</button> }
+        </div>
+        <div class="side-body">
+            @* El asistente conserva su estado al cambiar de pestaña. *@
+            <div hidden="@(State.Panel != SidePanel.Assistant)"><AssistantPanel /></div>
+            @switch (State.Panel) { case SidePanel.Properties: <PropertiesPanel /> break; case SidePanel.Validation: <ValidationPanel /> break; case SidePanel.Rules: <RulesPanel /> break; }
+        </div>
+    </aside>
+</div>
+</CascadingValue>
+
+<dialog @ref="_open" class="sheet">
+    <h2>Abrir arquitectura</h2>
+    @if (_projects.Count == 0) { <p>Aún no has guardado ninguna.</p> }
+    <ul class="projects">
+        @foreach (var p in _projects)
+        {
+            <li><button type="button" class="linkish" @onclick="() => Open(p.Id)">@p.Name</button><span class="hint">@p.Modified.LocalDateTime.ToString("g")</span>
+                @if (_confirm == p.Id) { <button type="button" class="danger" @onclick="() => Delete(p.Id)">Eliminar definitivamente</button> }
+                else { <button type="button" class="quiet" @onclick="() => _confirm = p.Id">Eliminar</button> }</li>
+        }
+    </ul>
+    <h3>Desde un archivo</h3>
+    <InputFile OnChange="Import" accept=".json" aria-label="Archivo de arquitectura" />
+    <h3>Desde una plantilla</h3>
+    <ul class="projects">@foreach (var t in Templates.All) { <li><button type="button" class="linkish" @onclick="async () => { State.Open(t.Create()); await Close(); }">@t.Name</button></li> }</ul>
+    <div class="actions"><button type="button" class="quiet" @onclick="Close">Cerrar</button></div>
+</dialog>
+
+<dialog @ref="_export" class="sheet">
+    <h2>Exportar</h2>
+    <h3>Imagen del diagrama</h3>
+    <p>Sale el diagrama completo, con las capas que tengas visibles.</p>
+    <p><label class="check"><input type="checkbox" @bind="_transparent" /> Fondo transparente</label></p>
+    <p><label class="check"><input type="checkbox" @bind="_marks" /> Incluir los avisos de validación</label></p>
+    <div class="field"><label for="ex-scale">Resolución</label><select id="ex-scale" @bind="_scale"><option value="1">Normal</option><option value="2">Alta (x2)</option><option value="4">Muy alta (x4)</option></select></div>
+    @if (_exportError is not null) { <p class="error" role="alert">@_exportError</p> }
+    <div class="actions"><button type="button" class="primary" disabled="@_exporting" @onclick="ExportImage">Descargar imagen PNG</button></div>
+    <h3>Archivo del proyecto</h3>
+    <p>Para abrir el diseño en otro equipo y seguir editándolo.</p>
+    <div class="actions"><button type="button" @onclick="ExportFile">Descargar archivo JSON</button><button type="button" class="quiet" @onclick="CloseExport">Cerrar</button></div>
+</dialog>
+
+<dialog @ref="_saveAs" class="sheet">
+    <form method="dialog" @onsubmit="SaveAs" @onsubmit:preventDefault="true">
+        <h2>Guardar como</h2>
+        <p>Crea otra versión y sigues trabajando en ella. «@State.Arch.Name» se queda como la guardaste por última vez.</p>
+        <div class="field"><label for="copy-name">Nombre de la nueva versión</label><input id="copy-name" required maxlength="200" autocomplete="off" @bind="_copyName" /></div>
+        @if (_copyError is not null) { <p class="error" role="alert">@_copyError</p> }
+        <div class="actions"><button type="submit" class="primary">Guardar nueva versión</button><button type="button" class="quiet" @onclick="CloseSaveAs">Cancelar</button></div>
+    </form>
+</dialog>
+
+@code {
+    private ElementReference _export;
+    private bool _transparent, _marks, _exporting;
+    private int _scale = 2;
+    private string? _exportError;
+    private string FileStem => string.Concat(State.Arch.Name.Select(c => char.IsLetterOrDigit(c) ? c : '-'));
+
+    private async Task ShowExport() { _exportError = null; await _mod!.InvokeVoidAsync("showDialog", _export); }
+    private async Task CloseExport() => await _mod!.InvokeVoidAsync("closeDialog", _export);
+    private async Task ExportFile() { await _mod!.InvokeVoidAsync("download", $"{FileStem}.json", "application/json", ArchJson.Serialize(State.Arch)); await CloseExport(); }
+    private async Task ExportImage()
+    {
+        _exporting = true; _exportError = null;
+        try
+        {
+            var size = await _mod!.InvokeAsync<int[]>("exportPng", $"{FileStem}.png", _transparent, _marks, _scale);
+            _message = $"Imagen descargada: {size[0]} x {size[1]} píxeles.";
+            await CloseExport();
+        }
+        catch (JSException) { _exportError = "No se ha podido crear la imagen. Prueba con una resolución menor."; }
+        finally { _exporting = false; }
+    }
+
+    private ElementReference _saveAs;
+    private string _copyName = "";
+    private string? _copyError;
+
+    private async Task ShowSaveAs()
+    {
+        _copyError = null;
+        try { _projects = await Store.ListAsync(); } catch (Exception e) when (e is UserFacingException or HttpRequestException) { _projects = []; }
+        _copyName = NextName(State.Arch.Name, _projects.Select(p => p.Name));
+        StateHasChanged();
+        await _mod!.InvokeVoidAsync("showDialog", _saveAs);
+    }
+    private async Task CloseSaveAs() => await _mod!.InvokeVoidAsync("closeDialog", _saveAs);
+
+    private async Task SaveAs()
+    {
+        var name = _copyName.Trim();
+        if (name.Length == 0) { _copyError = "Escribe un nombre."; return; }
+        if (_projects.Any(p => Same(p.Name, name)) || Same(State.Arch.Name, name)) { _copyError = $"Ya existe «{name}». Elige otro nombre."; return; }
+        var copy = State.Arch.Clone();
+        copy.Id = Guid.NewGuid().ToString("n"); copy.Name = name;
+        try { await Store.SaveAsync(copy); }
+        catch (UserFacingException e) { _copyError = e.Message; return; }
+        catch (HttpRequestException) { _copyError = "No hay conexión con el servidor de la aplicación."; return; }
+        State.BecomeCopy(copy);
+        _message = $"«{name}» guardada como nueva versión.";
+        await CloseSaveAs();
+    }
+    private static bool Same(string a, string b) => string.Equals(a.Trim(), b.Trim(), StringComparison.CurrentCultureIgnoreCase);
+
+    /// <summary>«Portal» pasa a «Portal v2», y «Portal v2» a «Portal v3», saltando los nombres en uso.</summary>
+    public static string NextName(string name, IEnumerable<string> used)
+    {
+        var m = System.Text.RegularExpressions.Regex.Match(name, @"^(.*\S) v([0-9]{1,4})$");
+        var (stem, n) = m.Success ? (m.Groups[1].Value, int.Parse(m.Groups[2].Value)) : (name.Trim(), 1);
+        var taken = used.ToHashSet(StringComparer.CurrentCultureIgnoreCase);
+        do n++; while (taken.Contains($"{stem} v{n}"));
+        return $"{stem} v{n}";
+    }
+
+    private static readonly (SidePanel, string)[] Tabs = [(SidePanel.Properties, "Propiedades"), (SidePanel.Validation, "Validación"), (SidePanel.Assistant, "Asistente"), (SidePanel.Rules, "Reglas")];
+    private readonly EditorState State = new();
+    private IReadOnlyList<ProjectInfo> _projects = [];
+    private ElementReference _open;
+    private IJSObjectReference? _mod;
+    private bool _palette = true, _side = true;
+    private string? _message, _confirm;
+
+    protected override async Task OnInitializedAsync()
+    {
+        State.Changed += Refresh;
+        await Guard(async () => State.SetCustomRules(CustomRules.Parse(await Store.LoadRulesAsync()).Rules));
+    }
+    protected override async Task OnAfterRenderAsync(bool first) { if (first) _mod = await Js.InvokeAsync<IJSObjectReference>("import", "./_content/ArchSimulator.Shared/arch.js"); }
+    private void Refresh() => InvokeAsync(StateHasChanged);
+    public void Dispose() => State.Changed -= Refresh;
+
+    private void Show(SidePanel p) { State.Panel = p; _side = true; State.Notify(); }
+    private void ToggleTrace() { if (State.Tracing) State.CloseTrace(); else State.OpenTrace(); }
+
+    private async Task New()
+    {
+        if (State.Dirty && !await Js.InvokeAsync<bool>("confirm", "Se perderán los cambios sin guardar. ¿Empezar una arquitectura nueva?")) return;
+        State.Open(new());
+    }
+    private Task Save() => Guard(async () => { await Store.SaveAsync(State.Arch); State.MarkSaved(); _message = $"«{State.Arch.Name}» guardada."; });
+
+    private async Task ShowOpen()
+    {
+        if (State.Dirty && !await Js.InvokeAsync<bool>("confirm", "Hay cambios sin guardar. ¿Abrir otra arquitectura y perderlos?")) return;
+        _confirm = null;
+        await Guard(async () => _projects = await Store.ListAsync());
+        await _mod!.InvokeVoidAsync("showDialog", _open);
+    }
+    private async Task Close() => await _mod!.InvokeVoidAsync("closeDialog", _open);
+    private Task Open(string id) => Guard(async () =>
+    {
+        State.Open(await Store.LoadAsync(id) ?? throw new UserFacingException("La arquitectura ya no existe."), true);
+        await Close();
+    });
+    private Task Delete(string id) => Guard(async () => { await Store.DeleteAsync(id); _projects = await Store.ListAsync(); });
+    private Task Import(InputFileChangeEventArgs e) => Guard(async () =>
+    {
+        if (e.File.Size > 10_000_000) throw new UserFacingException("El archivo supera los 10 MB.");
+        using var r = new StreamReader(e.File.OpenReadStream(10_000_000));
+        var a = ArchJson.Deserialize(await r.ReadToEndAsync());
+        if (a.Id.Length is 0 or > 64 || !a.Id.All(c => char.IsAsciiLetterOrDigit(c) || c == '-')) a.Id = Guid.NewGuid().ToString("n");
+        State.Open(a);
+        await Close();
+    });
+
+    private async Task Guard(Func<Task> f)
+    {
+        try { await f(); }
+        catch (UserFacingException e) { _message = e.Message; }
+        catch (System.Text.Json.JsonException e) { _message = $"El archivo no es una arquitectura válida. {e.Message}"; }
+        catch (HttpRequestException) { _message = "No hay conexión con el servidor de la aplicación."; }
+    }
+}

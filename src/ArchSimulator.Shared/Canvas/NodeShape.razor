@@ -1,0 +1,59 @@
+@* ShouldRender compara los valores: solo se repintan los nodos que cambian. *@
+@if (Container)
+{
+    <g class="box box-@Service @(Selected ? "is-selected" : "") @Mark" transform="translate(@N(X) @N(Y))" data-id="@Id">
+        <rect class="box-frame" width="@N(W)" height="@N(H)" rx="@(Service == "subnet" ? 3 : 8)" />
+        <image href="@Icon" x="8" y="6" width="@N(T * 1.5)" height="@N(T * 1.5)" />
+        <SvgText Class="box-title" X="14 + T * 1.5" Y="6 + T * 13 / 12" Value="@Name" Style="@TitleStyle" />
+        @if (Detail is not null) { <SvgText Class="box-detail" X="W - 10" Y="6 + T * 13 / 12" Anchor="end" Value="@Detail" Style="@DetailStyle" /> }
+        @if (Level > 0) { <circle class="badge level-@Level" cx="@N(W)" cy="0" r="6" /> }
+        @if (Selected) { @Grip }
+    </g>
+}
+else
+{
+    <g class="node @(Selected ? "is-selected" : "") @Mark" transform="translate(@N(X) @N(Y))" data-id="@Id">
+        <rect class="node-hit" width="@N(W)" height="@N(H)" rx="6" />
+        <image href="@Icon" x="@N(W / 2 - Size / 2)" y="8" width="@N(Size)" height="@N(Size)" />
+        <SvgText Class="node-title" X="W / 2" Y="H - 7 - T * 7 / 6" Anchor="middle" Value="@Short(Name)" Style="@TitleStyle" />
+        @if (Detail is not null) { <SvgText Class="node-detail" X="W / 2" Y="H - 7" Anchor="middle" Value="@Short(Detail)" Style="@DetailStyle" /> }
+        @if (Level > 0) { <circle class="badge level-@Level" cx="@N(W / 2 + Size / 2 + 2)" cy="10" r="6" /> }
+        @if (Selected) { <circle class="port" cx="@N(W)" cy="@N(Geometry.PortY(H, T))" r="7" /> @Grip }
+    </g>
+}
+@code {
+    [Parameter] public string Id { get; set; } = "";
+    [Parameter] public string Service { get; set; } = "";
+    [Parameter] public string Name { get; set; } = "";
+    [Parameter] public string? Detail { get; set; }
+    [Parameter] public string Icon { get; set; } = "";
+    [Parameter] public double X { get; set; }
+    [Parameter] public double Y { get; set; }
+    [Parameter] public double W { get; set; }
+    [Parameter] public double H { get; set; }
+    [Parameter] public bool Container { get; set; }
+    [Parameter] public bool Selected { get; set; }
+    /// <summary>0 sin gaps, 1 sin declarar, 2 falla, 3 falla crítica.</summary>
+    [Parameter] public int Level { get; set; }
+    [Parameter] public string Mark { get; set; } = "";
+    [Parameter] public TextStyle? Text { get; set; }
+
+    private (string, string, string?, double, double, double, double, bool, int, string, TextStyle?) _last;
+    protected override bool ShouldRender()
+    {
+        var now = (Id, Name, Detail, X, Y, W, H, Selected, Level, Mark, Text);
+        if (now.Equals(_last)) return false;
+        _last = now;
+        return true;
+    }
+
+    private double T => Text?.Size ?? TextStyle.DefaultSize;
+    private string Fill => Text?.Color is { } c ? $";fill:{c}" : "";
+    private string? DetailStyle => Text is null ? null : $"font-size:{N(T * 11 / 12)}px{(Text.Italic ? ";font-style:italic" : "")}{Fill}";
+    private string? TitleStyle => SvgText.Css(Text);
+
+    private static string N(double v) => v.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+    private double Size => Geometry.IconSize(H, T);
+    private RenderFragment Grip => @<path class="grip" d="M@(N(W - 14)) @(N(H - 3)) L@(N(W - 3)) @(N(H - 14)) M@(N(W - 8)) @(N(H - 3)) L@(N(W - 3)) @(N(H - 8))" />;
+    private string Short(string s) { var max = Math.Max(8, (int)(W / 6.1 * TextStyle.DefaultSize / T)); return s.Length > max ? s[..(max - 1)] + "…" : s; }
+}

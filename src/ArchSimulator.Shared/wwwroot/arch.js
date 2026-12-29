@@ -1,0 +1,74 @@
+export function rect(el) { const r = el.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; }
+export function watch(el, net) {
+  const send = () => { if (el.isConnected) net.invokeMethodAsync("Resized", rect(el)).catch(() => {}); };
+  new ResizeObserver(send).observe(el);
+  addEventListener("resize", send);
+  el.addEventListener("pointerdown", e => { el.focus({ preventScroll: true }); el.setPointerCapture(e.pointerId); });
+}
+const PAINT = ["fill", "fill-opacity", "stroke", "stroke-opacity", "stroke-width", "stroke-dasharray", "stroke-linejoin", "paint-order", "opacity",
+  "font-family", "font-size", "font-style", "font-weight", "text-decoration-line", "text-anchor"];
+const MAX_SIDE = 16000, MAX_PIXELS = 120e6; // por encima, el navegador devuelve un lienzo vacío
+
+/** Dibuja el diagrama completo en un PNG. Devuelve [ancho, alto]. */
+export async function exportPng(name, transparent, marks, scale) {
+  const copy = document.querySelector("svg.canvas").cloneNode(true);
+  copy.querySelectorAll(".route, .port, .grip, .rubber, .drop, .flight, #grid" + (marks ? "" : ", .badge")).forEach(e => e.remove());
+  copy.querySelector(":scope > rect").remove();
+  const drop = marks ? /^is-(?!broken|unknown)/ : /^is-/;
+  copy.querySelectorAll("[class]").forEach(e => [...e.classList].filter(c => drop.test(c)).forEach(c => e.classList.remove(c)));
+  const world = copy.querySelector(":scope > g");
+  world.removeAttribute("transform");
+  copy.style.cssText = "position:fixed;left:-99999px;top:0";
+  document.body.append(copy);
+  let box;
+  try {
+    // Fuera de la página no hay hoja de estilos: cada elemento lleva la suya.
+    const all = [...copy.querySelectorAll("*")], paint = all.map(e => { const s = getComputedStyle(e); return PAINT.map(p => s.getPropertyValue(p)); });
+    all.forEach((e, i) => PAINT.forEach((p, j) => e.style.setProperty(p, paint[i][j])));
+    copy.querySelectorAll("text").forEach(t => { if (t.style.stroke !== "none") t.style.stroke = "#fff"; });
+    box = world.getBBox();
+  } finally { copy.remove(); }
+
+  const icons = new Map();
+  await Promise.all([...copy.querySelectorAll("image")].map(async i => {
+    const url = i.getAttribute("href");
+    if (!icons.has(url)) icons.set(url, dataUrl(url));
+    i.setAttribute("href", await icons.get(url));
+  }));
+
+  const pad = 24, w = box.width + 2 * pad, h = box.height + 2 * pad;
+  const k = Math.min(scale, MAX_SIDE / w, MAX_SIDE / h, Math.sqrt(MAX_PIXELS / (w * h)));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(w * k); canvas.height = Math.round(h * k);
+  copy.removeAttribute("style");
+  copy.setAttribute("viewBox", `${box.x - pad} ${box.y - pad} ${w} ${h}`);
+  copy.setAttribute("width", canvas.width); copy.setAttribute("height", canvas.height);
+  const src = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(copy)], { type: "image/svg+xml" }));
+  try {
+    const img = new Image();
+    img.src = src;
+    await img.decode();
+    const g = canvas.getContext("2d");
+    if (!transparent) { g.fillStyle = "#fff"; g.fillRect(0, 0, canvas.width, canvas.height); }
+    g.drawImage(img, 0, 0, canvas.width, canvas.height);
+  } finally { URL.revokeObjectURL(src); }
+  const png = await new Promise(done => canvas.toBlob(done, "image/png"));
+  if (!png) throw new Error("PNG vacío");
+  download(name, "image/png", png);
+  return [canvas.width, canvas.height];
+}
+async function dataUrl(url) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`Icono no disponible: ${url}`);
+  const text = await r.text();
+  return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(text);
+}
+export function download(name, type, data) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([data], { type }));
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+export function showDialog(el) { if (!el.open) el.showModal(); }
+export function closeDialog(el) { el.close(); }

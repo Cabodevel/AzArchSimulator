@@ -1,0 +1,43 @@
+<section class="trace" aria-label="Traza de tráfico">
+    <form class="trace-form" @onsubmit="() => State.RunTrace()">
+        <label>De <select @bind="State.TraceFrom" @bind:after="Reset"><option value="">Elige origen</option>@foreach (var n in Sources) { <option value="@n.Id">@n.Name</option> }</select></label>
+        <button type="button" class="quiet" title="Invertir origen y destino" aria-label="Invertir origen y destino" @onclick="Swap">⇄</button>
+        <label>a <select @bind="State.TraceTo" @bind:after="Reset"><option value="">Elige destino</option>@foreach (var n in Targets) { <option value="@n.Id">@n.Name</option> }</select></label>
+        <label>Protocolo <select @bind="State.TraceProtocol" @bind:after="Run"><option>Tcp</option><option>Udp</option></select></label>
+        <label>Puerto <input type="number" min="1" max="65535" placeholder="auto" @bind="State.TracePort" @bind:after="Run" /></label>
+        <label class="check"><input type="checkbox" @bind="State.TraceIdentity" @bind:after="Run" /> Comprobar identidad</label>
+        <button type="button" class="quiet close" @onclick="State.CloseTrace">Cerrar traza</button>
+    </form>
+    @if (State.Trace.Count == 0) { <p class="hint">Elige origen y destino para enviar un paquete por el diseño.</p> }
+    else
+    {
+        var o = State.Trace[^1].Outcome;
+        <p class="trace-result @o.ToString().ToLowerInvariant()" role="status">@(o switch { TraceOutcome.Allowed => "El paquete llega.", TraceOutcome.Blocked => "El paquete no llega.", _ => "No se puede saber: falta un dato." })</p>
+        <ol class="hops">
+            @foreach (var (leg, i) in State.Trace.Select((t, i) => (t, i)))
+            {
+                @if (State.Trace.Count > 1) { <li class="leg">@Name(leg.Request.From) a @Name(leg.Request.To), @leg.Request.Protocol/@leg.Request.Port</li> }
+                @foreach (var h in leg.Hops)
+                {
+                    <li class="hop hop-@h.Status.ToString().ToLowerInvariant()">
+                        <button type="button" disabled="@(h.Elements.Length == 0)" @onclick="() => State.Select(h.Missing?.Split('.')[0] is { } m && Exists(m) ? m : h.Elements.FirstOrDefault(Exists), true)">
+                            <span class="hop-stage">@h.Stage<span class="sr"> (@Word(h.Status))</span></span><strong>@h.Title</strong><span>@h.Detail</span>
+                        </button>
+                    </li>
+                }
+            }
+        </ol>
+    }
+</section>
+@code {
+    [CascadingParameter] public EditorState State { get; set; } = default!;
+    private IEnumerable<Node> Endpoints => State.Arch.Nodes.Where(n => ServiceCatalog.Find(n.Service) is { } d && (d.Placement != Placement.None && n.Service is not ("privateEndpoint" or "policy" or "defender" or "sentinel" or "monitor") || n.Service is "onPremises" or "agentService" or "foundryModel")).OrderBy(n => n.Name);
+    private IEnumerable<Node> Sources => Endpoints;
+    private IEnumerable<Node> Targets => Endpoints;
+    private string Name(string id) => State.Arch.Find(id)?.Name ?? id;
+    private bool Exists(string id) => State.Arch.Find(id) is not null || State.Arch.Links.Any(l => l.Id == id);
+    private static string Word(HopStatus s) => s switch { HopStatus.Pass => "correcto", HopStatus.Fail => "falla", HopStatus.Unknown => "falta un dato", _ => "aviso" };
+    private void Reset() { State.TracePort = null; State.RunTrace(); }
+    private void Run() => State.RunTrace();
+    private void Swap() { (State.TraceFrom, State.TraceTo) = (State.TraceTo, State.TraceFrom); Reset(); }
+}

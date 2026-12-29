@@ -1,0 +1,9 @@
+using ArchSimulator.Core.Abstractions;
+using ArchSimulator.Web.Client;
+using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
+
+var builder = WebAssemblyHostBuilder.CreateDefault(args);
+builder.Services.AddSingleton(new HttpServices(new HttpClient { BaseAddress = new(builder.HostEnvironment.BaseAddress), Timeout = Timeout.InfiniteTimeSpan }));
+builder.Services.AddSingleton<IProjectStore>(s => s.GetRequiredService<HttpServices>());
+builder.Services.AddSingleton<IAiGateway>(s => s.GetRequiredService<HttpServices>());
+await builder.Build().RunAsync();

@@ -1,0 +1,178 @@
+// Recorrido completo del editor. Sirve igual para la web y para la app de Windows (WebView2 por CDP).
+async (page) => {
+  const log = [], shots = page.__shots || '.playwright-mcp/web';
+  const ok = (name, cond, extra = '') => { log.push(`${cond ? 'OK  ' : 'FALLA'} ${name} ${cond ? '' : extra}`); };
+  page.setDefaultTimeout(8000);
+  if (!page.__name) await page.setViewportSize({ width: 1440, height: 860 });
+  const errors = []; page.on('pageerror', e => errors.push(e.message));
+  const chip = () => page.locator('.verdict-chip').innerText();
+  const box = id => page.locator(`[data-id="${id}"]`).first().boundingBox();
+  const settle = () => page.waitForTimeout(250);
+  const bar = t => page.locator('.bar').getByRole('button', { name: t, exact: true });
+  const tab = t => page.getByRole('tab', { name: t }).click();
+  const clickNode = async id => { const b = await box(id); await page.mouse.click(b.x + b.width / 2, b.y + 20); await settle(); };
+  const place = async (search, x, y) => {
+    const q = page.getByPlaceholder('Buscar servicio'); await q.fill(search);
+    await page.locator('.service').first().click(); await settle(); await page.mouse.click(x, y); await q.fill(''); await settle();
+  };
+  const drag = async (x1, y1, x2, y2) => { await page.mouse.move(x1, y1); await page.mouse.down(); await page.mouse.move((x1 + x2) / 2, (y1 + y2) / 2, { steps: 4 }); await page.mouse.move(x2, y2, { steps: 4 }); await page.mouse.up(); await settle(); };
+
+  await page.getByText('Buscar servicio').or(page.getByPlaceholder('Buscar servicio')).first().waitFor({ timeout: 40000 });
+  await page.evaluate(() => { window.confirm = () => true; });
+  await bar('Nueva').click(); await settle();
+  await page.locator('.template', { hasText: 'Web zonal' }).click(); await settle();
+  ok('plantilla apta', await chip() === 'Apta', await chip());
+
+  // Romper el DNS del private endpoint de SQL
+  let id = await page.evaluate(() => [...document.querySelectorAll('[data-id]')].find(e => e.textContent.includes('dns-sql'))?.dataset.id);
+  await clickNode(id); await page.locator('.canvas').press('Delete'); await settle();
+  ok('sin zona DNS no es apta', await chip() === 'No apta', await chip());
+  await tab('Validación');
+  const conn = page.locator('.gap', { has: page.locator('button', { hasText: 'Ver traza' }) }).first();
+  await conn.locator('summary').click(); await conn.getByRole('button', { name: 'Ver traza' }).first().click(); await settle();
+  ok('la traza falla', (await page.locator('.trace-result').innerText()).includes('no llega'), await page.locator('.trace-result').innerText());
+  await page.screenshot({ path: shots + '-roto.png' });
+  await bar('Deshacer').click(); await settle();
+  ok('deshacer arregla veredicto y traza', await chip() === 'Apta' && await page.locator('.trace-result').innerText() === 'El paquete llega.', await chip());
+  await page.screenshot({ path: shots + '-traza.png' });
+  await page.getByRole('button', { name: 'Cerrar traza' }).click(); await settle();
+
+  // Arreglo de un clic
+  await clickNode('sql'); await tab('Propiedades');
+  await page.getByLabel('Acceso público').selectOption('enabled'); await settle();
+  ok('acceso público no es apto', await chip() !== 'Apta', await chip());
+  await tab('Validación');
+  const pub = page.locator('.gap', { has: page.locator('button', { hasText: 'Aplicar arreglo' }) }).first();
+  await pub.locator('summary').click(); await pub.getByRole('button', { name: 'Aplicar arreglo' }).first().click(); await settle();
+  ok('aplicar arreglo', await chip() === 'Apta', await chip());
+
+  // Construir a mano
+  await bar('Nueva').click(); await settle();
+  const c = await page.locator('.canvas').boundingBox(); const X = c.x + 260, Y = c.y + 220;
+  await place('Virtual network', X, Y); await place('Subnet', X, Y + 10); await place('Virtual Machine', X, Y + 20); await place('Storage', X + 400, Y);
+  const parents = await page.evaluate(() => [...document.querySelectorAll('[data-id]')].map(e => e.dataset.id));
+  ok('cuatro elementos', parents.length === 4, parents.join());
+  const [, , vm] = [0, 0, parents.find(p => p.startsWith('vm'))], st = parents.find(p => p.startsWith('storage'));
+  const inside = async () => { const v = await box(vm), s = await box(parents.find(p => p.startsWith('subnet'))); return v.x > s.x && v.x + v.width < s.x + s.width; };
+  ok('vm dentro de la subnet', await inside());
+  await clickNode(vm); let b = await box(vm), t = await box(st);
+  const port = await page.locator('.port').boundingBox();
+  await drag(port.x + port.width / 2, port.y + port.height / 2, t.x + t.width / 2, t.y + 30);
+  await page.locator('.chooser button').first().click(); await settle();
+  ok('conexión creada', await page.locator('.link').count() === 1);
+  await page.screenshot({ path: shots + '-manual.png' });
+  await clickNode(vm); const hit = () => page.locator(`[data-id="${vm}"] .node-hit`).boundingBox(), img = () => page.locator(`[data-id="${vm}"] image`).boundingBox();
+  const h0 = await hit(), i0 = await img();
+  await drag(h0.x + h0.width - 5, h0.y + h0.height - 5, h0.x + h0.width * 1.8, h0.y + h0.height * 1.8);
+  const h1 = await hit(), i1 = await img();
+  ok('redimensionar el icono', h1.width > h0.width * 1.5 && i1.width > i0.width * 1.8 && Math.abs(h1.x - h0.x) < 2, JSON.stringify([h0, h1, i0, i1]));
+  await page.screenshot({ path: shots + '-tamano.png' });
+  await bar('Deshacer').click(); await settle();
+  ok('deshacer el tamaño', Math.abs((await hit()).width - h0.width) < 1);
+  b = await box(vm); await drag(b.x + b.width / 2, b.y + 25, b.x + b.width / 2 + 60, b.y + 330);
+  ok('sacar la vm de la subnet', !(await inside()) || (await box(vm)).y > (await box(parents.find(p => p.startsWith('subnet')))).y + (await box(parents.find(p => p.startsWith('subnet')))).height);
+  await tab('Validación'); await settle(); ok('la validación lo señala', await page.locator('.gap').count() > 3);
+
+  // Guardar y volver a abrir
+  await page.locator('.canvas').click({ position: { x: 20, y: 20 } }); await tab('Propiedades');
+  const name = 'E2E ' + (page.__name || 'web'); await page.locator('#an').fill(name); await page.locator('#an').press('Tab'); await settle();
+  await bar('Guardar').click(); await page.locator('.toast').waitFor();
+  ok('guardada', (await page.locator('.toast').innerText()).includes('guardada')); await page.locator('.toast button').click();
+  await bar('Nueva').click(); await settle(); await bar('Abrir').click(); await settle();
+  await page.locator('.sheet .linkish', { hasText: new RegExp('^' + name + '$') }).first().click(); await settle();
+  ok('reabierta con sus elementos', await page.locator('[data-id]').count() === 4);
+  if (page.__other) { await bar('Abrir').click(); await settle(); ok('ve el proyecto de la otra plataforma', await page.locator('.sheet .linkish', { hasText: new RegExp('^' + page.__other + '$') }).count() > 0); await page.locator('.sheet .linkish', { hasText: new RegExp('^' + page.__other + '$') }).first().click(); await settle(); ok('abre el proyecto de la otra plataforma', await page.locator('[data-id]').count() === 4); }
+
+  // Formato del texto
+  id = await page.evaluate(() => [...document.querySelectorAll('.node[data-id]')].find(e => e.dataset.id.startsWith('storage')).dataset.id);
+  await clickNode(id); await tab('Propiedades'); await settle();
+  await page.getByLabel('Tamaño del texto').selectOption('20'); await page.getByRole('button', { name: 'Cursiva' }).click(); await settle();
+  const css = sel => page.locator(sel).first().evaluate(e => { const s = getComputedStyle(e); return [s.fontSize, s.fontStyle, s.fontWeight].join(); });
+  ok('formato del icono', await css(`[data-id="${id}"] .node-title`) === '20px,italic,600', await css(`[data-id="${id}"] .node-title`));
+  await page.getByRole('button', { name: 'Usar en todos los iconos' }).click(); await settle();
+  ok('formato en todos los iconos', await css('[data-id^="vm"] .node-title') === '20px,italic,600');
+  const v = await box('vnet-1'); await page.mouse.click(v.x + 60, v.y + 18); await settle();
+  await page.getByLabel('Tamaño del texto').selectOption('24'); await page.getByLabel('Color del texto').fill('#b0271f'); await page.getByLabel('Color del texto').dispatchEvent('change'); await settle();
+  ok('formato del contenedor', await css('[data-id="vnet-1"] .box-title') === '24px,normal,600' && await page.locator('[data-id="vnet-1"] .box-title').evaluate(e => getComputedStyle(e).fill) === 'rgb(176, 39, 31)', await css('[data-id="vnet-1"] .box-title'));
+  await page.screenshot({ path: shots + '-texto.png' });
+
+  // Guardar como
+  const source = await page.locator('.bar h1').innerText();
+  await bar('Guardar como').click(); await settle();
+  const copyName = await page.locator('#copy-name').inputValue();
+  await page.locator('#copy-name').fill(source); await page.getByRole('button', { name: 'Guardar nueva versión' }).click(); await settle();
+  ok('no admite un nombre repetido', (await page.locator('.sheet[open] .error').innerText()).includes('Ya existe'));
+  await page.locator('#copy-name').fill(copyName); await page.getByRole('button', { name: 'Guardar nueva versión' }).click(); await settle();
+  ok('sigue en la nueva versión', await page.locator('.bar h1').innerText() === copyName && copyName !== source, copyName);
+  await page.locator('.toast button').click();
+  await bar('Abrir').click(); await settle();
+  await page.locator('.sheet[open] .linkish').filter({ hasText: new RegExp('^' + source + '$') }).first().click(); await settle();
+  ok('la original no ha cambiado', await css(`[data-id="${id}"] .node-title`) === '12px,normal,600', await css(`[data-id="${id}"] .node-title`));
+  await bar('Abrir').click(); await settle(); await page.locator('.sheet[open] .linkish').filter({ hasText: new RegExp('^' + copyName + '$') }).first().click(); await settle();
+  ok('la copia conserva el formato', await css(`[data-id="${id}"] .node-title`) === '20px,italic,600');
+
+  // Líneas: curvar, mover los extremos, cambiar de destino
+  await bar('Nueva').click(); await settle();
+  await place('Virtual Machine', c.x + 160, c.y + 160); await place('Storage', c.x + 560, c.y + 160); await place('Key Vault', c.x + 560, c.y + 480);
+  const [n1, n2, n3] = await page.evaluate(() => [...document.querySelectorAll('.node[data-id]')].map(e => e.dataset.id));
+  const at = async (sel, i = 0) => { const q = await page.locator(sel).nth(i).boundingBox(); return [q.x + q.width / 2, q.y + q.height / 2]; };
+  await clickNode(n1); let q = await box(n2);
+  await drag(...await at('.port'), q.x + q.width / 2, q.y + 30);
+  await page.locator('.chooser button', { hasText: 'Tráfico' }).first().click(); await settle();
+  const d0 = () => page.locator('.link path').first().getAttribute('d'), before = await d0();
+  let g = await at('.route-add'); await drag(...g, g[0], g[1] + 150);
+  ok('curvar la línea', await page.locator('.route-bend').count() === 1 && await d0() !== before && Math.abs((await at('.route-bend'))[1] - g[1] - 150) < 3);
+  g = await at('.route-add', 1); await drag(...g, g[0] + 40, g[1] + 60);
+  ok('segundo punto de curva', await page.locator('.route-bend').count() === 2);
+  q = await box(n1); await drag(...await at('[data-end=start]'), q.x + q.width / 2, q.y + q.height + 12);
+  ok('mover el inicio', await page.getByLabel('Sale por').inputValue() === 'bottom', await page.getByLabel('Sale por').inputValue());
+  await page.screenshot({ path: shots + '-lineas.png' });
+  g = await at('.route-bend', 1); await page.mouse.dblclick(...g); await settle();
+  ok('doble clic quita el punto', await page.locator('.route-bend').count() === 1);
+  q = await box(n3); await drag(...await at('[data-end=end]'), q.x + 45, q.y + 40);
+  ok('llevar el final a otro elemento', (await page.locator('.panel-head p:visible').innerText()).includes('a ' + n3), await page.locator('.panel-head p:visible').innerText());
+  await page.getByLabel('Forma').selectOption('Elbow'); await page.getByLabel('Llega por').selectOption('left'); await settle();
+  await page.screenshot({ path: shots + '-angulos.png' });
+  const label = () => page.locator('.link text').first().evaluate(e => { const s = getComputedStyle(e); return [s.fontSize, s.fontStyle, s.fontWeight, s.fill].join('|'); });
+  await page.getByLabel('Puerto').fill('443'); await page.getByLabel('Puerto').press('Tab'); await settle();
+  ok('texto de línea predeterminado', (await label()).startsWith('11px|normal|400'), await label());
+  await page.getByLabel('Tamaño del texto').selectOption('20'); await page.getByRole('button', { name: 'Negrita' }).click(); await page.getByRole('button', { name: 'Cursiva' }).click();
+  await page.getByLabel('Color del texto').fill('#b0271f'); await page.getByLabel('Color del texto').dispatchEvent('change'); await settle();
+  ok('formato del texto de la línea', await label() === '20px|italic|600|rgb(176, 39, 31)', await label());
+  await page.screenshot({ path: shots + '-textolinea.png' });
+  await page.getByRole('button', { name: 'Restablecer', exact: true }).click(); await settle();
+  ok('restablecer el texto de la línea', (await label()).startsWith('11px|normal|400'), await label());
+  await bar('Deshacer').click(); await settle();
+  const shaped = await d0();
+
+  // Exportar imagen
+  await page.evaluate(() => { const o = URL.createObjectURL; URL.createObjectURL = b => { if (b.type === 'image/png') window.__png = b; return o.call(URL, b); }; });
+  const png = async (transparent, file) => {
+    await bar('Exportar').click(); await settle();
+    await page.getByLabel('Fondo transparente').setChecked(transparent);
+    const wait = page.waitForEvent('download', { timeout: 8000 }).catch(() => null);
+    await page.getByRole('button', { name: 'Descargar imagen PNG' }).click();
+    const got = await wait; await settle();
+    if (got && !page.__name) await got.saveAs(file);
+    return await page.evaluate(async () => {
+      const m = await createImageBitmap(window.__png), k = new OffscreenCanvas(m.width, m.height).getContext('2d'); k.drawImage(m, 0, 0);
+      const px = k.getImageData(0, 0, m.width, m.height).data; let blue = 0, seen = 0;
+      for (let i = 0; i < px.length; i += 4) { if (px[i + 3] > 0) seen++; if (px[i + 3] > 200 && px[i + 2] > 180 && px[i] < 90) blue++; }
+      return { w: m.width, h: m.height, corner: [...px.slice(0, 4)].join(), blue, seen: seen / (m.width * m.height) };
+    });
+  };
+  const clear = await png(true, '.playwright-mcp/transparente.png'), solid = await png(false, '.playwright-mcp/blanco.png');
+  ok('imagen transparente', clear.corner === '0,0,0,0' && clear.seen < .5 && clear.blue > 500, JSON.stringify(clear));
+  ok('imagen con fondo', solid.corner === '255,255,255,255' && solid.seen === 1 && solid.blue > 500, JSON.stringify(solid));
+  ok('exportar no altera el lienzo', await d0() === shaped && await page.locator('svg.canvas').count() === 1);
+  for (let i = 0; i < 12 && await page.getByLabel('Forma').inputValue() !== 'Curve'; i++) { await bar('Deshacer').click(); await settle(); }
+  ok('deshacer el trazado', await page.getByLabel('Forma').inputValue() === 'Curve');
+
+  // Descarga del informe
+  await tab('Validación');
+  const dl = page.waitForEvent('download', { timeout: 6000 }).catch(() => null);
+  await page.getByRole('button', { name: 'Descargar informe' }).click();
+  const d = await dl; ok('descarga del informe', !!d, 'sin evento de descarga');
+  ok('sin errores de página', errors.length === 0 && !(await page.locator('#blazor-error-ui').isVisible()), errors.join(' | '));
+  return log.join('\n');
+}

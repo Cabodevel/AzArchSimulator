@@ -1,0 +1,73 @@
+@if (State.SelectedNode is { } n)
+{
+    var def = ServiceCatalog.Find(n.Service);
+    <header class="panel-head">
+        <img src="_content/ArchSimulator.Shared/icons/@(n.Service).svg" alt="" width="30" height="30" />
+        <div><h2>@n.Name</h2><p>@def?.Name<text> </text>@if (def?.LearnUrl is { Length: > 0 } u) { <a href="@u" target="_blank" rel="noopener">Documentación</a> }</p></div>
+    </header>
+    @if (n.Source is not null) { <blockquote class="quote">@n.Source</blockquote> }
+    <div class="field"><label for="pn">Nombre</label><input id="pn" value="@n.Name" @onchange="e => Rename(n.Id, e.Value?.ToString())" /></div>
+    <TextFormat Value="n.Text" Changed="t => State.SetText(n.Id, t)" Spread="() => State.SpreadText(n.Id)"
+        SpreadLabel="@(AutoLayout.IsContainer(n) ? "Usar en todos los contenedores" : "Usar en todos los iconos")" />
+    @if (Scopes.Any() && def is { IsContainer: false } or { Id: "foundryAccount" or "vnet" })
+    {
+        <div class="field"><label for="ps">Ámbito de gobierno</label>
+            <select id="ps" value="@(n.Scope ?? "")" @onchange="e => State.Mutate(a => a.Find(n.Id)!.Scope = e.Value?.ToString() is { Length: > 0 } v ? v : null)">
+                <option value="">El contenedor donde está</option>
+                @foreach (var s in Scopes) { <option value="@s.Id">@s.Name</option> }
+            </select></div>
+    }
+    @foreach (var p in def?.Props ?? [])
+    {
+        <PropField @key="@(n.Id + p.Key)" Def="p" Value="@n.Get(p.Key)" Changed="v => State.SetProp(n.Id, p.Key, v)" />
+    }
+    <p class="hint">Arrastra el punto lateral del icono hasta otro elemento para conectarlos, o la esquina inferior para cambiar su tamaño. Con Mayús puedes arrastrar desde un contenedor.</p>
+    <button type="button" class="danger" @onclick="State.DeleteSelected">Eliminar @n.Name</button>
+}
+else if (State.SelectedLink is { } l && State.Arch.Find(l.From) is { } f && State.Arch.Find(l.To) is { } t)
+{
+    <header class="panel-head"><div><h2>@ServiceCatalog.Links[l.Kind].Label</h2><p>De @f.Name a @t.Name</p></div></header>
+    <LinkFormat Link="l" />
+    @if (l.Kind == LinkKind.Traffic)
+    {
+        <TextFormat Title="Texto sobre la línea" Value="l.Text" Default="TextStyle.LinkDefault" DefaultColor="#1c58b8" Changed="t => State.SetLinkText(l.Id, t)"
+            Spread="() => State.SpreadLinkText(l.Id)" SpreadLabel="Usar en todas las líneas" />
+        @if (l.Get("port") is null) { <p class="hint">El texto es el puerto: aparecerá cuando lo declares más abajo.</p> }
+    }
+    @foreach (var p in ServiceCatalog.Links[l.Kind].Props)
+    {
+        @if (p.Key == "role" && ServiceCatalog.Find(t.Service)?.DataRoles is { Length: > 0 } roles)
+        {
+            <div class="field"><label for="role">Rol</label><input id="role" list="roles" value="@l.Get("role")" placeholder="Sin declarar" @onchange="e => State.SetProp(l.Id, p.Key, e.Value?.ToString())" />
+                <datalist id="roles">@foreach (var r in roles) { <option value="@r"></option> }</datalist></div>
+        }
+        else { <PropField @key="@(l.Id + p.Key)" Def="p" Value="@l.Get(p.Key)" Changed="v => State.SetProp(l.Id, p.Key, v)" /> }
+    }
+    @if (l.Kind == LinkKind.Traffic) { <button type="button" @onclick="() => State.StartTrace(l.From, l.To)">Trazar esta conexión</button> }
+    <button type="button" class="danger" @onclick="State.DeleteSelected">Eliminar conexión</button>
+}
+else
+{
+    var m = State.Arch.Meta;
+    <header class="panel-head"><div><h2>Arquitectura</h2><p>Varias reglas dependen de estos datos.</p></div></header>
+    <div class="field"><label for="an">Nombre</label><input id="an" value="@State.Arch.Name" @onchange="@(e => Meta(a => a.Name = Str(e) ?? "Arquitectura sin título"))" /></div>
+    <div class="field"><label for="ad">Descripción</label><textarea id="ad" rows="3" value="@m.Description" @onchange="e => Meta(a => a.Meta.Description = Str(e))"></textarea></div>
+    <div class="field @U(m.Criticality)"><label for="ac">Criticidad</label><select id="ac" value="@(m.Criticality ?? "")" @onchange="e => Meta(a => a.Meta.Criticality = Str(e))"><option value="">Sin declarar</option><option value="low">Baja</option><option value="medium">Media</option><option value="high">Alta</option><option value="missionCritical">Misión crítica</option></select></div>
+    <div class="field @U(m.DataClassification)"><label for="al">Clasificación de los datos</label><select id="al" value="@(m.DataClassification ?? "")" @onchange="e => Meta(a => a.Meta.DataClassification = Str(e))"><option value="">Sin declarar</option><option value="public">Pública</option><option value="internal">Interna</option><option value="confidential">Confidencial</option><option value="restricted">Restringida</option></select></div>
+    <div class="field @U(m.PrimaryRegion)"><label for="ar">Región principal</label><input id="ar" value="@m.PrimaryRegion" placeholder="spaincentral" @onchange="e => Meta(a => a.Meta.PrimaryRegion = Str(e))" /></div>
+    <div class="field"><label for="as">Región secundaria</label><input id="as" value="@m.SecondaryRegion" @onchange="e => Meta(a => a.Meta.SecondaryRegion = Str(e))" /></div>
+    <div class="field-row">
+        <div class="field @U(m.RtoHours)"><label for="rto">RTO (horas)</label><input id="rto" type="number" min="0" step="0.25" value="@Inv(m.RtoHours)" @onchange="e => Meta(a => a.Meta.RtoHours = Num(e))" /></div>
+        <div class="field @U(m.RpoHours)"><label for="rpo">RPO (horas)</label><input id="rpo" type="number" min="0" step="0.25" value="@Inv(m.RpoHours)" @onchange="e => Meta(a => a.Meta.RpoHours = Num(e))" /></div>
+    </div>
+}
+@code {
+    [CascadingParameter] public EditorState State { get; set; } = default!;
+    private IEnumerable<Node> Scopes => State.Arch.Nodes.Where(x => x.Service is "resourceGroup" or "subscription");
+    private void Meta(Action<Architecture> f) => State.Mutate(f);
+    private void Rename(string id, string? v) { if (!string.IsNullOrWhiteSpace(v)) State.Mutate(a => a.Find(id)!.Name = v.Trim()); }
+    private static string? Str(ChangeEventArgs e) => e.Value?.ToString()?.Trim() is { Length: > 0 } s ? s : null;
+    private static double? Num(ChangeEventArgs e) => double.TryParse(e.Value?.ToString(), System.Globalization.CultureInfo.InvariantCulture, out var d) && d >= 0 ? d : null;
+    private static string? Inv(double? d) => d?.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    private static string U(object? v) => v is null ? "is-undeclared" : "";
+}

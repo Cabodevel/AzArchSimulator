@@ -1,0 +1,22 @@
+@inject IProjectStore Store
+<header class="panel-head"><div><h2>Reglas propias</h2><p>Se suman a las @BuiltInRules.All.Count reglas incluidas.</p></div></header>
+<div class="field"><label for="yaml">YAML</label><textarea id="yaml" class="code" rows="18" spellcheck="false" wrap="off" @bind="_yaml"></textarea></div>
+@foreach (var e in _errors) { <p class="error">@e</p> }
+@if (_ok is not null) { <p class="ok" role="status">@_ok</p> }
+<div class="actions"><button type="button" class="primary" @onclick="Save">Guardar reglas</button><button type="button" @onclick="() => _yaml = Frameworks.Example()">Cargar ejemplo</button></div>
+@code {
+    [CascadingParameter] public EditorState State { get; set; } = default!;
+    private string _yaml = "";
+    private List<string> _errors = [];
+    private string? _ok;
+    protected override async Task OnInitializedAsync() { try { _yaml = await Store.LoadRulesAsync(); } catch (UserFacingException e) { _errors = [e.Message]; } }
+    private async Task Save()
+    {
+        _ok = null;
+        var (rules, errors) = CustomRules.Parse(_yaml);
+        _errors = errors;
+        if (errors.Count > 0) return;
+        try { await Store.SaveRulesAsync(_yaml); State.SetCustomRules(rules); _ok = $"Reglas guardadas: {rules.Count}."; }
+        catch (UserFacingException e) { _errors = [e.Message]; }
+    }
+}

@@ -1,0 +1,30 @@
+<fieldset class="text-format">
+    <legend>@Title</legend>
+    <div class="format-row">
+        <select aria-label="Tamaño del texto" value="@S.Size.ToString(System.Globalization.CultureInfo.InvariantCulture)" @onchange="Size">
+            @foreach (var v in Sizes.Append(S.Size).Append(Default.Size).Distinct().Order()) { <option value="@v.ToString(System.Globalization.CultureInfo.InvariantCulture)">@v px</option> }
+        </select>
+        <button type="button" class="fmt" title="Negrita" aria-label="Negrita" aria-pressed="@P(S.Bold)" @onclick="() => Set(S with { Bold = !S.Bold })"><b>N</b></button>
+        <button type="button" class="fmt" title="Cursiva" aria-label="Cursiva" aria-pressed="@P(S.Italic)" @onclick="() => Set(S with { Italic = !S.Italic })"><i>K</i></button>
+        <button type="button" class="fmt" title="Subrayado" aria-label="Subrayado" aria-pressed="@P(S.Underline)" @onclick="() => Set(S with { Underline = !S.Underline })"><u>S</u></button>
+        <input type="color" title="Color del texto" aria-label="Color del texto" value="@(S.Color ?? DefaultColor)" @onchange="e => Set(S with { Color = e.Value?.ToString() })" />
+    </div>
+    <div class="format-row">
+        <button type="button" class="quiet" @onclick="Spread">@SpreadLabel</button>
+        @if (Value is not null) { <button type="button" class="quiet" @onclick="() => Set(null)">Restablecer</button> }
+    </div>
+</fieldset>
+@code {
+    [Parameter] public string Title { get; set; } = "Texto en el diagrama";
+    [Parameter] public TextStyle? Value { get; set; }
+    [Parameter] public TextStyle Default { get; set; } = new();
+    [Parameter] public string DefaultColor { get; set; } = "#17313a";
+    [Parameter, EditorRequired] public Action<TextStyle?> Changed { get; set; } = default!;
+    [Parameter, EditorRequired] public string SpreadLabel { get; set; } = "";
+    [Parameter, EditorRequired] public Action Spread { get; set; } = default!;
+    private static readonly double[] Sizes = [8, 10, 12, 14, 16, 18, 20, 24, 28];
+    private TextStyle S => Value ?? Default;
+    private static string P(bool on) => on ? "true" : "false";
+    private void Set(TextStyle? s) => Changed(s);
+    private void Size(ChangeEventArgs e) { if (double.TryParse(e.Value?.ToString(), System.Globalization.CultureInfo.InvariantCulture, out var v)) Set(S with { Size = v }); }
+}

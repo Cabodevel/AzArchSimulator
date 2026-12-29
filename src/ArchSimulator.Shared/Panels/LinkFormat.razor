@@ -1,0 +1,36 @@
+<fieldset class="text-format">
+    <legend>Trazado de la línea</legend>
+    <div class="field"><label for="lf-shape">Forma</label>
+        <select id="lf-shape" value="@R.Shape.ToString()" @onchange="e => Set(R with { Shape = Enum.Parse<LinkShape>(e.Value!.ToString()!) })">
+            <option value="Curve">Curva</option><option value="Straight">Recta</option><option value="Elbow">Ángulos rectos</option>
+        </select></div>
+    <div class="field-row">
+        <div class="field"><label for="lf-start">Sale por</label>@Side("lf-start", R.Start, a => R with { Start = a })</div>
+        <div class="field"><label for="lf-end">Llega por</label>@Side("lf-end", R.End, a => R with { End = a })</div>
+    </div>
+    <p class="hint">En el diagrama, arrastra un extremo para moverlo por el borde o llevarlo a otro elemento. Arrastra un punto pequeño de la línea para curvarla; doble clic en un punto de curva lo quita.</p>
+    @if (Link.Route is not null)
+    {
+        <div class="format-row">
+            @if (R.Bends.Count > 0) { <button type="button" class="quiet" @onclick="() => Set(R with { Bends = [] })">Quitar puntos de curva</button> }
+            <button type="button" class="quiet" @onclick="() => Set(null)">Restablecer trazado</button>
+        </div>
+    }
+</fieldset>
+@code {
+    [CascadingParameter] public EditorState State { get; set; } = default!;
+    [Parameter, EditorRequired] public Link Link { get; set; } = default!;
+    private static readonly (string Id, string Label, LinkAnchor At)[] Sides = [("top", "Arriba", new(.5, 0)), ("right", "Derecha", new(1, .5)), ("bottom", "Abajo", new(.5, 1)), ("left", "Izquierda", new(0, .5))];
+    private LinkRoute R => Link.Route ?? LinkRoute.Default;
+    private void Set(LinkRoute? r) => State.SetRoute(Link.Id, r);
+
+    private RenderFragment Side(string id, LinkAnchor? at, Func<LinkAnchor?, LinkRoute> with) => __builder =>
+    {
+        var current = at is null ? "auto" : Sides.FirstOrDefault(s => s.At == at).Id ?? "custom";
+        <select id="@id" value="@current" @onchange="@(e => { if (e.Value?.ToString() is { } v && v != "custom") Set(with(Sides.FirstOrDefault(s => s.Id == v).At)); })">
+            <option value="auto">Automático</option>
+            @foreach (var s in Sides) { <option value="@s.Id">@s.Label</option> }
+            @if (current == "custom") { <option value="custom">Punto elegido</option> }
+        </select>
+    };
+}

@@ -1,0 +1,29 @@
+<aside class="palette" aria-label="Servicios">
+    <input type="search" placeholder="Buscar servicio" aria-label="Buscar servicio" @bind="_q" @bind:event="oninput" />
+    <div class="palette-list">
+        @foreach (var g in ServiceCatalog.All.Where(Match).GroupBy(s => s.Category))
+        {
+            <details open="@(_q.Length > 0 || g.Key is Category.Contenedor or Category.Red or Category.IA)">
+                <summary>@Label(g.Key)</summary>
+                @foreach (var s in g)
+                {
+                    <button type="button" class="service @(State.Armed == s.Id ? "is-armed" : "")" aria-pressed="@(State.Armed == s.Id ? "true" : "false")" @onclick="() => State.Arm(State.Armed == s.Id ? null : s.Id)" disabled="@(State.Preview is not null)">
+                        <img src="_content/ArchSimulator.Shared/icons/@(s.Id).svg" alt="" width="22" height="22" />
+                        <span>@s.Name</span>
+                    </button>
+                }
+            </details>
+        }
+        @if (!ServiceCatalog.All.Any(Match)) { <p class="hint">Ningún servicio coincide con «@_q».</p> }
+    </div>
+</aside>
+@code {
+    [CascadingParameter] public EditorState State { get; set; } = default!;
+    private string _q = "";
+    private bool Match(ServiceDefinition s) => _q.Length == 0 || s.Name.Contains(_q, StringComparison.CurrentCultureIgnoreCase) || s.Id.Contains(_q, StringComparison.OrdinalIgnoreCase);
+    private static string Label(Category c) => c switch
+    {
+        Category.Contenedor => "Contenedores", Category.Externo => "Exterior", Category.Computo => "Cómputo", Category.Integracion => "Integración",
+        Category.IA => "IA y agentes", Category.Operacion => "Operación", _ => c.ToString(),
+    };
+}

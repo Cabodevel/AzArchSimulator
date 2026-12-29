@@ -1,0 +1,118 @@
+@inject IJSRuntime Js
+@{ var r = State.Report; }
+<header class="verdict verdict-@r.Verdict.ToString().ToLowerInvariant()">
+    <h2>@ReportWriter.Label(r.Verdict)</h2>
+    <p>@Explain(r)</p>
+</header>
+@if (r.Verdict != Verdict.Vacia)
+{
+    <dl class="scores">
+        @foreach (var (p, v) in r.Scores.OrderBy(s => s.Key))
+        {
+            <div><dt>@ReportWriter.Label(p)</dt><dd><meter min="0" max="100" low="60" high="90" optimum="100" value="@v">@v</meter><span>@v</span></dd></div>
+        }
+    </dl>
+    <div class="filters">
+        <select aria-label="Severidad" @bind="_sev"><option value="">Todas las severidades</option>@foreach (var s in Enum.GetValues<Severity>().Reverse()) { <option value="@s">@ReportWriter.Label(s)</option> }</select>
+        <select aria-label="Estado" @bind="_status"><option value="">Fallos y datos sin declarar</option><option value="Fail">Solo fallos</option><option value="Unknown">Solo sin declarar</option></select>
+    </div>
+    @if (State.SelectedId is not null) { <label class="check"><input type="checkbox" @bind="_only" /> Solo el elemento seleccionado</label> }
+
+    @foreach (var g in Gaps.GroupBy(f => f.Rule))
+    {
+        <details class="gap sev-@g.Key.Severity.ToString().ToLowerInvariant()" @key="g.Key.Id">
+            <summary><span class="gap-sev">@ReportWriter.Label(g.Key.Severity)</span><span class="gap-title">@g.Key.Title</span><span class="gap-count">@g.Count()</span></summary>
+            <ul>
+                @foreach (var f in g)
+                {
+                    <li class="@(f.Check.Status == RuleStatus.Unknown ? "is-unknown" : "is-fail")">
+                        <button type="button" class="linkish" disabled="@(f.Check.Elements.Length == 0)" @onclick="() => State.Select(f.Check.Elements[0])">@f.Check.Message</button>
+                        <span class="gap-actions">
+                            @if (f.Check.Fix is { } fix) { <button type="button" title="@($"{Label(fix)} = {fix.Value}")" @onclick="() => State.Fix(fix)">@(f.Check.Status == RuleStatus.Unknown ? "Declarar que cumple" : "Aplicar arreglo")</button> }
+                            @if (g.Key.Id == "TRC-001") { <button type="button" @onclick="() => State.StartTrace(f.Check.Elements[1], f.Check.Elements[2])">Ver traza</button> }
+                            <button type="button" class="quiet" @onclick="() => Exempt(f)">Aceptar excepción</button>
+                        </span>
+                    </li>
+                }
+            </ul>
+            <p>@g.Key.Remediation</p>
+            <p class="hint">@g.Key.Id. @if (g.Key.Url.Length > 0) { <a href="@g.Key.Url" target="_blank" rel="noopener">Documentación</a> } <text> Revisada el @g.Key.Reviewed.ToString("yyyy-MM-dd").</text></p>
+            @if (Frameworks.Controls(g.Key) is { Length: > 0 } c) { <p class="hint">Controles orientativos. @c.</p> }
+        </details>
+    }
+    @if (!Gaps.Any()) { <p class="hint">No hay gaps con estos filtros.</p> }
+
+    @if (State.Arch.Exemptions.Count > 0)
+    {
+        <h3>Excepciones</h3>
+        <ul class="plain">
+            @foreach (var e in State.Arch.Exemptions)
+            {
+                <li><strong>@e.RuleId</strong> @(State.Arch.Find(e.ElementId)?.Name): @e.Justification <span class="hint">@e.Owner, hasta @e.Expires.ToString("yyyy-MM-dd")@(e.Expires < DateOnly.FromDateTime(DateTime.Now) ? " (caducada)" : "")</span>
+                    <button type="button" class="quiet" @onclick="() => State.Mutate(a => a.Exemptions.RemoveAll(x => x.RuleId == e.RuleId && x.ElementId == e.ElementId))">Retirar</button></li>
+            }
+        </ul>
+    }
+    <div class="actions">
+        <button type="button" @onclick='() => Export("html")'>Descargar informe</button>
+        <button type="button" @onclick='() => Export("md")'>En Markdown</button>
+    </div>
+    <p class="hint">@ReportWriter.Disclaimer</p>
+}
+
+<dialog @ref="_dialog" class="sheet">
+    @if (_exempt is { } x)
+    {
+        <form method="dialog" @onsubmit="SaveExemption" @onsubmit:preventDefault="true">
+            <h2>Aceptar excepción</h2>
+            <p>@x.Rule.Title. @x.Check.Message</p>
+            <div class="field"><label for="ej">Justificación</label><textarea id="ej" rows="3" required @bind="_just"></textarea></div>
+            <div class="field"><label for="eo">Responsable</label><input id="eo" required @bind="_owner" /></div>
+            <div class="field"><label for="ee">Caduca el</label><input id="ee" type="date" required @bind="_expires" /></div>
+            <div class="actions"><button type="submit" class="primary">Aceptar excepción</button><button type="button" class="quiet" @onclick="Close">Cancelar</button></div>
+        </form>
+    }
+</dialog>
+@code {
+    [CascadingParameter] public EditorState State { get; set; } = default!;
+    private string _sev = "", _status = "", _just = "", _owner = "";
+    private bool _only;
+    private DateOnly _expires = DateOnly.FromDateTime(DateTime.Now).AddMonths(6);
+    private Finding? _exempt;
+    private ElementReference _dialog;
+    private IJSObjectReference? _mod;
+
+    private IEnumerable<Finding> Gaps => State.Report.Gaps.Where(f => (_sev == "" || f.Rule.Severity.ToString() == _sev) && (_status == "" || f.Check.Status.ToString() == _status)
+        && (!_only || State.SelectedId is null || f.Check.Elements.Contains(State.SelectedId)));
+
+    private static string Explain(Report r)
+    {
+        int crit = r.Gaps.Count(g => g.Rule.Severity == Severity.Critical && g.Check.Status == RuleStatus.Fail), unk = r.Gaps.Count(g => g.Rule.Severity == Severity.Critical && g.Check.Status == RuleStatus.Unknown), high = r.Gaps.Count(g => g.Rule.Severity == Severity.High);
+        return r.Verdict switch
+        {
+            Verdict.Vacia => "Añade recursos al lienzo para validarlos.",
+            Verdict.NoApta => $"Hay {crit} {(crit == 1 ? "fallo crítico" : "fallos críticos")}.",
+            Verdict.Incompleta => $"Faltan {unk} {(unk == 1 ? "dato crítico" : "datos críticos")} por declarar.",
+            Verdict.ConGaps => $"Sin fallos críticos. Quedan {high} gaps de severidad alta.",
+            _ => "Sin gaps críticos ni altos en lo declarado.",
+        };
+    }
+
+    private string Label(PropFix f) => State.Arch.Find(f.ElementId) is { } n ? ServiceCatalog.Find(n.Service)?.Prop(f.Key)?.Label ?? f.Key : f.Key;
+    private async Task<IJSObjectReference> Mod() => _mod ??= await Js.InvokeAsync<IJSObjectReference>("import", "./_content/ArchSimulator.Shared/arch.js");
+    private async Task Exempt(Finding f) { _exempt = f; _just = ""; await (await Mod()).InvokeVoidAsync("showDialog", _dialog); }
+    private async Task Close() { _exempt = null; await (await Mod()).InvokeVoidAsync("closeDialog", _dialog); }
+    private async Task SaveExemption()
+    {
+        if (_exempt is not { } f || string.IsNullOrWhiteSpace(_just) || string.IsNullOrWhiteSpace(_owner)) return;
+        State.Mutate(a => a.Exemptions.Add(new() { RuleId = f.Rule.Id, ElementId = f.Check.Elements.FirstOrDefault(), Justification = _just.Trim(), Owner = _owner.Trim(), Expires = _expires }));
+        await Close();
+    }
+    private async Task Export(string kind)
+    {
+        var d = DateOnly.FromDateTime(DateTime.Now);
+        var html = kind == "html";
+        var text = html ? ReportWriter.Html(State.Arch, State.Report, d, Frameworks.Controls) : ReportWriter.Markdown(State.Arch, State.Report, d, Frameworks.Controls);
+        await (await Mod()).InvokeVoidAsync("download", $"informe-{d:yyyyMMdd}.{kind}", html ? "text/html" : "text/markdown", text);
+    }
+}

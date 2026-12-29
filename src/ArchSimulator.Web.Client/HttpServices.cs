@@ -1,0 +1,41 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using ArchSimulator.Core.Abstractions;
+using ArchSimulator.Core.Model;
+
+namespace ArchSimulator.Web.Client;
+
+public sealed class HttpServices(HttpClient http) : IProjectStore, IAiGateway
+{
+    public async Task<IReadOnlyList<ProjectInfo>> ListAsync(CancellationToken ct = default) => await Get<List<ProjectInfo>>("api/projects", ct);
+    public async Task<Architecture?> LoadAsync(string id, CancellationToken ct = default) => await Send(HttpMethod.Get, $"api/projects/{Uri.EscapeDataString(id)}", null, ct, notFoundIsNull: true) is { } json ? ArchJson.Deserialize(json) : null;
+    public Task SaveAsync(Architecture a, CancellationToken ct = default) => Send(HttpMethod.Put, $"api/projects/{Uri.EscapeDataString(a.Id)}", JsonContent.Create(a, options: ArchJson.Options), ct);
+    public Task DeleteAsync(string id, CancellationToken ct = default) => Send(HttpMethod.Delete, $"api/projects/{Uri.EscapeDataString(id)}", null, ct);
+    public async Task<string> LoadRulesAsync(CancellationToken ct = default) => await Get<string>("api/rules", ct);
+    public Task SaveRulesAsync(string yaml, CancellationToken ct = default) => Send(HttpMethod.Put, "api/rules", JsonContent.Create(yaml), ct);
+
+    public async Task<IReadOnlyList<ProviderInfo>> ProvidersAsync(CancellationToken ct = default) => await Get<List<ProviderInfo>>("api/ai/providers", ct);
+    public Task<AiSettings> GetSettingsAsync(CancellationToken ct = default) => Get<AiSettings>("api/ai/settings", ct);
+    public Task SaveSettingsAsync(AiSettings s, CancellationToken ct = default) => Send(HttpMethod.Put, "api/ai/settings", JsonContent.Create(s), ct);
+    public Task<DocumentText> ExtractAsync(string fileName, byte[] content, CancellationToken ct = default) => Post<DocumentText>($"api/ai/extract?name={Uri.EscapeDataString(fileName)}", new ByteArrayContent(content), ct);
+    public Task<ProposeResult> ProposeAsync(ProposeRequest r, CancellationToken ct = default) => Post<ProposeResult>("api/ai/propose", JsonContent.Create(r, options: ArchJson.Options), ct);
+    public Task<AdviceResult> AdviseAsync(AdviceRequest r, CancellationToken ct = default) => Post<AdviceResult>("api/ai/advise", JsonContent.Create(r, options: ArchJson.Options), ct);
+
+    private async Task<T> Get<T>(string url, CancellationToken ct) => JsonSerializer.Deserialize<T>((await Send(HttpMethod.Get, url, null, ct))!, ArchJson.Options)!;
+    private async Task<T> Post<T>(string url, HttpContent body, CancellationToken ct) => JsonSerializer.Deserialize<T>((await Send(HttpMethod.Post, url, body, ct))!, ArchJson.Options)!;
+
+    private async Task<string?> Send(HttpMethod method, string url, HttpContent? body, CancellationToken ct, bool notFoundIsNull = false)
+    {
+        using var rq = new HttpRequestMessage(method, url) { Content = body };
+        // Cabecera propia: obliga a CORS, así que otra página no puede llamar a esta API.
+        rq.Headers.Add("X-ArchSimulator", "1");
+        using var rs = await http.SendAsync(rq, ct);
+        var text = await rs.Content.ReadAsStringAsync(ct);
+        if (rs.IsSuccessStatusCode) return text;
+        if (rs.StatusCode == HttpStatusCode.NotFound && notFoundIsNull) return null;
+        string? detail = null;
+        try { detail = JsonDocument.Parse(text).RootElement.TryGetProperty("detail", out var d) ? d.GetString() : null; } catch (JsonException) { }
+        throw new UserFacingException(detail ?? (rs.StatusCode == HttpStatusCode.Unauthorized ? "Tu sesión ha caducado. Recarga la página." : $"El servidor ha devuelto el error {(int)rs.StatusCode}."));
+    }
+}

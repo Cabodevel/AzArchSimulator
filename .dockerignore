@@ -1,0 +1,6 @@
+**/bin
+**/obj
+.git
+.playwright-mcp
+docs
+tests

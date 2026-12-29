@@ -1,0 +1,128 @@
+@inject IAiGateway Ai
+<header class="panel-head"><div><h2>Asistente</h2><p>Propone cambios y revisa el diseño. Nada se aplica sin tu aprobación.</p></div></header>
+<div class="field"><label for="prov">Modelo</label>
+    <select id="prov" @bind="_provider">@foreach (var p in _providers) { <option value="@p.Id">@p.Name@(p.Ready ? "" : " (no disponible)")</option> }</select>
+    @if (Current is { } c) { <p class="hint">Los datos se envían a: @c.Destination</p> @if (!c.Ready) { <p class="error">@c.Problem</p> } }
+</div>
+<details class="settings"><summary>Configurar modelos</summary>
+    @if (_settings.Managed) { <p class="hint">La configuración la gestiona el despliegue.</p> }
+    else
+    {
+        <div class="field"><label for="cm">Modelo de Claude</label><input id="cm" @bind="_settings.ClaudeModel" /></div>
+        <div class="field"><label for="lu">Dirección de LM Studio</label><input id="lu" @bind="_settings.LmStudioUrl" /></div>
+        <div class="field"><label for="lm">Modelo de LM Studio</label><input id="lm" placeholder="Vacío: el primero cargado" @bind="_settings.LmStudioModel" /></div>
+        <div class="field"><label for="fe">Endpoint de Foundry</label><input id="fe" placeholder="https://recurso.services.ai.azure.com" @bind="_settings.FoundryEndpoint" /></div>
+        <div class="field"><label for="fd">Despliegue de Foundry</label><input id="fd" @bind="_settings.FoundryDeployment" /></div>
+        <button type="button" @onclick="SaveSettings">Guardar configuración</button>
+    }
+</details>
+
+@if (State.Preview is { } pv && State.Pending is { } prop)
+{
+    <section class="proposal">
+        <h3>Propuesta</h3>
+        <p>@prop.Summary</p>
+        <ul class="diff">
+            @foreach (var id in pv.Added) { <li class="add">Añade @Describe(pv.Result, id)</li> }
+            @foreach (var id in pv.Changed)
+            {
+                <li class="chg">Cambia @(id == "meta" ? "los datos de la arquitectura" : Describe(pv.Result, id)): @string.Join(", ", prop.Set.Where(s => s.Id == id).Select(s => $"{s.Key} = {s.Value}"))</li>
+            }
+            @foreach (var id in pv.Removed) { <li class="del">Elimina @Describe(State.Arch, id)</li> }
+        </ul>
+        @if (prop.Assumptions.Count > 0) { <h4>Supuestos</h4> <ul class="plain">@foreach (var s in prop.Assumptions) { <li>@s</li> }</ul> }
+        @if (prop.Questions.Count > 0) { <h4>Preguntas abiertas</h4> <ul class="plain">@foreach (var s in prop.Questions) { <li>@s</li> }</ul> }
+        @if (pv.Errors.Count > 0) { <h4>Descartado por no ser válido</h4> <ul class="plain">@foreach (var s in pv.Errors) { <li>@s</li> }</ul> }
+        <div class="actions"><button type="button" class="primary" @onclick="() => { State.AcceptProposal(); _advice = null; }">Aplicar propuesta</button><button type="button" @onclick="State.DiscardProposal">Descartar</button></div>
+    </section>
+}
+else
+{
+    <div class="field"><label for="ask">Qué necesitas</label><textarea id="ask" rows="5" @bind="_ask" @bind:event="oninput" placeholder="Ejemplo: una API interna con PostgreSQL, sin acceso público, para 2.000 usuarios"></textarea></div>
+    <div class="field"><label for="doc">Documento de arquitectura (DOCX, PDF, Markdown o TXT)</label><InputFile id="doc" OnChange="Load" accept=".docx,.pdf,.md,.markdown,.txt" /></div>
+    @if (_doc is not null)
+    {
+        <p class="ok">@_doc.Name: @_doc.Text.Length.ToString("N0") caracteres. <button type="button" class="quiet" @onclick="() => _doc = null">Quitar</button></p>
+        @foreach (var w in _doc.Warnings) { <p class="warn">@w</p> }
+    }
+    <div class="actions">
+        <button type="button" class="primary" disabled="@(!CanRun || _ask.Trim().Length == 0 && _doc is null)" @onclick="Propose">@(_doc is null ? "Proponer cambios" : "Crear desde el documento")</button>
+        <button type="button" disabled="@(!CanRun || State.Arch.Nodes.Count == 0)" @onclick="Advise">@(_ask.Trim().Length == 0 ? "Revisar el diseño" : "Preguntar")</button>
+    </div>
+}
+@if (_busy) { <p class="busy" role="status">@Current?.Name está trabajando (@_elapsed s). <button type="button" class="quiet" @onclick="() => _cts?.Cancel()">Cancelar</button></p> }
+@if (_error is not null) { <p class="error" role="alert">@_error</p> }
+@if (_advice is { } ad && State.Preview is null)
+{
+    <section class="advice">
+        <h3>Opinión del modelo</h3>
+        <p class="hint">Puede equivocarse y no cambia el veredicto.</p>
+        <p>@ad.Summary</p>
+        @foreach (var ob in ad.Observations)
+        {
+            <details open><summary>@ob.Title</summary><p>@ob.Detail</p>
+                @foreach (var e in ob.Elements.Where(e => State.Arch.Find(e) is not null)) { <button type="button" class="quiet" @onclick="() => State.Select(e)">@State.Arch.Find(e)!.Name</button> }
+            </details>
+        }
+    </section>
+}
+@code {
+    [CascadingParameter] public EditorState State { get; set; } = default!;
+    private const long MaxFile = 20 * 1024 * 1024;
+    private IReadOnlyList<ProviderInfo> _providers = [];
+    private AiSettings _settings = new();
+    private string _provider = "", _ask = "";
+    private DocumentText? _doc;
+    private AdviceResult? _advice;
+    private string? _error;
+    private bool _busy;
+    private int _elapsed;
+    private CancellationTokenSource? _cts;
+
+    private ProviderInfo? Current => _providers.FirstOrDefault(p => p.Id == _provider);
+    private bool CanRun => !_busy && Current is { Ready: true };
+
+    protected override Task OnInitializedAsync() => Try(async _ => { _settings = await Ai.GetSettingsAsync(); await Refresh(); }, false);
+    private async Task Refresh()
+    {
+        _providers = await Ai.ProvidersAsync();
+        if (Current is null) _provider = (_providers.FirstOrDefault(p => p.Ready) ?? _providers.FirstOrDefault())?.Id ?? "";
+    }
+    private Task SaveSettings() => Try(async _ => { await Ai.SaveSettingsAsync(_settings); await Refresh(); }, false);
+
+    private Task Load(InputFileChangeEventArgs e) => Try(async ct =>
+    {
+        if (e.File.Size > MaxFile) throw new UserFacingException("El documento supera los 20 MB.");
+        using var ms = new MemoryStream();
+        await using (var s = e.File.OpenReadStream(MaxFile, ct)) await s.CopyToAsync(ms, ct);
+        _doc = await Ai.ExtractAsync(e.File.Name, ms.ToArray(), ct);
+    }, false);
+
+    private Task Propose() => Try(async ct =>
+    {
+        _advice = null;
+        var before = ArchJson.Serialize(State.Arch);
+        var r = await Ai.ProposeAsync(new(_provider, State.Arch.Clone(), _ask.Trim(), _doc), ct);
+        if (ArchJson.Serialize(State.Arch) != before) throw new UserFacingException("Has cambiado el diseño mientras el modelo trabajaba. Vuelve a pedir la propuesta.");
+        if (r.Proposal.IsEmpty) { _error = r.Proposal.Summary.Length > 0 ? r.Proposal.Summary : "El modelo no ha propuesto ningún cambio. Concreta más la petición."; return; }
+        State.ShowProposal(r.Proposal);
+    });
+
+    private Task Advise() => Try(async ct => _advice = await Ai.AdviseAsync(new(_provider, State.Arch.Clone(), _ask.Trim()), ct));
+
+    private async Task Try(Func<CancellationToken, Task> f, bool busy = true)
+    {
+        _error = null; _cts = new(); _elapsed = 0;
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+        if (busy) { _busy = true; _ = Tick(timer); }
+        try { await f(_cts.Token); }
+        catch (OperationCanceledException) { _error = "Petición cancelada."; }
+        catch (UserFacingException e) { _error = e.Message; }
+        catch (HttpRequestException) { _error = "No hay conexión con el servidor de la aplicación."; }
+        finally { _busy = false; _cts = null; }
+    }
+    private async Task Tick(PeriodicTimer t) { while (await t.WaitForNextTickAsync()) { _elapsed++; await InvokeAsync(StateHasChanged); } }
+
+    private static string Describe(Architecture a, string id) => a.Find(id) is { } n ? $"{n.Name} ({ServiceCatalog.Find(n.Service)?.Name})"
+        : a.Links.FirstOrDefault(l => l.Id == id) is { } l ? $"{ServiceCatalog.Links[l.Kind].Label.ToLowerInvariant()} de {a.Find(l.From)?.Name} a {a.Find(l.To)?.Name}" : id;
+}

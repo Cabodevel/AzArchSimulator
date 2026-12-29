@@ -1,0 +1,142 @@
+> **Cambios respecto a este plan durante la implementación**
+> - Lienzo: componente SVG propio en lugar de Z.Blazor.Diagrams, que no admite contenedores anidados con tamaño propio ni sacar nodos arrastrando.
+> - Colocación automática en C# en lugar de elkjs.
+> - El proyecto MAUI se llama `src/ArchSimulator`, no `.App`.
+> - La interfaz se prueba con Playwright en web y Windows; no hay tests de bUnit.
+
+# ArchSimulator: simulador y validador de arquitecturas Azure
+
+## Context
+
+Hoy una arquitectura Azure se dibuja en Visio o draw.io, donde nada comprueba si las redes conectan, si la identidad funciona o si faltan piezas para producción. El objetivo es un "Packet Tracer para Azure": colocar servicios, conectarlos, validar el diseño, trazar tráfico y obtener los gaps enterprise. Una IA debe poder proponer, crear y revisar arquitecturas, también a partir de un documento.
+
+**Decidido por ti**
+- **.NET MAUI Blazor Hybrid.** Se entregan Windows y web; móvil queda preparado para más adelante.
+- Local primero; la versión web se despliega después en Azure.
+- Validación más trazado de tráfico salto a salto. La simulación de caídas queda fuera.
+- Criterios: WAF + Landing Zones, seguridad de agentes IA, marcos regulatorios y reglas propias.
+- IA: suscripción de Claude, LM Studio y Foundry con MI u OBO.
+
+**Decidido por mí (corrígeme si no encaja)**
+- Marcos regulatorios: ISO 27001, ENS, NIS2 y DORA.
+- .NET 10 (LTS), compilado con el SDK 11 que ya tienes, donde están instaladas las cargas de MAUI.
+- Interfaz y reglas en español; nombres de servicios en inglés.
+- Documentos: DOCX, PDF con texto, Markdown y TXT. Las imágenes incrustadas no se interpretan y la app lo avisa.
+- Fuera de alcance: compilar y publicar en móvil, generar Bicep/Terraform de lo diseñado, leer una suscripción real, costes y coedición en tiempo real.
+
+## Enfoque
+
+**Un motor determinista decide; la IA propone y explica.** El motor calcula conexiones, trazas y gaps con reglas probadas, así que el resultado es repetible y funciona sin IA. Las observaciones de la IA aparecen aparte, marcadas como opinión, y no cambian el veredicto.
+
+**Una sola interfaz y un solo motor para todas las plataformas.** Se parte de la plantilla oficial `maui-blazor-web` con interactividad WebAssembly:
+
+```
+src/ArchSimulator.Core         C# puro, sin E/S: modelo, catálogo, reglas, trazador
+src/ArchSimulator.Ai           proveedores IA, propuestas, importación de documentos
+src/ArchSimulator.Shared       Razor Class Library: toda la interfaz
+src/ArchSimulator.App          MAUI Hybrid (Windows ahora; Android/iOS/Mac después)
+src/ArchSimulator.Web          servidor ASP.NET Core: API de IA, proyectos, auth
+src/ArchSimulator.Web.Client   Blazor WebAssembly
+rules/                         YAML: mapeos regulatorios y reglas propias
+infra/                         Bicep de la propia app (fase 7)
+tests/
+```
+
+- El motor corre dentro del cliente en ambos casos: validación instantánea, sin ida y vuelta al servidor.
+- Lo que cambia por plataforma va tras interfaces: `IProjectStore`, `IAiGateway`, `IFilePicker`. Windows llama a la IA directamente; la web, a través de su servidor. El móvil usará más adelante ese mismo servidor.
+
+## Diseño
+
+### Lienzo (`Shared/Canvas`)
+- `Z.Blazor.Diagrams` 3.x: es Blazor nativo y se mantiene. Falta confirmar los contenedores anidados (VNet > subnet > recurso) y la fluidez con unos 150 nodos; se prueba en la fase 1. Si no cumple, se hace un componente SVG propio detrás de la misma interfaz.
+- Colocación automática con `elkjs` como recurso estático compartido.
+- Eventos de puntero y paneles plegables, para no rehacer la interfaz en táctil.
+
+### Modelo y catálogo (`Core/Model`, `Core/Catalog`)
+- `Architecture`: metadatos (criticidad, RTO/RPO, clasificación de datos, regiones), nodos, contención y conexiones. Formato JSON versionado.
+- Contención real: tenant > management group > suscripción > resource group; y región > VNet > subnet. Un recurso puede estar en un RG y en una subnet a la vez.
+- Las conexiones tienen tipo: tráfico (protocolo, puerto, autenticación), peering, integración VNet, private endpoint, enlace DNS, asignación RBAC, diagnóstico y llamada de agente/herramienta.
+- Cada servicio se declara una sola vez (propiedades, puertos, subnet exigida, private DNS zone, roles, SLA). De ahí salen el formulario, la validación y el esquema para la IA.
+- Unos 60 servicios iniciales:
+  - **Red:** VNet, subnet, NSG, UDR, Firewall, App Gateway/WAF, Front Door, Bastion, VPN/ExpressRoute, NAT, Private DNS, DNS Resolver, DDoS.
+  - **Cómputo:** VM/VMSS, AKS, App Service, Functions, Container Apps, ACR.
+  - **Datos e integración:** SQL, PostgreSQL, Cosmos DB, Storage, Redis, APIM, Service Bus, Event Grid, Event Hubs.
+  - **IA:** cuenta, proyecto y modelo de Foundry, Agent Service, AI Search, Content Safety, servidor MCP, AI gateway.
+  - **Identidad y operación:** Entra ID, managed identity, Key Vault, Monitor, Log Analytics, App Insights, Defender, Sentinel, Policy, Backup.
+- Iconos oficiales de Azure, descargados con un script. Su licencia los limita a diagramas, formación y documentación: no se usan como marca de la app.
+
+### Validación (`Core/Rules`)
+- Cada regla devuelve **cumple, falla, desconocido o no aplica**. Un dato sin declarar es "desconocido", nunca "cumple".
+- Cada hallazgo incluye severidad, pilar, elementos afectados, motivo, remediación, enlace a Microsoft Learn y controles regulatorios. Cuando el arreglo es inequívoco hay botón "Aplicar".
+- Unas 80 reglas iniciales:
+  - **Red:** CIDR solapados, tamaño y nombre de subnets reservadas, delegaciones, peering no transitivo, private endpoint sin zona DNS enlazada, salida a Internet sin control, puertos de gestión expuestos.
+  - **Fiabilidad y seguridad:** zonas y SKU, backup y DR frente a RTO/RPO, secretos en lugar de MI, acceso público en PaaS, RBAC excesivo, WAF ausente.
+  - **Plataforma:** hub-spoke, separación de suscripciones, Policy, logs centralizados, Defender.
+  - **Agentes IA:** identidad propia del agente, MCP sin autenticación, herramientas con privilegios excesivos, RAG sin filtrado por permisos, falta de content safety, límites de tokens, evaluación, trazas o aprobación humana.
+- Veredicto: "No apta" con cualquier fallo crítico; "Incompleta" si hay desconocidos críticos; en otro caso, puntuación por pilar.
+- Las excepciones exigen justificación, responsable y caducidad, y constan en el informe (Markdown y HTML imprimible).
+- Las reglas propias son YAML con condiciones declarativas (nombre, región permitida, SKU vetado, conexión obligatoria). No ejecutan código.
+
+### Trazador (`Core/Trace`)
+Eliges origen, destino, protocolo y puerto. Para cada salto muestra la regla que decidió, y el lienzo anima el recorrido hasta el punto de fallo:
+
+`DNS -> ruta efectiva -> NSG de salida -> peering/firewall/gateway -> NSG de entrada -> private endpoint o firewall del PaaS -> TLS/protocolo -> identidad y rol -> retorno`
+
+- Rutas: prefijo más largo y, en empate, UDR > BGP > sistema, con las excepciones documentadas de peering y service endpoints.
+- Private endpoints: respeta la ruta /32 y las network policies, causa habitual de que el tráfico evite el firewall.
+- Si falta un dato, la traza termina en "indeterminado" e indica cuál.
+
+### IA (`ArchSimulator.Ai`)
+Todos los proveedores implementan `IChatClient` de `Microsoft.Extensions.AI`. No hace falta Agent Framework: son llamadas con salida estructurada, no agentes autónomos.
+
+| Proveedor | Conexión | Windows | Web local | Web en Azure |
+|---|---|---|---|---|
+| Claude | Proceso `claude -p` con tu sesión: `--json-schema`, `--tools ""`, `--safe-mode`, `--strict-mcp-config` | Sí | Sí | No |
+| LM Studio | Cliente OpenAI contra `http://localhost:1234/v1` | Sí | Sí | No |
+| Foundry | Cliente OpenAI contra `/openai/v1/`, scope `https://ai.azure.com/.default` | Tu login de Entra | Tu login de Entra | MI u OBO |
+
+MI no existe en un escritorio. En Windows la app usa directamente tu token de usuario: el mismo efecto que OBO, con tus permisos.
+
+- **La IA devuelve operaciones** (añadir, conectar, configurar), no el diagrama completo. El código las valida, ejecuta el motor y devuelve los errores al modelo, con un máximo de dos rondas.
+- El código, no el modelo, asigna los CIDR y coloca los elementos.
+- Verás un diff y nada se aplica sin tu aprobación. Se puede deshacer.
+- Generación en dos pasos, topología y luego propiedades, para que quepa en modelos locales.
+- Acciones: proponer desde requisitos, modificar por chat, explicar un gap y revisar el diseño.
+
+### Importar documentos
+`DocumentFormat.OpenXml` y `PdfPig` extraen el texto -> hechos con cita del fragmento -> preguntas y supuestos -> propuesta como diff. Lo que el documento no diga queda "desconocido" y aparece como gap. El documento se trata como datos no confiables: el modelo no tiene herramientas y su salida solo puede ser una propuesta.
+
+### Seguridad de la app
+- La web local escucha solo en `127.0.0.1` y comprueba `Host` y `Origin`, para que otra web no pueda gastar tu suscripción.
+- A `claude` se le pasan argumentos como lista y el texto por stdin, sin shell.
+- La interfaz indica qué proveedor recibirá los datos antes de enviar un documento. La app no registra tokens.
+- El modo Azure no registra Claude ni LM Studio y exige login de Entra.
+
+## Fases (cada una deja algo utilizable en Windows y web)
+
+1. **Base y pruebas de riesgo.** `git init`, guardar este diseño en `docs/`, crear la solución y arrancarla en ambas plataformas. Pruebas cortas: contenedores anidados en el lienzo, y salida estructurada con Claude Pro y `qwen4-35b-a3b`.
+2. **Lienzo.** Modelo, catálogo, paleta, propiedades, deshacer, guardado y tres plantillas: hub-spoke, web zonal con PaaS privado y agente IA con RAG.
+3. **Validación.** Motor, 80 reglas, panel de gaps, excepciones e informe.
+4. **Trazador** con animación en el lienzo.
+5. **IA.** Tres proveedores, chat, diff y revisión.
+6. **Documentos, marcos regulatorios y reglas propias.**
+7. **Entrega.** Ejecutable de Windows autocontenido. Web en Container Apps con login de Entra, proyectos en Blob Storage aislados por usuario y Foundry con MI u OBO (`Microsoft.Identity.Web`, managed identity como credencial federada, sin secretos). Se entrega el Bicep; desplegar requiere tu visto bueno.
+
+Archivos que fijan el resto: `Core/Model/Architecture.cs`, `Core/Catalog/ServiceDefinition.cs`, `Core/Rules/IRule.cs`, `Core/Trace/TraceEngine.cs` y `Ai/IAiGateway.cs`.
+
+## Limitaciones y riesgos
+
+- **No garantiza que un despliegue sea enterprise grade.** Valida el diseño declarado contra reglas conocidas; no ve la configuración real, la operación ni las cuotas.
+- **Lienzo en Blazor.** Es el mayor riesgo técnico: el ecosistema de diagramas es más limitado que en JavaScript. Por eso se prueba antes que nada.
+- **Suscripción de Claude.** Anthropic prohíbe dar servicio a terceros con credenciales de un plan. Su documentación no trata expresamente una app personal que solo usas tú, aunque su ayuda indica que `claude -p` consume los límites del plan. Si repartes la app, cada persona debe usar su propio Claude Code o una API key. Con Pro, los documentos largos pueden agotar el límite.
+- **Marcos regulatorios.** El mapeo es orientativo y no sustituye una auditoría.
+- **Azure cambia.** Cada regla guarda su fuente y fecha de revisión, y se contrasta con Microsoft Learn al escribirla.
+
+## Verificación
+
+- **Motor (xUnit):** cada regla con casos de cumple, falla y desconocido. El trazador se prueba con tablas de casos: peering no transitivo, /32 frente a UDR, NSG por prioridad, DNS sin enlazar.
+- **Referencia:** las plantillas no tienen fallos críticos; variantes rotas a propósito producen exactamente los gaps esperados.
+- **Interfaz (bUnit y Playwright):** crear un hub-spoke, romper el DNS de un private endpoint, ver el gap y la traza fallida, aplicar el arreglo y ver ambos en verde. Mismo recorrido en web y en la app de Windows, conectando Playwright a su WebView2. Un proyecto guardado en una debe abrirse en la otra.
+- **IA:** tests con proveedor simulado y prueba real con Claude y LM Studio usando el mismo documento de ejemplo; se compara con los servicios esperados y se comprueba que cada hecho tiene cita. Incluye un documento con instrucciones maliciosas.
+- **Foundry:** necesito tu endpoint y el nombre del despliegue, con el rol Cognitive Services User. Hasta entonces se prueba simulado y constará como no verificado.
+- **MI y OBO:** solo se verifican de verdad con un despliegue en Azure; dos usuarios con permisos distintos deben obtener resultados distintos con OBO.

@@ -1,0 +1,39 @@
+<div class="field @(Value is null ? "is-undeclared" : "") @(_error is null ? "" : "is-invalid")">
+    <label for="@_id">@Def.Label</label>
+    @switch (Def.Type)
+    {
+        case PropType.Bool:
+            <select id="@_id" value="@(Value ?? "")" @onchange="Set">
+                <option value="">Sin declarar</option><option value="true">Sí</option><option value="false">No</option>
+            </select>
+            break;
+        case PropType.Enum:
+            <select id="@_id" value="@(Value ?? "")" @onchange="Set">
+                <option value="">Sin declarar</option>
+                @foreach (var o in Def.Options!) { <option value="@o">@o</option> }
+            </select>
+            break;
+        case PropType.Lines:
+            <textarea id="@_id" rows="5" spellcheck="false" wrap="off" value="@Value" @onchange="Set" placeholder="@Def.Help"></textarea>
+            break;
+        default:
+            <input id="@_id" type="@(Def.Type == PropType.Int ? "number" : "text")" min="0" spellcheck="false" value="@Value" @onchange="Set" placeholder="Sin declarar" />
+            break;
+    }
+    @if (_error is not null) { <p class="error">@_error</p> }
+    else if (Def.Help is not null && Def.Type != PropType.Lines) { <p class="hint">@Def.Help</p> }
+</div>
+@code {
+    [Parameter, EditorRequired] public PropDef Def { get; set; } = default!;
+    [Parameter] public string? Value { get; set; }
+    [Parameter] public EventCallback<string?> Changed { get; set; }
+    private readonly string _id = "f" + Guid.NewGuid().ToString("n")[..8];
+    private string? _error;
+
+    private async Task Set(ChangeEventArgs e)
+    {
+        var v = e.Value?.ToString();
+        _error = string.IsNullOrWhiteSpace(v) || Def.Type == PropType.Lines ? null : ProposalApplier.Invalid(Def, Def.Label, v.Trim());
+        if (_error is null) await Changed.InvokeAsync(v);
+    }
+}

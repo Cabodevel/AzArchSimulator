@@ -1,0 +1,37 @@
+# Reglas propias. Se pegan en la pestaña «Reglas» de la aplicación.
+# Condiciones admitidas en «exige»: region, nombre (expresión regular), propiedad (clave + en / no_en) y conexion (tipo + con).
+reglas:
+  - id: ORG-001
+    titulo: Solo regiones de la UE aprobadas
+    severidad: critica          # baja, media, alta, critica
+    servicios: ["*"]
+    exige:
+      region: [spaincentral, swedencentral, westeurope]
+    remediacion: Despliega en una región aprobada por Arquitectura.
+  - id: ORG-002
+    titulo: Nombres de App Service con prefijo app-
+    severidad: baja
+    servicios: [appService]
+    exige:
+      nombre: "^app-[a-z0-9-]+$"
+    remediacion: Sigue la guía de nombres.
+  - id: ORG-003
+    titulo: Servicios vetados
+    severidad: alta
+    servicios: [redis]
+    prohibido: true
+    remediacion: Usa la caché corporativa.
+  - id: ORG-004
+    titulo: SQL en Business Critical
+    severidad: media
+    servicios: [sqlDatabase]
+    exige:
+      propiedad: { clave: sku, en: [BusinessCritical] }
+    remediacion: Cambia el nivel de servicio.
+  - id: ORG-005
+    titulo: Key Vault con logs
+    severidad: alta
+    servicios: [keyVault]
+    exige:
+      conexion: { tipo: diagnostics, con: [logAnalytics] }
+    remediacion: Conecta el diagnóstico al workspace central.
