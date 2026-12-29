@@ -9,6 +9,8 @@ namespace ArchSimulator.Core.Model;
 public sealed class ArchIndex
 {
     /// <summary>Servicios que pueden ser el siguiente salto de una ruta.</summary>
+    /// <summary>Servicios que Static Web Apps puede enlazar como API.</summary>
+    public static readonly string[] StaticWebAppApis = ["functionApp", "appService", "containerApps", "apim", "aiGateway"];
     public static readonly string[] Appliances = ["azureFirewall", "vm", "vmss", "loadBalancer"];
 
     private readonly Dictionary<string, Node> _nodes;
@@ -108,6 +110,19 @@ public sealed class ArchIndex
 
     /// <summary>Nombres de zona del servicio, con la región sustituida.</summary>
     public string[] ZonesFor(Node paas) => Def(paas)?.PrivateDnsZones.Select(z => z.Replace("{region}", Region(paas) ?? "{region}")).ToArray() ?? [];
+
+    /// <summary>¿Es una zona del servicio? En Static Web Apps, la partición es un número que solo se conoce al crearla.</summary>
+    public bool IsZoneOf(Node paas, string? zone) =>
+        zone is not null
+        && ZonesFor(paas)
+            .Any(z =>
+                z.Split("{partitionId}") is [var start, var end]
+                    ? zone.Length > start.Length + end.Length
+                        && zone.StartsWith(start, StringComparison.OrdinalIgnoreCase)
+                        && zone.EndsWith(end, StringComparison.OrdinalIgnoreCase)
+                        && zone[start.Length..^end.Length].All(char.IsAsciiDigit)
+                    : zone.Equals(z, StringComparison.OrdinalIgnoreCase)
+            );
 
     /// <summary>Azure reserva las cuatro primeras direcciones y la última de cada subnet.</summary>
     private void AssignIps()

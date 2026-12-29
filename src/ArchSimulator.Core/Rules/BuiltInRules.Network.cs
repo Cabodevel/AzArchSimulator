@@ -227,9 +227,7 @@ public static partial class BuiltInRules
                         var t = ix.PrivateEndpointTarget(p)!;
                         var zones = ix.ZonesFor(t);
                         return When(
-                            zones.Length == 0
-                                || ix.Linked(p, LinkKind.DnsLink, "privateDnsZone")
-                                    .Any(z => zones.Contains(z.Get("zoneName"), StringComparer.OrdinalIgnoreCase)),
+                            zones.Length == 0 || ix.Linked(p, LinkKind.DnsLink, "privateDnsZone").Any(z => ix.IsZoneOf(t, z.Get("zoneName"))),
                             $"{p.Name} no registra {t.Name} en {string.Join(" / ", zones.Take(3))}: los clientes resolverán la dirección pública.",
                             p,
                             t
@@ -475,9 +473,63 @@ public static partial class BuiltInRules
             Severity.High,
             Seguridad,
             "webProtection",
-            "Usa Front Door Premium con Private Link hacia el origen.",
+            "Usa Front Door Premium con Private Link hacia el origen. Static Web Apps no lo admite: limita su acceso a AzureFrontDoor.Backend.",
             L + "frontdoor/private-link",
-            ix => Each(ix, "privateOrigin", True, "el origen se alcanza por Internet y el WAF se puede eludir.", "true")
+            ix =>
+                ix.Of("frontDoor")
+                    .SelectMany(f =>
+                    {
+                        var origins = ix.LinksOf(f, LinkKind.Traffic).Where(l => l.From == f.Id).Select(l => ix.Node(l.To)!).ToList();
+                        var sites = origins.Where(o => o.Service == "staticWebApp").ToList();
+                        var checks = sites.Select(s =>
+                            s.Get("publicNetworkAccess") == "selected"
+                                ? Prop(
+                                    ix,
+                                    s,
+                                    "allowedNetworks",
+                                    v =>
+                                        v.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                                            .All(x => x.Equals("AzureFrontDoor.Backend", StringComparison.OrdinalIgnoreCase)),
+                                    "admite tráfico que no pasa por Front Door y el WAF se puede eludir.",
+                                    "AzureFrontDoor.Backend"
+                                )
+                                : Prop(
+                                    ix,
+                                    s,
+                                    "publicNetworkAccess",
+                                    v => v == "disabled",
+                                    "se alcanza por Internet sin pasar por Front Door y el WAF se puede eludir.",
+                                    "selected"
+                                )
+                        );
+                        return sites.Count > 0 && sites.Count == origins.Count
+                            ? checks
+                            : checks.Append(Prop(ix, f, "privateOrigin", True, "el origen se alcanza por Internet y el WAF se puede eludir.", "true"));
+                    })
+        );
+        yield return new Rule(
+            "NET-030",
+            "API de Static Web Apps admitida",
+            Severity.High,
+            Fiabilidad,
+            "network",
+            "Enlaza una sola API, en Functions, App Service, Container Apps o API Management, y accede a los datos desde ella.",
+            L + "static-web-apps/apis-overview",
+            ix =>
+                ix.Of("staticWebApp")
+                    .Select(s => (S: s, To: ix.LinksOf(s, LinkKind.Traffic).Where(l => l.From == s.Id).Select(l => ix.Node(l.To)!).Distinct().ToList()))
+                    // El inicio de sesión y las API externas se llaman desde el navegador.
+                    .Select(x => (x.S, To: x.To.Where(t => t.Service is not ("entraId" or "externalApi" or "internet")).ToList()))
+                    .Where(x => x.To.Count > 0)
+                    .Select(x =>
+                        When(
+                            x.To.Count == 1 && ArchIndex.StaticWebAppApis.Contains(x.To[0].Service),
+                            x.To.Count > 1
+                                ? $"{x.S.Name} solo puede enlazar una API y se conecta a {string.Join(", ", x.To.Select(t => t.Name))}."
+                                : $"{x.S.Name} no puede conectarse directamente a {x.To[0].Name}.",
+                            [x.S, .. x.To]
+                        )
+                    )
         );
         yield return new Rule(
             "NET-029",

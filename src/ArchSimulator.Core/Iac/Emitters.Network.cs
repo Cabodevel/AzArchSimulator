@@ -1133,6 +1133,8 @@ internal static partial class Emitters
                 origins.Add((t.To, h, t.Port));
             else
                 c.Partial(n, $"No se puede añadir «{t.To.Name}» como origen.");
+        if (isPrivate && origins.Any(o => o.To.Service == "staticWebApp"))
+            c.Partial(n, "Front Door no admite Private Link hacia Static Web Apps: ese origen se conecta por Internet.");
         if (isPrivate && origins.Any(o => OriginGroupId(o.To) is not null))
             c.Partial(n, "Después de desplegar, aprueba en cada origen la conexión privada que pide Front Door. Hasta entonces no recibe tráfico.");
         var mode = Pick(c.Get(n, "wafMode"), ("prevention", "Prevention"), ("detection", "Detection"));

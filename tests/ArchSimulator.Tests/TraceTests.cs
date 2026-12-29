@@ -273,4 +273,50 @@ public class TraceTests
         a.Find("afd")!.Props["privateOrigin"] = "false";
         Assert.Equal(TraceOutcome.Blocked, new TraceEngine(a).TraceChain(new("users", "app"))[^1].Outcome);
     }
+
+    [Theory]
+    [InlineData("disabled", null, "no admite Private Link")]
+    [InlineData("selected", "10.0.0.0/8", "solo admite")]
+    [InlineData("selected", "AzureFrontDoor.Backend", null)]
+    public void Front_door_llega_a_static_web_apps_por_internet(string access, string? nets, string? error)
+    {
+        var b = new ArchBuilder("t")
+            .Node("fd", "frontDoor", null, null, "sku=Premium", "privateOrigin=true")
+            .Node("s", "staticWebApp", null, null, "publicNetworkAccess=" + access)
+            .Link(Traffic, "fd", "s", "port=443");
+        if (nets is not null)
+            b.Arch.Find("s")!.Props["allowedNetworks"] = nets;
+        var r = Run(b, "fd", "s");
+        if (error is null)
+            Assert.Equal(TraceOutcome.Allowed, r.Outcome);
+        else
+            Stops(r, HopStatus.Fail, "Firewall del servicio", error);
+    }
+
+    [Fact]
+    public void Static_web_app_no_alcanza_una_api_aislada_por_red()
+    {
+        var b = new ArchBuilder("t")
+            .Node("s", "staticWebApp")
+            .Node("f", "functionApp", null, null, "publicNetworkAccess=disabled")
+            .Link(Traffic, "s", "f", "port=443");
+        Stops(Run(b, "s", "f"), HopStatus.Fail, "Firewall del servicio", "aisladas por red");
+    }
+
+    [Fact]
+    public void Static_web_app_con_private_endpoint_se_alcanza_desde_la_vnet()
+    {
+        var b = new ArchBuilder("t")
+            .Node("v", "vnet", null, null, "addressSpace=10.0.0.0/16")
+            .Node("sn", "subnet", "v", null, "prefix=10.0.1.0/24")
+            .Node("vm", "vm", "sn")
+            .Node("pe", "privateEndpoint", "sn")
+            .Node("s", "staticWebApp", null, null, "publicNetworkAccess=disabled")
+            .Node("z", "privateDnsZone", null, null, "zoneName=privatelink.5.azurestaticapps.net")
+            .Link(PrivateEndpoint, "pe", "s")
+            .Link(DnsLink, "z", "v")
+            .Link(DnsLink, "pe", "z")
+            .Link(Traffic, "vm", "s", "port=443");
+        Assert.Equal(TraceOutcome.Allowed, Run(b, "vm", "s").Outcome);
+    }
 }

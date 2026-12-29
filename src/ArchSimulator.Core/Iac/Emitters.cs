@@ -47,6 +47,7 @@ internal static partial class Emitters
         ("aks", Aks),
         ("appService", AppService),
         ("functionApp", FunctionApp),
+        ("staticWebApp", StaticWebApp),
         ("vm", Vm),
         ("applicationGateway", ApplicationGateway),
         ("vmss", Vmss),
@@ -246,6 +247,7 @@ internal static partial class Emitters
             : n.Service switch
             {
                 "appService" or "functionApp" => c.P(c.Sym(n), "properties.defaultHostName", "default_hostname"),
+                "staticWebApp" => c.P(c.Sym(n), "properties.defaultHostname", "default_host_name"),
                 "containerApps" => c.P(c.Sym(n), "properties.configuration.ingress.fqdn", "ingress[0].fqdn"),
                 "apim" or "aiGateway" => c.Bicep
                     ? c.Call("replace", c.P(c.Sym(n), "properties.gatewayUrl", ""), "https://", "")

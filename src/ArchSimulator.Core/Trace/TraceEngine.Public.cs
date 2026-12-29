@@ -50,7 +50,9 @@ public sealed partial class TraceEngine
             case null:
                 return Missing("Firewall del servicio", dst, "publicNetworkAccess", $"No se ha declarado el acceso público de {dst.Name}.");
             case "disabled":
-                if (src.Node.Service == "frontDoor" && src.Node.Get("privateOrigin") == "true" && src.Node.Get("sku") == "Premium")
+                // https://learn.microsoft.com/azure/frontdoor/private-link#supported-origins
+                var noPrivateLink = src.Node.Service == "frontDoor" && dst.Service == "staticWebApp";
+                if (!noPrivateLink && src.Node.Service == "frontDoor" && src.Node.Get("privateOrigin") == "true" && src.Node.Get("sku") == "Premium")
                 {
                     Add(
                         "Firewall del servicio",
@@ -66,8 +68,11 @@ public sealed partial class TraceEngine
                     "Firewall del servicio",
                     HopStatus.Fail,
                     "Acceso público deshabilitado",
-                    ix.PrivateEndpointsOf(dst).Any()
-                        ? $"{dst.Name} solo admite private endpoints y este tráfico llega a su dirección pública. Corrige la resolución DNS o la integración del origen con la VNet."
+                    noPrivateLink ? $"Front Door no admite Private Link hacia Static Web Apps. Limita el acceso público de {dst.Name} a AzureFrontDoor.Backend."
+                        : src.Node.Service == "staticWebApp"
+                            ? $"Static Web Apps no se integra con una VNet y sus API enlazadas no pueden estar aisladas por red. {dst.Name} debe admitir acceso público."
+                        : ix.PrivateEndpointsOf(dst).Any()
+                            ? $"{dst.Name} solo admite private endpoints y este tráfico llega a su dirección pública. Corrige la resolución DNS o la integración del origen con la VNet."
                         : $"{dst.Name} no admite acceso público y no tiene private endpoint.",
                     dst.Id
                 );

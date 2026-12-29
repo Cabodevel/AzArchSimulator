@@ -12,7 +12,7 @@ Un «Packet Tracer» para Azure: dibujas una arquitectura, trazas el tráfico sa
 
 ## Qué hace
 
-- **Dibuja** con 59 elementos de Azure, incluidos sus contenedores: suscripción, resource group, VNet y subnet.
+- **Dibuja** con 60 elementos de Azure, incluidos sus contenedores: suscripción, resource group, VNet y subnet.
 - **Traza el tráfico** entre dos elementos: DNS, NSG, rutas, peering, firewall, private endpoint, puerto, cifrado, identidad y retorno. Si no llega, dice en qué salto se corta y por qué.
 - **Valida el diseño** con reglas de seguridad, fiabilidad, operación, rendimiento y coste, basadas en Well-Architected y Landing Zones, incluida la seguridad de agentes de IA. Muchos fallos se arreglan con un clic.
 - **Relaciona los gaps** con ISO 27001, ENS, NIS2 y DORA, de forma orientativa, y descarga un informe.
