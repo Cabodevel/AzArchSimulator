@@ -7,6 +7,7 @@
         <SvgText Class="box-title" X="14 + T * 1.5" Y="6 + T * 13 / 12" Value="@Name" Style="@TitleStyle" />
         @if (Detail is not null) { <SvgText Class="box-detail" X="W - 10" Y="6 + T * 13 / 12" Anchor="end" Value="@Detail" Style="@DetailStyle" /> }
         @if (Level > 0) { <circle class="badge level-@Level" cx="@N(W)" cy="0" r="6" /> }
+        @if (Selected && ServiceCatalog.Find(Service)?.IsHost == true) { <circle class="port" cx="@N(W)" cy="@N(H / 2)" r="7" /> }
         @if (Selected) { @Grip }
     </g>
 }
@@ -38,10 +39,10 @@ else
     [Parameter] public string Mark { get; set; } = "";
     [Parameter] public TextStyle? Text { get; set; }
 
-    private (string, string, string?, double, double, double, double, bool, int, string, TextStyle?) _last;
+    private (string, string, string?, double, double, double, double, bool, bool, int, string, TextStyle?) _last;
     protected override bool ShouldRender()
     {
-        var now = (Id, Name, Detail, X, Y, W, H, Selected, Level, Mark, Text);
+        var now = (Id, Name, Detail, X, Y, W, H, Container, Selected, Level, Mark, Text);
         if (now.Equals(_last)) return false;
         _last = now;
         return true;

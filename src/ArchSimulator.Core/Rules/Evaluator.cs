@@ -94,7 +94,7 @@ public sealed class Evaluator(IEnumerable<IRule>? extra = null)
     }
 
     internal static IEnumerable<Node> Workload(ArchIndex ix) =>
-        ix.Arch.Nodes.Where(n => ix.Def(n) is { } d && (!d.IsContainer || n.Service == "foundryAccount") && d.Category != Catalog.Category.Externo);
+        ix.Arch.Nodes.Where(n => ix.Def(n) is { } d && !d.IsGroup && d.Category != Catalog.Category.Externo);
 
     private static int Weight(Severity s) =>
         s switch

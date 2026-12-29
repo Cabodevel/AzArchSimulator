@@ -41,12 +41,15 @@ public static class AutoLayout
         return a.Nodes.Where(n => IsContainer(n) && b.X0 >= n.X && b.Y0 >= n.Y && b.X1 <= n.X + n.W && b.Y1 <= n.Y + n.H).MinBy(n => n.W * n.H);
     }
 
-    public static bool IsContainer(Node n) => ServiceCatalog.Find(n.Service)?.IsContainer == true;
+    /// <summary>¿Se dibuja como contenedor? AKS y Container Apps, solo cuando están abiertos.</summary>
+    public static bool IsContainer(Node n) => ServiceCatalog.Find(n.Service) is { IsContainer: true } d && (!d.Expandable || n.Open);
 
     /// <summary>Calcula tamaños de abajo arriba y posiciones relativas al contenedor.</summary>
     private static (double W, double H) Size(ILookup<string?, Node> kids, Node? parent, out List<(Node, double, double)> pos)
     {
         pos = [];
+        foreach (var n in kids[parent?.Id].Where(n => kids[n.Id].Any()))
+            n.Open |= ServiceCatalog.Find(n.Service)?.Expandable == true;
         var items = kids[parent?.Id].OrderByDescending(IsContainer).ToList();
         foreach (var n in items)
         {

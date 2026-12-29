@@ -34,6 +34,12 @@ public static class ServiceCatalog
     private static readonly PropDef Cmk = B("customerManagedKey", "Clave gestionada por el cliente (CMK)");
     private static readonly PropDef Instances = I("instances", "Instancias mínimas");
     private static readonly PropDef Mi = E("identity", "Managed identity", "system", "user", "none");
+    private static readonly PropDef Ports = T("listenPorts", "Puertos en escucha", "Ejemplo: 443,8080");
+    private static readonly PropDef ManagedEndpoints = T(
+        "managedPrivateEndpoints",
+        "Managed private endpoints",
+        "Servicios a los que llega por su red gestionada, por nombre y separados por comas."
+    );
     private static readonly PropDef Secrets = E("secrets", "Origen de los secretos", "none", "keyVault", "appSettings");
 
     public static readonly IReadOnlyList<ServiceDefinition> All =
@@ -107,6 +113,27 @@ public static class ServiceCatalog
             ],
             LearnUrl = L + "virtual-network/virtual-network-manage-subnet",
         },
+        new("virtualWan", "Virtual WAN", Contenedor, None)
+        {
+            Icon = "10353",
+            IsContainer = true,
+            Parents = ["resourceGroup", "subscription", "region"],
+            Props = [E("sku", "Tipo", "Standard", "Basic")],
+            LearnUrl = L + "virtual-wan/virtual-wan-about",
+        },
+        new("virtualHub", "Hub de Virtual WAN", Contenedor, None)
+        {
+            Icon = "00860",
+            IsContainer = true,
+            Parents = ["virtualWan"],
+            Props =
+            [
+                new("addressPrefix", "Rango del hub", PropType.Cidr, null, "Ejemplo: 10.100.0.0/23"),
+                E("routingIntent", "Tráfico que pasa por el firewall (routing intent)", "both", "private", "internet", "none"),
+                Region,
+            ],
+            LearnUrl = L + "virtual-wan/hub-settings",
+        },
         // ---- Externos
         new("internet", "Internet / usuarios", Externo, Global)
         {
@@ -145,7 +172,7 @@ public static class ServiceCatalog
         new("azureFirewall", "Azure Firewall", Red, Injected)
         {
             Icon = "10084",
-            Parents = ["subnet"],
+            Parents = ["subnet", "virtualHub"],
             SubnetName = "AzureFirewallSubnet",
             MinSubnetPrefix = 26,
             Props =
@@ -216,7 +243,7 @@ public static class ServiceCatalog
         new("vpnGateway", "VPN Gateway", Red, Injected)
         {
             Icon = "10063",
-            Parents = ["subnet"],
+            Parents = ["subnet", "virtualHub"],
             SubnetName = "GatewaySubnet",
             MinSubnetPrefix = 27,
             Props = [T("sku", "SKU", "Ejemplo: VpnGw2AZ"), Zr, B("activeActive", "Activo-activo"), Ip],
@@ -225,7 +252,7 @@ public static class ServiceCatalog
         new("expressRouteGateway", "ExpressRoute Gateway", Red, Injected)
         {
             Icon = "10079",
-            Parents = ["subnet"],
+            Parents = ["subnet", "virtualHub"],
             SubnetName = "GatewaySubnet",
             MinSubnetPrefix = 27,
             Props = [T("sku", "SKU", "Ejemplo: ErGw1AZ"), Zr, I("circuits", "Circuitos en ubicaciones distintas"), Ip],
@@ -260,6 +287,19 @@ public static class ServiceCatalog
             Parents = ["subnet"],
             Props = [Ip, T("groupId", "Subrecurso", "Ejemplo: sqlServer, blob, vault"), E("approval", "Aprobación", "approved", "pending", "rejected")],
             LearnUrl = L + "private-link/private-endpoint-overview",
+        },
+        new("privateLinkService", "Private Link Service", Red, Injected)
+        {
+            Icon = "01105",
+            Parents = ["subnet"],
+            Props = [Ip, B("proxyProtocol", "TCP Proxy v2")],
+            LearnUrl = L + "private-link/private-link-service-overview",
+        },
+        new("trafficManager", "Traffic Manager", Red, Global)
+        {
+            Icon = "10065",
+            Props = [E("routingMethod", "Método de reparto", "Performance", "Priority", "Weighted", "Geographic", "MultiValue", "Subnet")],
+            LearnUrl = L + "traffic-manager/traffic-manager-overview",
         },
         // ---- Cómputo
         new("vm", "Virtual Machine", Computo, Injected)
@@ -309,6 +349,9 @@ public static class ServiceCatalog
         new("aks", "Azure Kubernetes Service", Computo, Injected)
         {
             Icon = "10023",
+            IsContainer = true,
+            IsHost = true,
+            Expandable = true,
             Parents = ["subnet"],
             Ports = [("Tcp", 443), ("Tcp", 80)],
             Props =
@@ -330,6 +373,25 @@ public static class ServiceCatalog
                 Mi,
             ],
             LearnUrl = L + "aks/what-is-aks",
+        },
+        new("pod", "Pod de AKS", Computo, None)
+        {
+            Parents = ["aks"],
+            Ports = [("Tcp", 443), ("Tcp", 80)],
+            Props =
+            [
+                E("workload", "Tipo de carga", "Deployment", "StatefulSet", "DaemonSet", "Job"),
+                T("namespace", "Namespace"),
+                T("serviceAccount", "Cuenta de servicio", "La que usa workload identity."),
+                E("exposure", "Publicación", "none", "clusterIP", "internalLoadBalancer", "public"),
+                Ports,
+                I("instances", "Réplicas"),
+                B("resourceLimits", "Peticiones y límites de recursos"),
+                B("healthCheck", "Sondas de estado"),
+                B("privileged", "Con privilegios en el nodo"),
+                Secrets,
+            ],
+            LearnUrl = L + "aks/core-aks-concepts",
         },
         new("appService", "App Service", Computo, Paas)
         {
@@ -392,9 +454,12 @@ public static class ServiceCatalog
             Props = [E("sku", "Plan", "Standard", "Free"), Pub, Nets, Mi, Secrets, B("previewEnvironments", "Entornos de vista previa")],
             LearnUrl = L + "static-web-apps/overview",
         },
-        new("containerApps", "Azure Container Apps", Computo, Paas)
+        new("containerApps", "Azure Container Apps (entorno)", Computo, Paas)
         {
             Icon = "02989",
+            IsContainer = true,
+            IsHost = true,
+            Expandable = true,
             CanInject = true,
             CanIntegrate = true,
             Delegation = "Microsoft.App/environments",
@@ -414,7 +479,60 @@ public static class ServiceCatalog
                 B("httpsOnly", "Solo HTTPS"),
                 B("healthCheck", "Sondas de estado"),
             ],
+            LearnUrl = L + "container-apps/environment",
+        },
+        new("containerApp", "Container App", Computo, None)
+        {
+            Icon = "02884",
+            Parents = ["containerApps"],
+            Ports = [("Tcp", 443), ("Tcp", 80)],
+            Props =
+            [
+                E("exposure", "Entrada", "external", "internal", "none"),
+                I("instances", "Réplicas mínimas"),
+                Mi,
+                Secrets,
+                B("httpsOnly", "Solo HTTPS"),
+                B("healthCheck", "Sondas de estado"),
+            ],
             LearnUrl = L + "container-apps/overview",
+        },
+        new("containerInstance", "Container Instances", Computo, Paas)
+        {
+            Icon = "10104",
+            CanInject = true,
+            Delegation = "Microsoft.ContainerInstance/containerGroups",
+            PublicSuffix = "azurecontainer.io",
+            Props = [Os, Ports, PublicIp, Ip, Mi, Secrets, B("healthCheck", "Sondas de estado")],
+            LearnUrl = L + "container-instances/container-instances-overview",
+        },
+        new("batch", "Azure Batch", Computo, Paas)
+        {
+            Icon = "10031",
+            CanIntegrate = true,
+            Ports = [("Tcp", 443)],
+            PrivateDnsZones = ["privatelink.batch.azure.com"],
+            PublicSuffix = "batch.azure.com",
+            ServiceTag = "BatchNodeManagement",
+            DataRoles = ["Azure Batch Job Submitter", "Azure Batch Data Contributor"],
+            Props = [Pub, Nets, Local, Mi, Cmk],
+            LearnUrl = L + "batch/batch-technical-overview",
+        },
+        new("virtualDesktop", "Azure Virtual Desktop", Computo, Paas)
+        {
+            Icon = "00327",
+            Ports = [("Tcp", 443)],
+            PrivateDnsZones = ["privatelink.wvd.microsoft.com"],
+            PublicSuffix = "wvd.microsoft.com",
+            ServiceTag = "WindowsVirtualDesktop",
+            Props =
+            [
+                E("poolType", "Tipo de grupo de hosts", "Pooled", "Personal"),
+                I("maxSessions", "Sesiones máximas por host"),
+                Pub,
+                B("startOnConnect", "Encender la máquina al conectar"),
+            ],
+            LearnUrl = L + "virtual-desktop/overview",
         },
         new("acr", "Container Registry", Computo, Paas)
         {
@@ -453,6 +571,35 @@ public static class ServiceCatalog
             ],
             LearnUrl = L + "azure-sql/database/sql-database-paas-overview",
         },
+        new("sqlManagedInstance", "Azure SQL Managed Instance", Datos, Injected)
+        {
+            Icon = "10136",
+            Parents = ["subnet"],
+            Delegation = "Microsoft.Sql/managedInstances",
+            MinSubnetPrefix = 27,
+            Ports = [("Tcp", 1433)],
+            PublicSuffix = "database.windows.net",
+            ServiceTag = "SqlManagement",
+            DataRoles = ["db_datareader", "db_datawriter", "db_owner"],
+            Props =
+            [
+                T("sku", "Nivel", "Ejemplo: GP_Gen5 o BC_Gen5"),
+                I("vcores", "Núcleos virtuales"),
+                I("storageGb", "Almacenamiento (GB)"),
+                Zr,
+                B("publicEndpoint", "Endpoint público de datos"),
+                Local,
+                Tls,
+                B("backup", "Retención de copias definida"),
+                Geo,
+                Cmk,
+                B("auditing", "Auditoría"),
+                B("defenderEnabled", "Defender for SQL"),
+                Mi,
+                Ip,
+            ],
+            LearnUrl = L + "azure-sql/managed-instance/sql-managed-instance-paas-overview",
+        },
         new("postgres", "PostgreSQL flexible server", Datos, Paas)
         {
             Icon = "10131",
@@ -465,6 +612,19 @@ public static class ServiceCatalog
             DataRoles = ["readonly", "readwrite", "azure_pg_admin"],
             Props = [T("sku", "Nivel"), Zr, Pub, Nets, Local, Tls, B("backup", "Retención de copias definida"), Geo, Cmk, Ip],
             LearnUrl = L + "postgresql/flexible-server/overview",
+        },
+        new("mysql", "MySQL flexible server", Datos, Paas)
+        {
+            Icon = "10122",
+            CanInject = true,
+            Delegation = "Microsoft.DBforMySQL/flexibleServers",
+            MinSubnetPrefix = 29,
+            Ports = [("Tcp", 3306)],
+            PrivateDnsZones = ["privatelink.mysql.database.azure.com"],
+            PublicSuffix = "mysql.database.azure.com",
+            DataRoles = ["readonly", "readwrite", "admin"],
+            Props = [T("sku", "Nivel", "Ejemplo: GP_Standard_D4ads_v5"), Zr, Pub, Nets, Local, Tls, B("backup", "Retención de copias definida"), Geo, Cmk, Ip],
+            LearnUrl = L + "mysql/flexible-server/overview",
         },
         new("cosmosDb", "Azure Cosmos DB", Datos, Paas)
         {
@@ -507,6 +667,94 @@ public static class ServiceCatalog
                 Cmk,
             ],
             LearnUrl = L + "storage/common/storage-account-overview",
+        },
+        new("azureFiles", "Azure Files", Datos, Paas)
+        {
+            Icon = "10400",
+            Ports = [("Tcp", 445), ("Tcp", 2049), ("Tcp", 443)],
+            PrivateDnsZones = ["privatelink.file.core.windows.net"],
+            PublicSuffix = "file.core.windows.net",
+            ServiceEndpoint = "Microsoft.Storage",
+            ServiceTag = "Storage",
+            DataRoles = ["Storage File Data SMB Share Reader", "Storage File Data SMB Share Contributor", "Storage File Data SMB Share Elevated Contributor"],
+            Props =
+            [
+                E("tier", "Rendimiento", "Premium", "Standard"),
+                E("sku", "Redundancia", "ZRS", "GZRS", "GRS", "LRS"),
+                E("protocol", "Protocolo", "SMB", "NFS"),
+                I("quotaGb", "Tamaño (GB)"),
+                Pub,
+                Nets,
+                Local,
+                Tls,
+                B("backup", "Copia de seguridad"),
+                B("softDelete", "Borrado reversible"),
+                Cmk,
+            ],
+            LearnUrl = L + "storage/files/storage-files-introduction",
+        },
+        new("netAppFiles", "Azure NetApp Files", Datos, Injected)
+        {
+            Icon = "10096",
+            Parents = ["subnet"],
+            Delegation = "Microsoft.Netapp/volumes",
+            MinSubnetPrefix = 28,
+            Ports = [("Tcp", 2049), ("Tcp", 445)],
+            Props =
+            [
+                E("serviceLevel", "Nivel de servicio", "Ultra", "Premium", "Standard"),
+                E("protocol", "Protocolo", "NFSv4.1", "NFSv3", "SMB"),
+                I("poolTb", "Tamaño del grupo (TB)"),
+                I("quotaGb", "Tamaño del volumen (GB)"),
+                B("backup", "Instantáneas o copia programadas"),
+                Geo,
+                Ip,
+            ],
+            LearnUrl = L + "azure-netapp-files/azure-netapp-files-introduction",
+        },
+        // ---- Analítica
+        new("databricks", "Azure Databricks", Analitica, Paas)
+        {
+            Icon = "10787",
+            CanIntegrate = true,
+            Delegation = "Microsoft.Databricks/workspaces",
+            MinSubnetPrefix = 26,
+            Ports = [("Tcp", 443)],
+            PrivateDnsZones = ["privatelink.azuredatabricks.net"],
+            PublicSuffix = "azuredatabricks.net",
+            ServiceTag = "AzureDatabricks",
+            Props = [E("sku", "Plan", "Premium", "Standard"), Pub, B("noPublicIp", "Clústeres sin IP pública"), Cmk],
+            LearnUrl = L + "databricks/introduction/",
+        },
+        new("fabric", "Microsoft Fabric", Analitica, Paas)
+        {
+            Ports = [("Tcp", 443), ("Tcp", 1433)],
+            PrivateDnsZones = ["privatelink.fabric.microsoft.com"],
+            PublicSuffix = "fabric.microsoft.com",
+            Props = [T("sku", "Capacidad", "Ejemplo: F64"), Pub, ManagedEndpoints],
+            LearnUrl = "https://learn.microsoft.com/fabric/fundamentals/microsoft-fabric-overview",
+        },
+        new("dataExplorer", "Azure Data Explorer", Analitica, Paas)
+        {
+            Icon = "10145",
+            Ports = [("Tcp", 443)],
+            PrivateDnsZones = ["privatelink.{region}.kusto.windows.net"],
+            PublicSuffix = "kusto.windows.net",
+            ServiceTag = "AzureDataExplorerManagement",
+            DataRoles = ["AllDatabasesViewer", "AllDatabasesAdmin"],
+            Props =
+            [
+                T("sku", "Tamaño", "Ejemplo: Standard_E8ads_v5"),
+                I("zones", "Número de zonas usadas"),
+                Instances,
+                B("autoscale", "Autoescalado"),
+                Pub,
+                Nets,
+                Mi,
+                Cmk,
+                ManagedEndpoints,
+            ],
+            LearnUrl = L + "data-explorer/data-explorer-overview",
         },
         new("redis", "Azure Managed Redis", Datos, Paas)
         {
@@ -578,6 +826,62 @@ public static class ServiceCatalog
             Props = [E("sku", "SKU", "Premium", "Dedicated", "Standard", "Basic"), Zr, Pub, Nets, Local, Tls, Geo],
             LearnUrl = L + "event-hubs/event-hubs-about",
         },
+        new("logicApp", "Logic Apps", Integracion, Paas)
+        {
+            Icon = "02631",
+            CanIntegrate = true,
+            Delegation = "Microsoft.Web/serverFarms",
+            MinSubnetPrefix = 28,
+            Ports = [("Tcp", 443)],
+            PrivateDnsZones = ["privatelink.azurewebsites.net"],
+            PublicSuffix = "azurewebsites.net",
+            ServiceTag = "LogicApps",
+            Props = [E("sku", "Plan", "Standard", "Consumption"), Zr, Pub, Nets, Mi, Secrets, Tls, B("httpsOnly", "Solo HTTPS")],
+            LearnUrl = L + "logic-apps/logic-apps-overview",
+        },
+        new("dataFactory", "Azure Data Factory", Integracion, Paas)
+        {
+            Icon = "10126",
+            Ports = [("Tcp", 443)],
+            PrivateDnsZones = ["privatelink.datafactory.azure.net"],
+            PublicSuffix = "datafactory.azure.net",
+            ServiceTag = "DataFactory",
+            Props = [Pub, B("managedVnet", "Red gestionada"), ManagedEndpoints, Mi, Secrets, Cmk],
+            LearnUrl = L + "data-factory/introduction",
+        },
+        new("signalR", "Azure SignalR Service", Integracion, Paas)
+        {
+            Icon = "10052",
+            Ports = [("Tcp", 443)],
+            PrivateDnsZones = ["privatelink.service.signalr.net"],
+            PublicSuffix = "service.signalr.net",
+            ServiceTag = "AzureSignalR",
+            DataRoles = ["SignalR App Server", "SignalR REST API Owner", "SignalR Service Owner"],
+            Props = [E("sku", "SKU", "Premium", "Standard", "Free"), I("units", "Unidades"), Zr, Pub, Local, Mi],
+            LearnUrl = L + "azure-signalr/signalr-overview",
+        },
+        new("webPubSub", "Azure Web PubSub", Integracion, Paas)
+        {
+            Icon = "02987",
+            Ports = [("Tcp", 443)],
+            PrivateDnsZones = ["privatelink.webpubsub.azure.com"],
+            PublicSuffix = "webpubsub.azure.com",
+            ServiceTag = "AzureWebPubSub",
+            DataRoles = ["Web PubSub Service Reader", "Web PubSub Service Owner"],
+            Props = [E("sku", "SKU", "Premium", "Standard", "Free"), I("units", "Unidades"), Zr, Pub, Local, Mi],
+            LearnUrl = L + "azure-web-pubsub/overview",
+        },
+        new("iotHub", "Azure IoT Hub", Integracion, Paas)
+        {
+            Icon = "10182",
+            Ports = [("Tcp", 8883), ("Tcp", 5671), ("Tcp", 443)],
+            PrivateDnsZones = ["privatelink.azure-devices.net"],
+            PublicSuffix = "azure-devices.net",
+            ServiceTag = "AzureIoTHub",
+            DataRoles = ["IoT Hub Data Reader", "IoT Hub Data Contributor"],
+            Props = [E("sku", "SKU", "S3", "S2", "S1", "B3", "B2", "B1", "F1"), I("units", "Unidades"), Pub, Nets, Local, Tls, Mi],
+            LearnUrl = L + "iot-hub/iot-concepts-and-iot-hub",
+        },
         new("appConfig", "App Configuration", Integracion, Paas)
         {
             Icon = "10219",
@@ -593,6 +897,7 @@ public static class ServiceCatalog
         {
             Icon = "035746832",
             IsContainer = true,
+            IsHost = true,
             CanIntegrate = true,
             Delegation = "Microsoft.App/environments",
             MinSubnetPrefix = 27,
@@ -846,7 +1151,7 @@ public static class ServiceCatalog
             return child.Parents.Contains(parentService);
         if (parentService == "subnet")
             return child.CanInject;
-        return parentService != "foundryAccount";
+        return !Get(parentService).IsHost && parentService is not ("virtualWan" or "virtualHub");
     }
 
     public static readonly IReadOnlyDictionary<Model.LinkKind, (string Label, PropDef[] Props)> Links = new Dictionary<Model.LinkKind, (string, PropDef[])>
@@ -861,7 +1166,7 @@ public static class ServiceCatalog
             ]
         ),
         [Model.LinkKind.Peering] = (
-            "Peering de VNet",
+            "Peering o conexión a hub",
             [B("allowForwardedTraffic", "Permitir tráfico reenviado"), B("gatewayTransit", "Compartir gateway del hub")]
         ),
         [Model.LinkKind.VnetIntegration] = ("Integración con VNet", [B("routeAll", "Enrutar todo el tráfico por la VNet")]),

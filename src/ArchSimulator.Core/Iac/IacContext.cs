@@ -254,15 +254,22 @@ internal sealed class IacContext
     private static (int Min, int Max, string Extra, bool Lower, bool Global) NameRule(string service) =>
         service switch
         {
-            "storage" => (3, 24, "", true, true),
+            "storage" or "azureFiles" or "batch" => (3, 24, "", true, true),
+            "dataExplorer" => (4, 22, "", true, true),
+            "fabric" => (3, 63, "", true, true),
             "keyVault" => (3, 24, "-", false, true),
             "acr" => (5, 50, "", false, true),
             "vm" => (1, 64, "-", false, false),
-            "sqlDatabase" or "postgres" or "redis" => (3, 60, "-", true, true),
+            "sqlDatabase" or "sqlManagedInstance" or "postgres" or "mysql" or "redis" => (3, 60, "-", true, true),
             "cosmosDb" => (3, 44, "-", true, true),
-            "appService" or "functionApp" => (2, 60, "-", false, true),
+            "appService" or "functionApp" or "logicApp" => (2, 60, "-", false, true),
             "staticWebApp" => (1, 40, "-", false, false),
-            "containerApps" => (2, 32, "-", true, false),
+            "containerApps" or "containerApp" => (2, 32, "-", true, false),
+            "containerInstance" => (1, 63, "-", true, false),
+            "databricks" => (3, 64, "-_", false, false),
+            "dataFactory" or "signalR" or "webPubSub" or "trafficManager" => (3, 63, "-", false, true),
+            "iotHub" => (3, 50, "-", false, true),
+            "netAppFiles" => (1, 64, "-_", false, false),
             "apim" or "aiGateway" or "appConfig" or "eventGrid" => (3, 50, "-", false, true),
             "serviceBus" or "eventHubs" => (6, 50, "-", false, true),
             "aiSearch" => (2, 60, "-", true, true),
@@ -434,6 +441,8 @@ internal sealed class IacContext
     /// <summary>¿Se ha generado? Los emisores se ejecutan en orden de dependencia.</summary>
     public bool Has(Node? n) => n is not null && (n.Service == "subnet" ? Has(Ix.Vnet(n)) : _bySymbol.ContainsKey(Sym(n)));
 
+    public bool Exists(string symbol) => _bySymbol.ContainsKey(symbol);
+
     public Resource Find(string symbol) => _bySymbol[symbol];
 
     /// <summary>Atributo de un recurso ya generado.</summary>
@@ -554,7 +563,7 @@ internal sealed class IacContext
         {
             Category.Red or Category.Contenedor => "red",
             Category.Computo => "computo",
-            Category.Datos => "datos",
+            Category.Datos or Category.Analitica => "datos",
             Category.Integracion => "integracion",
             Category.IA => "ia",
             Category.Identidad => "identidad",

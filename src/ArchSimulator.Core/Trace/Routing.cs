@@ -48,11 +48,30 @@ public static class Routing
 
         var udr = ix.Associated(subnet, "routeTable");
         if (udr?.Get("bgpPropagation") != "disabled")
+        {
             foreach (var (gw, link) in Gateways(ix, vnet))
-            foreach (var onprem in OnPremOf(ix, gw))
-                if (Cidr.TryParseList(onprem.Get("cidr"), out var list))
-                    foreach (var c in list)
-                        routes.Add(new(c, RouteSource.Bgp, "VirtualNetworkGateway", null, gw, link, $"{c} VirtualNetworkGateway ({gw.Name})"));
+            {
+                foreach (var onprem in OnPremOf(ix, gw))
+                    if (Cidr.TryParseList(onprem.Get("cidr"), out var list))
+                        foreach (var c in list)
+                            routes.Add(
+                                ix.Ancestor(gw, "virtualHub") is null
+                                    ? new(c, RouteSource.Bgp, "VirtualNetworkGateway", null, gw, link, $"{c} VirtualNetworkGateway ({gw.Name})")
+                                    : Hub(c, ix.HubOf(vnet)!.Value)
+                            );
+            }
+            // El router del hub anuncia las demás VNets de la Virtual WAN. El tipo Basic no lo hace.
+            // https://learn.microsoft.com/azure/virtual-wan/virtual-wan-global-transit-network-architecture
+            if (ix.HubOf(vnet) is { } own)
+            {
+                if (ix.Ancestor(own.Hub, "virtualWan")?.Get("sku") != "Basic")
+                    foreach (var other in ix.Of("vnet").Where(v => v != vnet && ix.HubOf(v) is { } h && ix.HubsWith(own.Hub).Contains(h.Hub)))
+                    foreach (var c in ix.AddressSpace(other))
+                        routes.Add(Hub(c, own));
+                if (own.Hub.Get("routingIntent") is "internet" or "both")
+                    routes.Add(Hub(Cidr.P("0.0.0.0/0"), own));
+            }
+        }
 
         if (udr is not null)
             foreach (var r in RuleText.Routes(udr.Get("routes")).Rules)
@@ -66,11 +85,21 @@ public static class Routing
         return routes;
     }
 
-    /// <summary>Gateways propios o del hub compartidos por peering.</summary>
+    private static EffectiveRoute Hub(Cidr c, (Node Hub, Link Link) hub) =>
+        new(c, RouteSource.Bgp, "VirtualHub", null, hub.Hub, hub.Link, $"{c} VirtualHub ({hub.Hub.Name})");
+
+    /// <summary>Gateways propios, del hub compartidos por peering o de la misma Virtual WAN.</summary>
     public static IEnumerable<(Node Gateway, Link? Peering)> Gateways(ArchIndex ix, Node vnet)
     {
+        var own = ix.HubOf(vnet);
         foreach (var gw in ix.Of("vpnGateway", "expressRouteGateway"))
         {
+            if (ix.Ancestor(gw, "virtualHub") is { } hub)
+            {
+                if (own is { } o && ix.HubsWith(o.Hub).Contains(hub))
+                    yield return (gw, o.Link);
+                continue;
+            }
             var gv = ix.Vnet(gw);
             if (gv == vnet)
                 yield return (gw, null);

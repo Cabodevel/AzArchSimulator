@@ -263,6 +263,9 @@ internal static partial class Emitters
             ("enabled", "Enabled")
         );
 
+    /// <summary>La subnet de un Private Link Service tiene que desactivar sus políticas de red.</summary>
+    private static bool Publishes(IacContext c, Node s) => c.Ix.Children(s).Any(n => n.Service == "privateLinkService");
+
     private static Obj SubnetArm(IacContext c, Node s)
     {
         static Obj? Ref(Expr? id) => id is null ? null : O(("id", id));
@@ -280,6 +283,7 @@ internal static partial class Emitters
                     ("delegations", c.Get(s, "delegation") is { } d ? A(O(("name", "delegacion"), ("properties", O(("serviceName", d))))) : null),
                     ("serviceEndpoints", OptA(endpoints.Select(e => O(("service", e))))),
                     ("privateEndpointNetworkPolicies", EndpointPolicies(c, s)),
+                    ("privateLinkServiceNetworkPolicies", Publishes(c, s) ? "Disabled" : null),
                     ("defaultOutboundAccess", outbound is null ? null : outbound == "enabled")
                 )
             )
@@ -299,6 +303,7 @@ internal static partial class Emitters
                 ("virtual_network_name", c.P(c.Sym(vnet), "name", "name")),
                 ("address_prefixes", A(SubnetPrefix(c, s))),
                 ("private_endpoint_network_policies", EndpointPolicies(c, s)),
+                ("private_link_service_network_policies_enabled", Publishes(c, s) ? false : null),
                 ("default_outbound_access_enabled", outbound is null ? null : outbound == "enabled"),
                 ("delegation", c.Get(s, "delegation") is { } d ? B(("name", "delegacion"), ("service_delegation", B(("name", d)))) : null),
                 ("service_endpoint", Many(ServiceEndpoints(c, s).Select(e => O(("service", e)))))
@@ -318,11 +323,13 @@ internal static partial class Emitters
 
     private static void AzureFirewall(IacContext c, Node n)
     {
-        if (SubnetOf(c, n) is not { } subnet)
+        var hub = HubOf(c, n);
+        var subnet = hub is null ? SubnetOf(c, n) : null;
+        if (hub is null && subnet is null)
             return;
         var sku = c.Need(n, "sku", "SKU del firewall.", "Basic", "Standard", "Premium");
         var zones = c.Zones(n);
-        if (c.Flag(n, "publicIp") != true)
+        if (hub is null && c.Flag(n, "publicIp") != true)
             c.Partial(n, "Se crea con una IP pública: Azure Firewall la necesita aunque no publique nada.");
         c.Ignore(n, "publicIp");
         var threat = Pick(c.Get(n, "threatIntel"), ("deny", "Deny"), ("alert", "Alert"), ("off", "Off"));
@@ -333,12 +340,12 @@ internal static partial class Emitters
             idps = null;
         }
         var proxy = c.Flag(n, "dnsProxy");
-        var pip = Pip(c, n, "pip", zones);
+        var pip = hub is null ? Pip(c, n, "pip", zones) : null;
 
         // El SKU Basic separa el tráfico de gestión.
         Node? management = null;
         string? managementIp = null;
-        if (sku is "Basic")
+        if (sku is "Basic" && hub is null)
         {
             management = c.Ix.Of("subnet").FirstOrDefault(s => s.Name == "AzureFirewallManagementSubnet" && c.Ix.Vnet(s) == c.Ix.Vnet(n));
             if (management is null)
@@ -390,12 +397,21 @@ internal static partial class Emitters
                     (
                         "properties",
                         O(
-                            ("sku", O(("name", "AZFW_VNet"), ("tier", sku))),
+                            ("sku", O(("name", hub is null ? "AZFW_VNet" : "AZFW_Hub"), ("tier", sku))),
                             ("firewallPolicy", O(("id", c.Id(policy)))),
                             (
                                 "ipConfigurations",
-                                A(O(("name", "principal"), ("properties", O(("subnet", O(("id", c.Id(subnet)))), ("publicIPAddress", O(("id", c.Id(pip))))))))
+                                subnet is null
+                                    ? null
+                                    : A(
+                                        O(
+                                            ("name", "principal"),
+                                            ("properties", O(("subnet", O(("id", c.Id(subnet)))), ("publicIPAddress", O(("id", c.Id(pip!))))))
+                                        )
+                                    )
                             ),
+                            ("virtualHub", hub is null ? null : O(("id", c.Id(hub)))),
+                            ("hubIPAddresses", hub is null ? null : O(("publicIPs", O(("count", 1))))),
                             (
                                 "managementIpConfiguration",
                                 management is null
@@ -411,6 +427,8 @@ internal static partial class Emitters
                 // Mientras se actualiza la política, el firewall no admite cambios.
                 after: rules is null ? null : [rules]
             );
+            if (hub is not null)
+                RoutingIntent(c, hub, n);
             return;
         }
         var tfPolicy = c.Tf(
@@ -441,16 +459,19 @@ internal static partial class Emitters
             null,
             "azurerm_firewall",
             c.Base(n)
-                .Add("sku_name", "AZFW_VNet")
+                .Add("sku_name", hub is null ? "AZFW_VNet" : "AZFW_Hub")
                 .Add("sku_tier", sku)
                 .Add("firewall_policy_id", c.Id(tfPolicy))
                 .Add("zones", zones)
-                .Add("ip_configuration", B(("name", "principal"), ("subnet_id", c.Id(subnet)), ("public_ip_address_id", c.Id(pip))))
+                .Add("ip_configuration", subnet is null ? null : B(("name", "principal"), ("subnet_id", c.Id(subnet)), ("public_ip_address_id", c.Id(pip!))))
+                .Add("virtual_hub", hub is null ? null : B(("virtual_hub_id", c.Id(hub)), ("public_ip_count", 1)))
                 .Add(
                     "management_ip_configuration",
                     management is null ? null : B(("name", "gestion"), ("subnet_id", c.Id(management)), ("public_ip_address_id", c.Id(managementIp!)))
                 )
         );
+        if (hub is not null)
+            RoutingIntent(c, hub, n);
     }
 
     /// <summary>Las reglas seguidas con la misma acción van en una colección. Azure evalúa siempre las de red antes que las de aplicación, igual que el simulador.</summary>
@@ -593,6 +614,11 @@ internal static partial class Emitters
 
     private static void Gateway(IacContext c, Node n)
     {
+        if (HubOf(c, n) is { } hub)
+        {
+            HubGateway(c, n, hub);
+            return;
+        }
         if (SubnetOf(c, n) is not { } subnet)
             return;
         var vpn = n.Service == "vpnGateway";
@@ -1106,9 +1132,9 @@ internal static partial class Emitters
     private static string? OriginGroupId(Node n) =>
         n.Service switch
         {
-            "appService" or "functionApp" => "sites",
+            "appService" or "functionApp" or "logicApp" => "sites",
             "storage" => "blob",
-            "containerApps" => "managedEnvironments",
+            "containerApps" or "containerApp" => "managedEnvironments",
             "apim" or "aiGateway" => "Gateway",
             _ => null,
         };
@@ -1373,5 +1399,8 @@ internal static partial class Emitters
     }
 
     /// <summary>Recurso al que apunta Private Link. En Container Apps es el entorno.</summary>
-    private static string PrivateTarget(IacContext c, Node n) => n.Service == "containerApps" ? c.Sym(n, "entorno") : c.Sym(n);
+    private static string PrivateTarget(IacContext c, Node n) =>
+        n.Service == "containerApps" ? EnvironmentOf(c, n)
+        : n.Service == "containerApp" ? EnvironmentOf(c, c.Ix.Host(n))
+        : c.Sym(n);
 }

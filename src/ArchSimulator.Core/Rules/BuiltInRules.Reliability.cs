@@ -42,8 +42,9 @@ public static partial class BuiltInRules
             ix =>
                 ix.Arch.Nodes.Where(n =>
                         ix.Def(n)?.Prop("sku") is not null
+                        && ix.Applies(n, "sku")
                         && n.Service != "storage"
-                        && n.Service is not ("azureFirewall" or "bastion" or "keyVault" or "vm" or "vmss")
+                        && n.Service is not ("azureFirewall" or "bastion" or "keyVault" or "vm" or "vmss" or "azureFiles")
                     )
                     .Select(n => Prop(ix, n, "sku", v => !NonProd(n.Service, v), $"«{n.Get("sku")}» no es un nivel de producción."))
         );
@@ -103,7 +104,19 @@ public static partial class BuiltInRules
             L + "well-architected/reliability/disaster-recovery",
             ix =>
                 Critical(ix) || ix.Arch.Meta.RpoHours is < 1 || !string.IsNullOrWhiteSpace(ix.Arch.Meta.SecondaryRegion)
-                    ? Each(ix, "geoReplication", True, "una caída regional deja los datos inaccesibles.", "true", "sqlDatabase", "postgres", "cosmosDb")
+                    ? Each(
+                        ix,
+                        "geoReplication",
+                        True,
+                        "una caída regional deja los datos inaccesibles.",
+                        "true",
+                        "sqlDatabase",
+                        "sqlManagedInstance",
+                        "postgres",
+                        "mysql",
+                        "cosmosDb",
+                        "netAppFiles"
+                    )
                     : []
         );
         yield return new Rule(
@@ -114,7 +127,7 @@ public static partial class BuiltInRules
             "availability",
             "Usa ZRS o GZRS.",
             L + "storage/common/storage-redundancy",
-            ix => Each(ix, "sku", v => v is "ZRS" or "GZRS" or "RA-GZRS", "no resiste la caída de una zona.", "ZRS", "storage")
+            ix => Each(ix, "sku", v => v is "ZRS" or "GZRS" or "RA-GZRS", "no resiste la caída de una zona.", "ZRS", "storage", "azureFiles")
         );
         yield return new Rule(
             "REL-010",
@@ -197,6 +210,24 @@ public static partial class BuiltInRules
             ix => Each(ix, "softDelete", True, "un borrado accidental es definitivo.", "true")
         );
         yield return new Rule(
+            "REL-019",
+            "Traffic Manager con varios endpoints",
+            Severity.High,
+            Fiabilidad,
+            "continuity",
+            "Conéctalo con el servicio en cada región.",
+            L + "traffic-manager/traffic-manager-overview",
+            ix =>
+                ix.Of("trafficManager")
+                    .Select(t =>
+                        When(
+                            ix.LinksOf(t, LinkKind.Traffic).Where(l => l.From == t.Id).Select(l => l.To).Distinct().Count() > 1,
+                            $"{t.Name} reparte entre menos de dos endpoints: no hay a dónde conmutar.",
+                            t
+                        )
+                    )
+        );
+        yield return new Rule(
             "PERF-001",
             "Autoescalado",
             Severity.Medium,
@@ -236,8 +267,15 @@ public static partial class BuiltInRules
     private static bool NonProd(string service, string sku)
     {
         var s = sku.Trim().ToLowerInvariant();
+        // En Logic Apps, «Consumption» tiene SLA; en IoT Hub, los B son de producción y solo F1 es gratuito.
+        if (service == "logicApp")
+            return false;
+        if (service == "iotHub")
+            return s == "f1";
         return s is "basic" or "free" or "developer" or "shared" or "consumption" or "basicv2"
             || s.StartsWith("burstable", StringComparison.Ordinal)
+            || s.StartsWith("b_standard", StringComparison.Ordinal)
+            || s.StartsWith("dev", StringComparison.Ordinal)
             || s is "f1" or "d1" or "b1" or "b2" or "b3"
             || service == "vpnGateway" && !s.EndsWith("az", StringComparison.Ordinal)
             || service == "expressRouteGateway" && !s.EndsWith("az", StringComparison.Ordinal);

@@ -26,12 +26,64 @@ public static class Geometry
         }
     }
 
+    /// <summary>De atrás adelante: cada contenedor seguido de lo que tiene dentro. Entre hermanos manda el orden de la lista.</summary>
+    public static List<Node> PaintOrder(Architecture a)
+    {
+        var ids = a.Nodes.Select(n => n.Id).ToHashSet();
+        var kids = a.Nodes.ToLookup(n => n.Parent is { } p && ids.Contains(p) ? p : null);
+        var order = new List<Node>(a.Nodes.Count);
+        void Add(string? parent)
+        {
+            foreach (var n in kids[parent])
+            {
+                order.Add(n);
+                Add(n.Id);
+            }
+        }
+        Add(null);
+        return order;
+    }
+
+    public static void Stack(Architecture a, string id, bool front)
+    {
+        if (a.Find(id) is { } n)
+        {
+            a.Nodes.Remove(n);
+            a.Nodes.Insert(front ? a.Nodes.Count : 0, n);
+        }
+        else if (a.Annotations.FirstOrDefault(x => x.Id == id) is { } note)
+        {
+            note.Behind = !front;
+            // El orden de los pasos es su número.
+            if (note.Kind == AnnotationKind.Step)
+                return;
+            a.Annotations.Remove(note);
+            a.Annotations.Insert(front ? a.Annotations.Count : 0, note);
+        }
+    }
+
+    /// <summary>Un contenedor que solo agrupa se dibuja detrás de los hermanos sobre los que se coloca.</summary>
+    public static void SendBehindCovered(Architecture a, Node n)
+    {
+        if (ServiceCatalog.Find(n.Service)?.IsGroup != true)
+            return;
+        var first = a.Nodes.FindIndex(s =>
+            s != n && s.Parent == n.Parent && AutoLayout.IsContainer(s) && s.W * s.H < n.W * n.H && Contains(n, s.X + s.W / 2, s.Y + s.H / 2)
+        );
+        if (first < 0 || first > a.Nodes.IndexOf(n))
+            return;
+        a.Nodes.Remove(n);
+        a.Nodes.Insert(first, n);
+    }
+
     /// <summary>Contenedor más interno bajo el punto que admite el servicio.</summary>
     public static Node? DropTarget(Architecture a, string service, double x, double y, Node? moving = null)
     {
         var skip = moving is null ? [] : Descendants(a, moving).Append(moving).ToHashSet();
         return a
-            .Nodes.Where(n => AutoLayout.IsContainer(n) && !skip.Contains(n) && Contains(n, x, y) && ServiceCatalog.CanContain(n.Service, service))
+            .Nodes.Where(n =>
+                (AutoLayout.IsContainer(n) || Expandable(n)) && !skip.Contains(n) && Contains(n, x, y) && ServiceCatalog.CanContain(n.Service, service)
+            )
             .OrderByDescending(n => Depth(a, n))
             .ThenBy(n => n.W * n.H)
             .FirstOrDefault();
@@ -52,6 +104,87 @@ public static class Geometry
         foreach (var l in a.Links.Where(l => l.Route is { Bends.Count: > 0 } && ids.Contains(l.From) && ids.Contains(l.To)))
             l.Route = l.Route! with { Bends = [.. l.Route.Bends.Select(b => new LinkBend(b.X + dx, b.Y + dy))] };
     }
+
+    /// <summary>Servicio que se abre para ver lo que ejecuta: AKS y Container Apps.</summary>
+    public static bool Expandable(Node n) => ServiceCatalog.Find(n.Service)?.Expandable == true;
+
+    /// <summary>Lo que ejecuta: pods o aplicaciones.</summary>
+    public static string? ChildOf(Node host) => Expandable(host) ? ServiceCatalog.All.FirstOrDefault(s => s.Parents is [var p] && p == host.Service)?.Id : null;
+
+    public const double OpenW = 320,
+        OpenH = 190;
+
+    /// <summary>Abre un servicio dibujado como icono y aparta lo que tiene a la derecha y debajo.</summary>
+    public static void Open(Architecture a, Node n)
+    {
+        if (!Expandable(n) || n.Open)
+            return;
+        double w = n.W,
+            h = n.H;
+        n.Open = true;
+        n.W = Math.Max(OpenW, AutoLayout.TitleWidth(n));
+        n.H = OpenH;
+        MakeRoom(a, n, w, h);
+    }
+
+    /// <summary>Vuelve a dibujar como icono un servicio vacío.</summary>
+    public static void Close(Architecture a, Node n)
+    {
+        if (!Expandable(n) || a.Nodes.Any(c => c.Parent == n.Id))
+            return;
+        n.Open = false;
+        (n.W, n.H) = BaseSize(AutoLayout.TextSize(n));
+    }
+
+    /// <summary>Un elemento ha crecido: sus vecinos se apartan lo mismo, y así con cada contenedor que lo rodea.</summary>
+    private static void MakeRoom(Architecture a, Node n, double oldW, double oldH)
+    {
+        double dx = Math.Max(0, n.W - oldW),
+            dy = Math.Max(0, n.H - oldH);
+        foreach (var s in a.Nodes.Where(s => s != n && s.Parent == n.Parent).ToList())
+            if (s.X >= n.X + oldW)
+                Move(a, s, dx, 0);
+            else if (s.Y >= n.Y + oldH)
+                Move(a, s, 0, dy);
+        if (a.Find(n.Parent) is not { } p)
+            return;
+        double pw = p.W,
+            ph = p.H;
+        foreach (var s in a.Nodes.Where(s => s.Parent == p.Id))
+        {
+            p.W = Math.Max(p.W, s.X + s.W + AutoLayout.Pad - p.X);
+            p.H = Math.Max(p.H, s.Y + s.H + AutoLayout.Pad - p.Y);
+        }
+        MakeRoom(a, p, pw, ph);
+    }
+
+    /// <summary>Mete un elemento en un servicio abierto, en el primer hueco libre.</summary>
+    public static void PutInside(Architecture a, Node host, Node n)
+    {
+        Open(a, host);
+        var others = a.Nodes.Where(c => c.Parent == host.Id && c != n).ToList();
+        double x = host.X + AutoLayout.Pad,
+            y = host.Y + AutoLayout.Header(host);
+        while (others.Find(o => o.X < x + n.W && x < o.X + o.W && o.Y < y + n.H && y < o.Y + o.H) is { } hit)
+        {
+            x = hit.X + hit.W + 12;
+            if (x + n.W > host.X + host.W - 8)
+                (x, y) = (host.X + AutoLayout.Pad, y + 12);
+        }
+        n.Parent = host.Id;
+        Move(a, n, x - n.X, y - n.Y);
+        double w = host.W,
+            h = host.H;
+        host.W = Math.Max(w, n.X + n.W + AutoLayout.Pad - host.X);
+        host.H = Math.Max(h, n.Y + n.H + AutoLayout.Pad - host.Y);
+        MakeRoom(a, host, w, h);
+    }
+
+    /// <summary>Punto desde el que se arrastra una conexión. Los contenedores que solo agrupan no tienen.</summary>
+    public static (double X, double Y)? Port(Node n) =>
+        !AutoLayout.IsContainer(n) ? (n.X + n.W, n.Y + PortY(n.H, AutoLayout.TextSize(n)))
+        : ServiceCatalog.Find(n.Service)?.IsHost == true ? (n.X + n.W, n.Y + n.H / 2)
+        : null;
 
     public static void FitAncestors(Architecture a, Node n)
     {

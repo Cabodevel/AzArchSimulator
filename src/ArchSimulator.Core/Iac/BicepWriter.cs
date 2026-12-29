@@ -248,6 +248,8 @@ internal static class BicepWriter
                 return b ? "true" : "false";
             case int i:
                 return i.ToString(CultureInfo.InvariantCulture);
+            case long l:
+                return l.ToString(CultureInfo.InvariantCulture);
             case Obj o:
                 if (o.IsEmpty)
                     return "{}";

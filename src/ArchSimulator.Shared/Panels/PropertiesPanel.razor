@@ -10,7 +10,7 @@ else if (State.SelectedNode is { } n)
     <div class="field"><label for="pn">Nombre</label><input id="pn" value="@n.Name" @onchange="e => Rename(n.Id, e.Value?.ToString())" /></div>
     <TextFormat Value="n.Text" Changed="t => State.SetText(n.Id, t)" Spread="() => State.SpreadText(n.Id)"
         SpreadLabel="@(AutoLayout.IsContainer(n) ? "Usar en todos los contenedores" : "Usar en todos los iconos")" />
-    @if (Scopes.Any() && def is { IsContainer: false } or { Id: "foundryAccount" or "vnet" })
+    @if (Scopes.Any() && def is { IsGroup: false } or { Id: "vnet" })
     {
         <div class="field"><label for="ps">Ámbito de gobierno</label>
             <select id="ps" value="@(n.Scope ?? "")" @onchange="e => State.Mutate(a => a.Find(n.Id)!.Scope = e.Value?.ToString() is { Length: > 0 } v ? v : null)">
@@ -18,7 +18,20 @@ else if (State.SelectedNode is { } n)
                 @foreach (var s in Scopes) { <option value="@s.Id">@s.Name</option> }
             </select></div>
     }
-    @foreach (var p in def?.Props ?? [])
+    @if (Geometry.ChildOf(n) is { } inner)
+    {
+        var kids = State.Arch.Nodes.Where(c => c.Parent == n.Id).ToList();
+        <div class="field">
+            <span class="field-title">@(n.Service == "aks" ? "Pods que ejecuta" : "Aplicaciones que ejecuta")</span>
+            @if (kids.Count > 0) { <ul class="inside">@foreach (var c in kids) { <li><button type="button" class="linkish" @onclick="() => State.Select(c.Id, true)">@c.Name</button></li> }</ul> }
+            <div class="inside-actions">
+                <button type="button" @onclick="() => State.AddInside(n.Id)">Añadir @ServiceCatalog.Get(inner).Name</button>
+                @if (!n.Open) { <button type="button" @onclick="() => State.SetOpen(n.Id, true)">Mostrar como contenedor</button> }
+                else if (kids.Count == 0) { <button type="button" @onclick="() => State.SetOpen(n.Id, false)">Mostrar como icono</button> }
+            </div>
+        </div>
+    }
+    @foreach (var p in (def?.Props ?? []).Where(p => ArchIndex.Applies(n, p.Key, State.Arch.Nodes)))
     {
         <PropField @key="@(n.Id + p.Key)" Def="p" Value="@n.Get(p.Key)" Changed="v => State.SetProp(n.Id, p.Key, v)" />
     }

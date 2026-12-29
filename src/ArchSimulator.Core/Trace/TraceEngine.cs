@@ -22,6 +22,9 @@ public sealed partial class TraceEngine(ArchIndex ix)
     private string _proto = "Tcp";
     private int _port;
 
+    /// <summary>El destino es un pod con su propio balanceador público.</summary>
+    private bool _published;
+
     public TraceEngine(Architecture a)
         : this(new ArchIndex(a)) { }
 
@@ -79,7 +82,7 @@ public sealed partial class TraceEngine(ArchIndex ix)
                 return path;
             }
             var n = ix.Node(id)!;
-            if (id != from && ix.Def(n)?.IsL7Proxy != true)
+            if (id != from && ix.Def(n)?.IsL7Proxy != true && n.Service != "trafficManager")
                 continue;
             foreach (var l in ix.LinksOf(n, LinkKind.Traffic).Where(l => l.From == id))
                 if (seen.Add(l.To))
@@ -94,9 +97,45 @@ public sealed partial class TraceEngine(ArchIndex ix)
     private void Run(Node from, Node to, bool identity)
     {
         var dst = ix.Host(to);
-        var src = ResolveSource(from);
-        if (src is null)
+        if (to.Service == "trafficManager")
+        {
+            var any = ix.LinksOf(to, LinkKind.Traffic).Any(l => l.From == to.Id);
+            Add(
+                "DNS",
+                any ? HopStatus.Pass : HopStatus.Fail,
+                any ? "Devuelve la dirección de uno de sus endpoints" : $"{to.Name} no tiene endpoints",
+                any
+                    ? "Traffic Manager solo responde DNS: el cliente se conecta después directamente al endpoint."
+                    : "Conéctalo con los servicios entre los que reparte.",
+                to.Id
+            );
+            Visit(to);
             return;
+        }
+        if (dst != to && ix.Host(from) == dst && ix.Def(to)?.Prop("exposure") is not null)
+        {
+            InsideHost(from, to, dst);
+            return;
+        }
+        _published = false;
+        var src = ResolveSource(from);
+        if (src is null || !Exposed(src, to))
+            return;
+        if (ix.Parent(dst) is { Service: "virtualHub" } hub)
+        {
+            var hybrid = from.Service == "onPremises" && dst.Service is "vpnGateway" or "expressRouteGateway";
+            Add(
+                "Ruta",
+                hybrid ? HopStatus.Pass : HopStatus.Fail,
+                hybrid ? $"Llega a {hub.Name}" : $"{dst.Name} no es un destino",
+                hybrid ? "Es la conexión híbrida de la Virtual WAN." : $"Está dentro de {hub.Name}: el tráfico lo atraviesa. Traza hasta el servicio final.",
+                dst.Id,
+                hub.Id
+            );
+            if (hybrid)
+                Visit(dst);
+            return;
+        }
         if (!ResolveDestination(src, dst, out var ip, out var pe))
             return;
 
@@ -122,7 +161,11 @@ public sealed partial class TraceEngine(ArchIndex ix)
             );
             Visit(dst);
         }
-        if (!CheckPort(dst))
+        if (dst.Service == "privateLinkService" && !Provider(dst))
+            return;
+        if (dst != to)
+            Visit(to);
+        if (!CheckPort(ix.Def(to)?.Prop("listenPorts") is not null ? to : dst))
             return;
         if (!CheckEncryption(from, to))
             return;
@@ -132,8 +175,100 @@ public sealed partial class TraceEngine(ArchIndex ix)
             CheckReturn(src, target, pe is not null);
     }
 
+    /// <summary>Entre pods del mismo clúster, o entre aplicaciones del mismo entorno, el tráfico no sale de él.</summary>
+    private void InsideHost(Node from, Node to, Node host)
+    {
+        var aks = host.Service == "aks";
+        var policy = host.Get("networkPolicy");
+        if (!aks && to.Get("exposure") == "none")
+        {
+            Add(
+                "Publicación",
+                HopStatus.Fail,
+                $"{to.Name} no tiene entrada",
+                "Actívala, al menos como interna, para que otras aplicaciones lleguen a ella.",
+                to.Id
+            );
+            return;
+        }
+        Add(
+            "Ruta",
+            HopStatus.Pass,
+            $"Dentro de {host.Name}",
+            !aks ? "El tráfico no sale del entorno de Container Apps."
+                : policy is null or "none" ? "El tráfico no sale del clúster y ninguna network policy lo filtra."
+                : $"El tráfico no sale del clúster. Las network policies ({policy}) no están en el diagrama: se supone que lo permiten.",
+            host.Id
+        );
+        Visit(host);
+        Visit(to);
+        if (CheckPort(ix.Def(to)?.Prop("listenPorts") is not null ? to : host))
+            CheckEncryption(from, to);
+    }
+
+    /// <summary>¿Publica la carga su puerto fuera del clúster o del entorno?</summary>
+    private bool Exposed(Source src, Node to)
+    {
+        // Fuera de su plataforma no se ejecuta: lo explica la resolución del destino.
+        if (ix.Def(to)?.Prop("exposure") is null || ix.Host(to) == to)
+            return true;
+        var host = ix.Host(to);
+        var outside = src.Origin is Origin.Internet or Origin.AzurePublic;
+        switch (to.Get("exposure"))
+        {
+            case null:
+                return Missing("Publicación", to, "exposure", $"No se ha declarado desde dónde se alcanza {to.Name}.");
+            case "public" or "external":
+                _published = to.Service == "pod";
+                Add("Publicación", HopStatus.Pass, $"{to.Name} admite tráfico de fuera de {host.Name}", "", to.Id);
+                return true;
+            case "internalLoadBalancer" when !outside:
+                Add("Publicación", HopStatus.Pass, $"{to.Name} tiene un balanceador interno", "Se alcanza desde la red privada.", to.Id);
+                return true;
+            case "internalLoadBalancer":
+                Add("Publicación", HopStatus.Fail, "Balanceador interno", $"{to.Name} solo se alcanza desde la red privada.", to.Id);
+                return false;
+            default:
+                Add(
+                    "Publicación",
+                    HopStatus.Fail,
+                    $"{to.Name} no se publica fuera de {host.Name}",
+                    "Cambia su publicación o llega a través de otra carga que sí se publique.",
+                    to.Id
+                );
+                return false;
+        }
+    }
+
+    /// <summary>Lado del proveedor de un Private Link Service.</summary>
+    private bool Provider(Node dst)
+    {
+        var lb = ix.Linked(dst, LinkKind.Association, "loadBalancer").FirstOrDefault();
+        Add(
+            "Private Link Service",
+            lb is null ? HopStatus.Fail : HopStatus.Pass,
+            lb is null ? $"{dst.Name} no publica nada" : $"{dst.Name} entrega a {lb.Name}",
+            lb is null ? "Asócialo a un Load Balancer Standard." : "El destino ve la IP NAT del servicio, no la del consumidor.",
+            lb is null ? [dst.Id] : [dst.Id, lb.Id]
+        );
+        if (lb is not null)
+            Visit(lb);
+        return lb is not null;
+    }
+
     private Source? ResolveSource(Node from)
     {
+        if (from.Service == "trafficManager")
+        {
+            Add(
+                "Origen",
+                HopStatus.Info,
+                "El cliente se conecta directamente",
+                $"{from.Name} solo le ha dado la dirección. Se supone un cliente en Internet.",
+                from.Id
+            );
+            return new(from, Origin.Internet, null, null, null, false);
+        }
         if (from.Service == "internet" || from.Service == "externalApi")
             return new(from, Origin.Internet, null, null, null, false);
         if (from.Service == "onPremises")
@@ -148,7 +283,7 @@ public sealed partial class TraceEngine(ArchIndex ix)
         subnet ??= ix.IntegrationSubnet(from);
         if (subnet is null)
         {
-            if (ix.Def(from)?.Placement == Placement.Injected)
+            if (ix.Def(ix.Host(from))?.Placement == Placement.Injected)
             {
                 Add(
                     "Origen",
@@ -173,7 +308,7 @@ public sealed partial class TraceEngine(ArchIndex ix)
             Missing("Origen", subnet, "prefix", $"La subnet {subnet.Name} no tiene un prefijo válido.");
             return null;
         }
-        var ip = integrated ? p.Base + 5 : ix.IpOf(from);
+        var ip = integrated ? p.Base + 5 : ix.IpOf(ix.Host(from));
         if (ip is null)
         {
             Missing("Origen", from, "ip", "No quedan direcciones libres en la subnet.");
@@ -214,6 +349,11 @@ public sealed partial class TraceEngine(ArchIndex ix)
             return;
         }
         var back = Routing.Select(ix, ds, sip);
+        if (back?.NextHop == "VirtualHub" && statefuls.All(a => ix.Ancestor(a, "virtualHub") is not null))
+        {
+            Add("Retorno", HopStatus.Pass, "Respuesta por Virtual WAN", $"{ds.Name}: {back.Text}", ds.Id);
+            return;
+        }
         var via = back is { NextHop: "VirtualAppliance" } ? ix.Of(ArchIndex.Appliances).FirstOrDefault(n => ix.IpOf(n) == back.Ip) : null;
         if (statefuls.Count == 0 && via is null && back is { NextHop: not ("None" or "Internet") })
         {

@@ -12,15 +12,16 @@ public static class LinkRules
     {
         var (f, t) = (from.Service, to.Service);
         bool Either(string s) => f == s || t == s;
-        var container =
-            ServiceCatalog.Find(f)?.IsContainer == true && f != "foundryAccount" || ServiceCatalog.Find(t)?.IsContainer == true && t != "foundryAccount";
+        var container = ServiceCatalog.Find(f)?.IsGroup == true || ServiceCatalog.Find(t)?.IsGroup == true;
         return kind switch
         {
-            LinkKind.Peering => f == "vnet" && t == "vnet" ? null : "el peering une dos VNets.",
+            LinkKind.Peering => f is "vnet" && t is "vnet" or "virtualHub" || f is "virtualHub" && t is "vnet"
+                ? null
+                : "une dos VNets, o una VNet con un hub de Virtual WAN.",
             LinkKind.VnetIntegration => t == "subnet" && ServiceCatalog.Find(f)?.CanIntegrate == true
                 ? null
                 : "va de un servicio con integración de VNet a una subnet.",
-            LinkKind.PrivateEndpoint => f == "privateEndpoint" && ServiceCatalog.Find(t) is { PrivateDnsZones.Length: > 0 }
+            LinkKind.PrivateEndpoint => f == "privateEndpoint" && (t == "privateLinkService" || ServiceCatalog.Find(t) is { PrivateDnsZones.Length: > 0 })
                 ? null
                 : "va de un private endpoint a un servicio compatible con Private Link.",
             LinkKind.DnsLink => Either("privateDnsZone") && (Either("vnet") || Either("privateEndpoint"))
@@ -39,7 +40,11 @@ public static class LinkRules
                     ? t == "vnet"
                         ? null
                         : "DDoS Protection se asocia a una VNet."
-                    : null,
+                    : f == "privateLinkService"
+                        ? t == "loadBalancer"
+                            ? null
+                            : "Private Link Service se asocia al Load Balancer que publica."
+                        : null,
             _ => null,
         };
     }
@@ -60,7 +65,10 @@ public static class LinkRules
             LinkKind.Association,
         };
         var ok = order.Where(k => Error(k, from, to) is null).ToList();
-        if (from.Service is "nsg" or "routeTable" or "natGateway" or "ddosProtection" or "managedIdentity" || to.Service == "managedIdentity")
+        if (
+            from.Service is "nsg" or "routeTable" or "natGateway" or "ddosProtection" or "managedIdentity" or "privateLinkService"
+            || to.Service == "managedIdentity"
+        )
             ok = [.. ok.OrderBy(k => k != LinkKind.Association)];
         if (from.Service == "managedIdentity" && to.Service is not ("vm" or "appService"))
             ok = [.. ok.OrderBy(k => k != LinkKind.Rbac)];

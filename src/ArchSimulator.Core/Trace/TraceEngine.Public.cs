@@ -45,6 +45,29 @@ public sealed partial class TraceEngine
         var def = ix.Def(dst);
         if (def?.Prop("publicNetworkAccess") is null)
             return true;
+        if (dst.Get("publicNetworkAccess") is "disabled" or "selected" && ix.Lists(src.Node, "managedPrivateEndpoints", dst))
+        {
+            if (src.Node.Service == "dataFactory" && src.Node.Get("managedVnet") != "true")
+            {
+                Add(
+                    "Firewall del servicio",
+                    HopStatus.Fail,
+                    "Falta la red gestionada",
+                    $"{src.Node.Name} solo admite managed private endpoints con su red gestionada activa.",
+                    src.Node.Id
+                );
+                return false;
+            }
+            Add(
+                "Firewall del servicio",
+                HopStatus.Pass,
+                "Managed private endpoint",
+                $"{src.Node.Name} llega por un private endpoint de su red gestionada. Hay que aprobarlo en {dst.Name}.",
+                src.Node.Id,
+                dst.Id
+            );
+            return true;
+        }
         switch (dst.Get("publicNetworkAccess"))
         {
             case null:
@@ -142,6 +165,31 @@ public sealed partial class TraceEngine
                 udr!.Id
             );
             return !none;
+        }
+        if (
+            route is null
+            && udr?.Get("bgpPropagation") != "disabled"
+            && ix.HubOf(ix.Vnet(subnet)) is { } wan
+            && wan.Hub.Get("routingIntent") is "internet" or "both"
+        )
+        {
+            Visit(wan.Hub);
+            if (ix.Children(wan.Hub).FirstOrDefault(n => n.Service == "azureFirewall") is not { } secured)
+            {
+                Add("Virtual WAN", HopStatus.Fail, "Routing intent sin firewall", $"{wan.Hub.Name} envía Internet a un firewall que no existe.", wan.Hub.Id);
+                return false;
+            }
+            Add(
+                "Ruta",
+                HopStatus.Pass,
+                $"{subnet.Name}: 0.0.0.0/0 VirtualHub ({wan.Hub.Name})",
+                $"El hub desvía Internet a {secured.Name}.",
+                subnet.Id,
+                wan.Hub.Id
+            );
+            Visit(secured);
+            egress = secured.Id;
+            return FirewallAllows(src, secured, dst, null);
         }
         if (ix.Associated(subnet, "natGateway") is { } nat)
         {

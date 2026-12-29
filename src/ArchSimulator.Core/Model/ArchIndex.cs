@@ -8,9 +8,10 @@ namespace ArchSimulator.Core.Model;
 [SuppressMessage("Performance", "CA1822", Justification = "Todas las consultas se hacen igual, a través del índice.")]
 public sealed class ArchIndex
 {
-    /// <summary>Servicios que pueden ser el siguiente salto de una ruta.</summary>
     /// <summary>Servicios que Static Web Apps puede enlazar como API.</summary>
-    public static readonly string[] StaticWebAppApis = ["functionApp", "appService", "containerApps", "apim", "aiGateway"];
+    public static readonly string[] StaticWebAppApis = ["functionApp", "appService", "containerApps", "containerApp", "apim", "aiGateway"];
+
+    /// <summary>Servicios que pueden ser el siguiente salto de una ruta.</summary>
     public static readonly string[] Appliances = ["azureFirewall", "vm", "vmss", "loadBalancer"];
 
     private readonly Dictionary<string, Node> _nodes;
@@ -86,8 +87,46 @@ public sealed class ArchIndex
 
     public IEnumerable<Node> Descendants(Node n) => Arch.Nodes.Where(c => Ancestors(c).Any(a => a.Id == n.Id));
 
-    /// <summary>Recurso que expone el endpoint de red: los modelos, proyectos y agentes usan el de su cuenta.</summary>
-    public Node Host(Node n) => n.Service is "foundryProject" or "foundryModel" or "agentService" && Parent(n) is { Service: "foundryAccount" } a ? a : n;
+    /// <summary>Recurso que expone el endpoint de red: un modelo usa el de su cuenta; un pod, el de su clúster.</summary>
+    public Node Host(Node n) => Parent(n) is { } p && Def(p)?.IsHost == true ? p : n;
+
+    private static readonly string[] AppProps = ["instances", "identity", "secrets", "httpsOnly", "healthCheck"];
+
+    /// <summary>Un entorno de Container Apps con aplicaciones dentro deja en ellas lo que es de cada una.</summary>
+    public bool Applies(Node n, string key) => Applies(n, key, Children(n).Any(), Parent(n)?.Service);
+
+    public static bool Applies(Node n, string key, IReadOnlyCollection<Node> all) =>
+        Applies(n, key, all.Any(c => c.Parent == n.Id), all.FirstOrDefault(p => p.Id == n.Parent)?.Service);
+
+    private static bool Applies(Node n, string key, bool hasChildren, string? parent) =>
+        n.Service switch
+        {
+            "containerApps" => !AppProps.Contains(key) || !hasChildren,
+            // En un hub de Virtual WAN, los gateways son siempre activo-activo y se miden en unidades de escala.
+            "vpnGateway" or "expressRouteGateway" => key is not ("sku" or "zoneRedundant" or "activeActive") || parent != "virtualHub",
+            _ => true,
+        };
+
+    /// <summary>Hub de Virtual WAN al que está conectada la VNet.</summary>
+    public (Node Hub, Link Link)? HubOf(Node? vnet)
+    {
+        if (vnet is null)
+            return null;
+        foreach (var l in LinksOf(vnet, LinkKind.Peering))
+            if (Node(l.From == vnet.Id ? l.To : l.From) is { Service: "virtualHub" } hub)
+                return (hub, l);
+        return null;
+    }
+
+    /// <summary>Hubs que se alcanzan entre sí: los de la misma Virtual WAN.</summary>
+    public IEnumerable<Node> HubsWith(Node hub) =>
+        Ancestor(hub, "virtualWan") is { } wan ? Of("virtualHub").Where(h => Ancestor(h, "virtualWan") == wan) : [hub];
+
+    /// <summary>Elementos nombrados en una lista separada por comas.</summary>
+    public bool Lists(Node n, string key, Node wanted) =>
+        (n.Get(key) ?? "")
+            .Split([',', ';', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Any(x => x == wanted.Id || x.Equals(wanted.Name, StringComparison.OrdinalIgnoreCase));
 
     public Node? IntegrationSubnet(Node n) =>
         Linked(n, LinkKind.VnetIntegration, "subnet").FirstOrDefault()

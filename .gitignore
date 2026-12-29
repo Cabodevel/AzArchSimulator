@@ -489,4 +489,7 @@ $RECYCLE.BIN/
 .playwright-mcp/
 .claude/settings.local.json
 src/ArchSimulator.Shared/wwwroot/icons/*.svg
+# Propios: Microsoft no publica icono para estos.
+!src/ArchSimulator.Shared/wwwroot/icons/pod.svg
+!src/ArchSimulator.Shared/wwwroot/icons/fabric.svg
 data/

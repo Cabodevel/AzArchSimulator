@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using ArchSimulator.Core.Catalog;
 
 namespace ArchSimulator.Core.Model;
 
@@ -54,6 +55,10 @@ public static class ArchJson
                 p = parent.Parent;
             }
         }
+        // Lo que hay dentro tiene que verse.
+        foreach (var n in a.Nodes)
+            if (n.Parent is { } p && ServiceCatalog.Find(ids[p].Service)?.Expandable == true)
+                ids[p].Open = true;
         return a;
     }
 }

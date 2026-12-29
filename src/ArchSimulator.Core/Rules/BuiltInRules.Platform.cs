@@ -239,6 +239,9 @@ public static partial class BuiltInRules
             ix =>
                 Evaluator
                     .Workload(ix)
+                    // Lo que se ejecuta dentro de una plataforma ya está relacionado con ella.
+                    .Where(n => ix.Def(n)!.Id is not ("pod" or "containerApp") || ix.Host(n) == n)
+                    .Where(n => ix.Parent(n)?.Service != "virtualHub")
                     .Where(n => ix.Def(n)!.Placement is Placement.Injected or Placement.Paas or Placement.None && !ix.Children(n).Any())
                     .Select(n => When(ix.LinksOf(n).Any(), $"{n.Name} no se relaciona con nada.", n))
         );

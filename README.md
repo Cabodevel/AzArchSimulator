@@ -12,7 +12,7 @@ Un «Packet Tracer» para Azure: dibujas una arquitectura, trazas el tráfico sa
 
 ## Qué hace
 
-- **Dibuja** con 60 elementos de Azure, incluidos sus contenedores: suscripción, resource group, VNet y subnet.
+- **Dibuja** con 81 elementos de Azure, incluidos sus contenedores: suscripción, resource group, VNet, subnet y hub de Virtual WAN. Dentro de AKS y de Container Apps puedes colocar los pods y las aplicaciones que ejecutan.
 - **Traza el tráfico** entre dos elementos: DNS, NSG, rutas, peering, firewall, private endpoint, puerto, cifrado, identidad y retorno. Si no llega, dice en qué salto se corta y por qué.
 - **Valida el diseño** con reglas de seguridad, fiabilidad, operación, rendimiento y coste, basadas en Well-Architected y Landing Zones, incluida la seguridad de agentes de IA. Muchos fallos se arreglan con un clic.
 - **Relaciona los gaps** con ISO 27001, ENS, NIS2 y DORA, de forma orientativa, y descarga un informe.
@@ -77,14 +77,16 @@ En Windows, las dos versiones comparten los proyectos, guardados en `%LOCALAPPDA
 |---|---|
 | Colocar un servicio | Elígelo en la paleta y haz clic en el lienzo. Arrástralo dentro o fuera de una VNet o subnet. |
 | Conectar | Selecciona un icono y arrastra su punto lateral hasta otro. Desde un contenedor, arrastra con Mayús. |
+| Ver qué ejecuta AKS o Container Apps | Suelta un pod o una container app encima, o usa «Añadir» en «Propiedades». Vacíos, se pueden mostrar como icono. |
 | Cambiar el tamaño | Arrastra la esquina inferior derecha del elemento seleccionado. |
 | Modificar una línea | Selecciónala y arrastra sus extremos o los puntos pequeños para curvarla. Doble clic quita una curva. |
 | Dar formato al texto | En «Propiedades», para iconos, contenedores y líneas. Puedes copiarlo a todos los de su clase. |
 | Anotar | Primer grupo de la paleta. Doble clic para escribir. La punta de un globo o flecha sigue al icono donde la sueltes. |
+| Ordenar, copiar o eliminar | Botón derecho sobre el elemento: traer al frente, enviar al fondo, copiar, pegar y eliminar. |
 | Hacer otra versión | «Guardar como». La original no cambia. |
 | Exportar | Imagen PNG, código Bicep o Terraform, o archivo JSON del proyecto. |
 
-Atajos sobre el lienzo: `Ctrl+Z` deshace, `Ctrl+Y` rehace, `Ctrl+D` duplica una anotación, `Supr` elimina, las flechas mueven y `Esc` cancela.
+Atajos sobre el lienzo: `Ctrl+Z` deshace, `Ctrl+Y` rehace, `Ctrl+C` y `Ctrl+V` copian y pegan un elemento con su contenido, `Ctrl+D` duplica una anotación, `Supr` elimina, las flechas mueven y `Esc` cancela.
 
 Un trazo discontinuo en un servicio significa que falta un dato, y un dato sin declarar nunca cuenta como correcto.
 

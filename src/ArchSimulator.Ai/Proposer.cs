@@ -190,7 +190,7 @@ public static partial class Proposer
         foreach (var a in p.Add.Where(a => !Found(a.Quote)))
         {
             a.Quote = "";
-            if (ServiceCatalog.Find(a.Service) is { IsContainer: false })
+            if (ServiceCatalog.Find(a.Service) is { IsGroup: false })
                 p.Assumptions.Add($"{(string.IsNullOrWhiteSpace(a.Name) ? a.Id : a.Name)}: el modelo no ha citado un fragmento del documento que lo respalde.");
         }
         foreach (var c in p.Connect)
