@@ -211,6 +211,8 @@ public sealed partial class LocalIacRunner(Func<IacToolPaths> tools, string cach
             {
                 Environment = new Dictionary<string, string?>
                 {
+                    // Terraform busca «az» por su cuenta.
+                    ["PATH"] = string.Join(Path.PathSeparator, LocalProcess.SearchPath()),
                     ["TF_PLUGIN_CACHE_DIR"] = cacheDir,
                     ["TF_PLUGIN_CACHE_MAY_BREAK_DEPENDENCY_LOCK_FILE"] = "true",
                     ["TF_IN_AUTOMATION"] = "true",

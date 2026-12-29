@@ -204,4 +204,11 @@ public sealed class IacRunnerTests : IDisposable
         Assert.Equal("Tarda demasiado.", e.Message);
         Assert.True(clock.Elapsed < TimeSpan.FromSeconds(15));
     }
+
+    [Fact]
+    public void Las_carpetas_del_PATH_se_juntan_sin_repetir()
+    {
+        var sep = Path.PathSeparator;
+        Assert.Equal(["/a", "/b c", "/d"], LocalProcess.Folders($"/a{sep}{sep}\"/b c\"{sep}", null, $"/a{sep} /d"));
+    }
 }

@@ -26,7 +26,7 @@
         <summary>Comprobar el código en este equipo</summary>
         @if (!installed)
         {
-            <p>Para compilar el código, instala @name y vuelve a abrir la aplicación. <a href="@(_format == IacFormat.Bicep ? "https://learn.microsoft.com/azure/azure-resource-manager/bicep/install" : "https://developer.hashicorp.com/terraform/install")" target="_blank" rel="noopener">Cómo instalar @name</a></p>
+            <p>No se encuentra @name en el PATH. Instálalo y vuelve a abrir esta ventana. <a href="@(_format == IacFormat.Bicep ? "https://learn.microsoft.com/azure/azure-resource-manager/bicep/install" : "https://developer.hashicorp.com/terraform/install")" target="_blank" rel="noopener">Cómo instalar @name</a></p>
         }
         else
         {

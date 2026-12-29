@@ -27,8 +27,23 @@ public static class LocalProcess
         return SearchPath().Concat(extraDirs).Where(Path.IsPathFullyQualified).Select(d => Path.Join(d, file)).FirstOrDefault(File.Exists);
     }
 
+    /// <summary>
+    /// Carpetas del PATH. En Windows se añade el guardado en el sistema: el heredado es el de quien abrió la aplicación
+    /// y no incluye lo instalado después.
+    /// </summary>
     public static IEnumerable<string> SearchPath() =>
-        (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries);
+        Folders(
+            Environment.GetEnvironmentVariable("PATH"),
+            Environment.GetEnvironmentVariable("PATH", EnvironmentVariableTarget.Machine),
+            Environment.GetEnvironmentVariable("PATH", EnvironmentVariableTarget.User)
+        );
+
+    public static IEnumerable<string> Folders(params string?[] paths) =>
+        paths
+            .SelectMany(p => (p ?? "").Split(Path.PathSeparator))
+            .Select(d => d.Trim().Trim('"'))
+            .Where(d => d.Length > 0)
+            .Distinct(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
 
     public static async Task<ProcessResult> RunAsync(ProcessSpec spec, CancellationToken ct)
     {
