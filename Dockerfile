@@ -1,5 +1,5 @@
 # Antes de construir: scripts/Get-AzureIcons.ps1 (los iconos oficiales no están en el repositorio)
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /repo
 COPY src/ArchSimulator.Core src/ArchSimulator.Core
 COPY src/ArchSimulator.Ai src/ArchSimulator.Ai
