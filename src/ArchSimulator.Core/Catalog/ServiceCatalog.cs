@@ -17,6 +17,7 @@ public static class ServiceCatalog
 
     private static PropDef Lines(string k, string l, string h) => new(k, l, PropType.Lines, null, h);
 
+    private static readonly PropDef Os = E("os", "Sistema operativo", "linux", "windows");
     private static readonly PropDef Zr = B("zoneRedundant", "Redundancia de zona");
     private static readonly PropDef Pub = E("publicNetworkAccess", "Acceso público", "disabled", "selected", "enabled");
     private static readonly PropDef Nets = T(
@@ -267,6 +268,7 @@ public static class ServiceCatalog
             Parents = ["subnet"],
             Props =
             [
+                Os,
                 T("sku", "Tamaño"),
                 I("zones", "Número de zonas usadas"),
                 Instances,
@@ -289,6 +291,7 @@ public static class ServiceCatalog
             Parents = ["subnet"],
             Props =
             [
+                Os,
                 T("sku", "Tamaño"),
                 I("zones", "Número de zonas usadas"),
                 Instances,
@@ -339,6 +342,7 @@ public static class ServiceCatalog
             PublicSuffix = "azurewebsites.net",
             Props =
             [
+                Os,
                 T("sku", "Plan", "Ejemplo: P1v4"),
                 Zr,
                 Instances,
@@ -364,7 +368,18 @@ public static class ServiceCatalog
             Ports = [("Tcp", 443)],
             PrivateDnsZones = ["privatelink.azurewebsites.net"],
             PublicSuffix = "azurewebsites.net",
-            Props = [E("sku", "Plan", "FlexConsumption", "Premium", "Dedicated", "Consumption"), Zr, Pub, Nets, Mi, Secrets, Tls, B("httpsOnly", "Solo HTTPS")],
+            Props =
+            [
+                Os,
+                E("sku", "Plan", "FlexConsumption", "Premium", "Dedicated", "Consumption"),
+                Zr,
+                Pub,
+                Nets,
+                Mi,
+                Secrets,
+                Tls,
+                B("httpsOnly", "Solo HTTPS"),
+            ],
             LearnUrl = L + "azure-functions/functions-overview",
         },
         new("containerApps", "Azure Container Apps", Computo, Paas)

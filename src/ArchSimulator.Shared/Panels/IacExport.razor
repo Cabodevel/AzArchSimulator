@@ -1,0 +1,208 @@
+@implements IDisposable
+@inject IIacRunner Runner
+@inject IJSRuntime Js
+<h3>Infraestructura como código</h3>
+<div class="field"><label for="iac-format">Formato</label><select id="iac-format" value="@_format" @onchange="ChangeFormat" disabled="@_busy"><option value="@IacFormat.Bicep">Bicep</option><option value="@IacFormat.Terraform">Terraform (AzureRM)</option></select></div>
+<p data-iac="summary">@Count(_code.Resources, "recurso generado", "recursos generados"), @Count(_code.Params.Count(p => p.Required), "dato por rellenar", "datos por rellenar") y @Count(_code.Of(IacNoteKind.NotGenerated).Count(), "elemento sin generar", "elementos sin generar").</p>
+@if (State.Report.Verdict == Verdict.NoApta) { <p class="error">El diseño no es apto. El código reproduce sus fallos, y PENDIENTE.md los enumera.</p> }
+@if (_code.Notes.Count > 0)
+{
+    <details class="settings">
+        <summary>Qué queda pendiente</summary>
+        @foreach (var g in _code.Notes.Where(n => n.Kind is IacNoteKind.NotGenerated or IacNoteKind.Partial).GroupBy(n => n.Kind))
+        {
+            <h4>@(g.Key == IacNoteKind.NotGenerated ? "Elementos sin generar" : "Declarado y no generado")</h4>
+            <ul class="plain">@foreach (var n in g) { <li><strong>@n.Element</strong>: @n.Text</li> }</ul>
+        }
+        <p class="hint">PENDIENTE.md tiene la lista completa, con los datos que faltan y los nombres que cambian.</p>
+    </details>
+}
+<div class="actions"><button type="button" class="primary" @onclick="Download">Descargar proyecto</button></div>
+@if (_tools is { } t)
+{
+    var installed = _format == IacFormat.Bicep ? t.Bicep : t.Terraform;
+    var name = _format == IacFormat.Bicep ? "Bicep" : "Terraform";
+    <details class="settings">
+        <summary>Comprobar el código en este equipo</summary>
+        @if (!installed)
+        {
+            <p>No se encuentra @name en el PATH. Instálalo y vuelve a abrir esta ventana. <a href="@(_format == IacFormat.Bicep ? "https://learn.microsoft.com/azure/azure-resource-manager/bicep/install" : "https://developer.hashicorp.com/terraform/install")" target="_blank" rel="noopener">Cómo instalar @name</a></p>
+        }
+        else
+        {
+            <div class="actions"><button type="button" disabled="@_busy" @onclick="Compile">Compilar</button></div>
+            @if (_format == IacFormat.Terraform) { <p class="hint">La primera vez descarga el proveedor de AzureRM y tarda más.</p> }
+            <h4>Probar en Azure</h4>
+            @if (!t.AzureCli)
+            {
+                <p>Necesita Azure CLI con la sesión iniciada. <a href="https://learn.microsoft.com/cli/azure/install-azure-cli" target="_blank" rel="noopener">Cómo instalar Azure CLI</a></p>
+            }
+            else
+            {
+                <p>Simula el despliegue en un resource group que ya exista. No crea, cambia ni borra nada.</p>
+                <div class="field"><label for="iac-group">Resource group</label><input id="iac-group" maxlength="90" autocomplete="off" spellcheck="false" value="@_group" @oninput="ChangeGroup" disabled="@_busy" /></div>
+                @if (_target is null)
+                {
+                    <div class="actions"><button type="button" disabled="@(_busy || string.IsNullOrWhiteSpace(_group))" @onclick="FindTarget">Buscar resource group</button></div>
+                }
+                else
+                {
+                    <dl class="target">
+                        <dt>Cuenta</dt><dd>@_target.User</dd>
+                        <dt>Suscripción</dt><dd>@_target.Subscription (@_target.SubscriptionId)</dd>
+                        <dt>Resource group</dt><dd>@_target.ResourceGroup, en @_target.Location</dd>
+                    </dl>
+                    @foreach (var p in Asked)
+                    {
+                        var id = "iac-" + p.Name;
+                        <div class="field" @key="p.Name"><label for="@id">@p.Description</label>
+                            @if (p.Allowed is { Length: > 0 } allowed)
+                            {
+                                <select id="@id" value="@Value(p)" @onchange="e => _values[p.Name] = Text(e)" disabled="@_busy"><option value="">Elige un valor</option>@foreach (var a in allowed) { <option value="@a">@a</option> }</select>
+                            }
+                            else { <input id="@id" autocomplete="off" inputmode="@(p.Number ? "numeric" : null)" value="@Value(p)" @oninput="e => _values[p.Name] = Text(e)" disabled="@_busy" /> }
+                        </div>
+                    }
+                    <p class="hint">Todo se simula dentro de ese grupo. Para los secretos se usan valores desechables.</p>
+                    <div class="actions"><button type="button" disabled="@(_busy || Asked.Any(p => Value(p).Trim().Length == 0))" @onclick="Preview">Simular el despliegue</button></div>
+                }
+            }
+        }
+        @if (_busy) { <p role="status">@_doing <button type="button" class="quiet" @onclick="Cancel">Cancelar</button></p> }
+        @if (_error is not null) { <p class="error" role="alert">@_error</p> }
+        @if (_result is { } r)
+        {
+            <p class="@(r.Ok ? "ok" : "error")" role="status">@_resultTitle</p>
+            <pre class="run-output" tabindex="0" aria-label="Salida de la comprobación">@r.Output</pre>
+        }
+    </details>
+}
+
+@code {
+    [Parameter, EditorRequired] public required EditorState State { get; set; }
+    [Parameter, EditorRequired] public required string Stem { get; set; }
+
+    private IacFormat _format = IacFormat.Bicep;
+    private IacResult _code = null!;
+    private IacResult? _test;
+    private IacTools? _tools;
+    private IacTarget? _target;
+    private IacRun? _result;
+    private readonly Dictionary<string, string> _values = [];
+    private string _group = "";
+    private string _doing = "";
+    private string _resultTitle = "";
+    private string? _error;
+    private bool _busy;
+    private CancellationTokenSource? _stop;
+
+    /// <summary>Lo que hay que preguntar para la prueba. El grupo, la suscripción y los secretos los pone el comprobador.</summary>
+    private IEnumerable<IacParam> Asked =>
+        (_test ??= IacExporter.Export(State.Arch, new(_format, SingleGroup: true))).Params.Where(p =>
+            p.Required && !p.Secure && p.Name is not ("resource_group_name" or "suscripcion_id")
+        );
+
+    protected override async Task OnInitializedAsync()
+    {
+        Generate();
+        try
+        {
+            _tools = await Runner.ToolsAsync();
+        }
+        catch (Exception e) when (e is UserFacingException or HttpRequestException)
+        {
+            // Sin comprobador se puede descargar igual.
+        }
+    }
+
+    private void Generate()
+    {
+        _code = IacExporter.Export(State.Arch, new(_format), State.Report);
+        _test = null;
+        _result = null;
+        _error = null;
+    }
+
+    private void ChangeFormat(ChangeEventArgs e)
+    {
+        _format = Enum.Parse<IacFormat>(Text(e));
+        Generate();
+    }
+
+    private void ChangeGroup(ChangeEventArgs e)
+    {
+        _group = Text(e);
+        _target = null;
+        _result = null;
+    }
+
+    private static string Text(ChangeEventArgs e) => e.Value?.ToString() ?? "";
+
+    private static string Count(int n, string one, string many) => $"{n} {(n == 1 ? one : many)}";
+
+    private string Value(IacParam p) => _values.GetValueOrDefault(p.Name) ?? (p.Name == "location" ? _target?.Location : null) ?? "";
+
+    private async Task Download()
+    {
+        await using var mod = await Js.InvokeAsync<IJSObjectReference>("import", "./_content/ArchSimulator.Shared/arch.js");
+        await mod.InvokeVoidAsync("download", $"{Stem}-{_format.ToString().ToLowerInvariant()}.zip", "application/zip", _code.Zip());
+    }
+
+    private Task Compile() =>
+        Run(
+            "Compilando…",
+            async ct =>
+            {
+                _result = await Runner.CompileAsync(new(_format, State.Arch), ct);
+                _resultTitle = _result.Ok ? "El código compila." : "El código no compila.";
+            }
+        );
+
+    private Task FindTarget() => Run("Buscando el resource group…", async ct => _target = await Runner.TargetAsync(_group, ct));
+
+    private Task Preview() =>
+        Run(
+            "Simulando el despliegue. Puede tardar unos minutos.",
+            async ct =>
+            {
+                var values = Asked.ToDictionary(p => p.Name, Value);
+                _result = await Runner.PreviewAsync(new(_format, State.Arch, _target!.ResourceGroup, _target.SubscriptionId, values), ct);
+                _resultTitle = _result.Ok ? "La simulación termina sin errores. No se ha desplegado nada." : "La simulación ha fallado. No se ha desplegado nada.";
+            }
+        );
+
+    private async Task Run(string doing, Func<CancellationToken, Task> work)
+    {
+        _busy = true;
+        _doing = doing;
+        _error = null;
+        _result = null;
+        using var stop = _stop = new();
+        try
+        {
+            await work(stop.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            _error = "Comprobación cancelada.";
+        }
+        catch (UserFacingException e)
+        {
+            _error = e.Message;
+        }
+        catch (HttpRequestException)
+        {
+            _error = "No hay conexión con el servidor de la aplicación.";
+        }
+        finally
+        {
+            _busy = false;
+            _stop = null;
+        }
+    }
+
+    private void Cancel() => _stop?.Cancel();
+
+    /// <summary>Al cerrar el diálogo se detiene lo que esté en marcha.</summary>
+    public void Dispose() => _stop?.Cancel();
+}

@@ -57,7 +57,7 @@
     <div class="actions"><button type="button" class="quiet" @onclick="Close">Cerrar</button></div>
 </dialog>
 
-<dialog @ref="_export" class="sheet">
+<dialog @ref="_export" class="sheet" @onclose="() => _iac = false">
     <h2>Exportar</h2>
     <h3>Imagen del diagrama</h3>
     <p>Sale el diagrama completo, con las capas que tengas visibles.</p>
@@ -66,6 +66,7 @@
     <div class="field"><label for="ex-scale">Resolución</label><select id="ex-scale" @bind="_scale"><option value="1">Normal</option><option value="2">Alta (x2)</option><option value="4">Muy alta (x4)</option></select></div>
     @if (_exportError is not null) { <p class="error" role="alert">@_exportError</p> }
     <div class="actions"><button type="button" class="primary" disabled="@_exporting" @onclick="ExportImage">Descargar imagen PNG</button></div>
+    @if (_iac) { <IacExport State="State" Stem="@FileStem" /> }
     <h3>Archivo del proyecto</h3>
     <p>Para abrir el diseño en otro equipo y seguir editándolo.</p>
     <div class="actions"><button type="button" @onclick="ExportFile">Descargar archivo JSON</button><button type="button" class="quiet" @onclick="CloseExport">Cerrar</button></div>

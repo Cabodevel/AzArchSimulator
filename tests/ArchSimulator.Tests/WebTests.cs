@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.DataProtection.KeyManagement;
 using Microsoft.AspNetCore.DataProtection.Repositories;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Protocols;
@@ -101,6 +102,19 @@ public sealed class WebTests : IDisposable
             c.DefaultRequestHeaders.Add(h, v);
             Assert.Equal(HttpStatusCode.Forbidden, (await c.GetAsync("/api/projects")).StatusCode);
         }
+    }
+
+    [Fact]
+    public async Task Comprobar_el_codigo_solo_existe_en_local()
+    {
+        using var local = new App(b => b.UseSetting("DataDir", _dir.FullName));
+        Assert.Equal(HttpStatusCode.OK, (await Client(local).GetAsync("/api/iac/tools")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Client(local, false).GetAsync("/api/iac/tools")).StatusCode);
+        using var azure = Azure();
+        Assert.Null(azure.Services.GetService<IIacRunner>());
+        Assert.DoesNotContain(azure.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>(), e =>
+            e.RoutePattern.RawText!.Contains("iac")
+        );
     }
 
     [Fact]

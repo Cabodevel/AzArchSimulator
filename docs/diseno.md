@@ -3,6 +3,7 @@
 > - Colocación automática en C# en lugar de elkjs.
 > - El proyecto MAUI se llama `src/ArchSimulator`, no `.App`.
 > - La interfaz se prueba con Playwright en web y Windows; no hay tests de bUnit.
+> - Exportar a Bicep y Terraform se añadió en la versión 1.1.0.
 
 # ArchSimulator: simulador y validador de arquitecturas Azure
 
@@ -22,7 +23,7 @@ Hoy una arquitectura Azure se dibuja en Visio o draw.io, donde nada comprueba si
 - .NET 10 (LTS), compilado con el SDK 11 que ya tienes, donde están instaladas las cargas de MAUI.
 - Interfaz y reglas en español; nombres de servicios en inglés.
 - Documentos: DOCX, PDF con texto, Markdown y TXT. Las imágenes incrustadas no se interpretan y la app lo avisa.
-- Fuera de alcance: compilar y publicar en móvil, generar Bicep/Terraform de lo diseñado, leer una suscripción real, costes y coedición en tiempo real.
+- Fuera de alcance: compilar y publicar en móvil, leer una suscripción real, costes y coedición en tiempo real.
 
 ## Enfoque
 

@@ -6,7 +6,7 @@ using ArchSimulator.Core.Model;
 
 namespace ArchSimulator.Web.Client;
 
-public sealed class HttpServices(HttpClient http) : IProjectStore, IAiGateway
+public sealed class HttpServices(HttpClient http) : IProjectStore, IAiGateway, IIacRunner
 {
     public async Task<IReadOnlyList<ProjectInfo>> ListAsync(CancellationToken ct = default) => await Get<List<ProjectInfo>>("api/projects", ct);
 
@@ -37,6 +37,21 @@ public sealed class HttpServices(HttpClient http) : IProjectStore, IAiGateway
 
     public Task<AdviceResult> AdviseAsync(AdviceRequest request, CancellationToken ct = default) =>
         Post<AdviceResult>("api/ai/advise", JsonContent.Create(request, options: ArchJson.Options), ct);
+
+    public async Task<IacTools?> ToolsAsync(CancellationToken ct = default) =>
+        // La web desplegada en Azure no tiene esta API: no ejecuta herramientas en el servidor.
+        await Send(HttpMethod.Get, "api/iac/tools", null, ct, notFoundIsNull: true) is { } json
+            ? JsonSerializer.Deserialize<IacTools>(json, ArchJson.Options)
+            : null;
+
+    public Task<IacTarget> TargetAsync(string resourceGroup, CancellationToken ct = default) =>
+        Get<IacTarget>($"api/iac/target?resourceGroup={Uri.EscapeDataString(resourceGroup)}", ct);
+
+    public Task<IacRun> CompileAsync(IacCompileRequest request, CancellationToken ct = default) =>
+        Post<IacRun>("api/iac/compile", JsonContent.Create(request, options: ArchJson.Options), ct);
+
+    public Task<IacRun> PreviewAsync(IacPreviewRequest request, CancellationToken ct = default) =>
+        Post<IacRun>("api/iac/preview", JsonContent.Create(request, options: ArchJson.Options), ct);
 
     private async Task<T> Get<T>(string url, CancellationToken ct) =>
         JsonSerializer.Deserialize<T>((await Send(HttpMethod.Get, url, null, ct))!, ArchJson.Options)!;
