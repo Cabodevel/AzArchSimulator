@@ -108,12 +108,15 @@ public sealed class ArchIndex
         };
 
     /// <summary>Hub de Virtual WAN al que está conectada la VNet.</summary>
-    public (Node Hub, Link Link)? HubOf(Node? vnet) =>
-        vnet is null
-            ? null
-            : LinksOf(vnet, LinkKind.Peering)
-                .Select(l => ((Node, Link)?)(Node(l.From == vnet.Id ? l.To : l.From)!, l))
-                .FirstOrDefault(x => x!.Value.Item1.Service == "virtualHub");
+    public (Node Hub, Link Link)? HubOf(Node? vnet)
+    {
+        if (vnet is null)
+            return null;
+        foreach (var l in LinksOf(vnet, LinkKind.Peering))
+            if (Node(l.From == vnet.Id ? l.To : l.From) is { Service: "virtualHub" } hub)
+                return (hub, l);
+        return null;
+    }
 
     /// <summary>Hubs que se alcanzan entre sí: los de la misma Virtual WAN.</summary>
     public IEnumerable<Node> HubsWith(Node hub) =>

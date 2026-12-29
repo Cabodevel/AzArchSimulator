@@ -50,14 +50,16 @@ public static class Routing
         if (udr?.Get("bgpPropagation") != "disabled")
         {
             foreach (var (gw, link) in Gateways(ix, vnet))
-            foreach (var onprem in OnPremOf(ix, gw))
-                if (Cidr.TryParseList(onprem.Get("cidr"), out var list))
-                    foreach (var c in list)
-                        routes.Add(
-                            ix.Ancestor(gw, "virtualHub") is null
-                                ? new(c, RouteSource.Bgp, "VirtualNetworkGateway", null, gw, link, $"{c} VirtualNetworkGateway ({gw.Name})")
-                                : Hub(c, ix.HubOf(vnet)!.Value)
-                        );
+            {
+                foreach (var onprem in OnPremOf(ix, gw))
+                    if (Cidr.TryParseList(onprem.Get("cidr"), out var list))
+                        foreach (var c in list)
+                            routes.Add(
+                                ix.Ancestor(gw, "virtualHub") is null
+                                    ? new(c, RouteSource.Bgp, "VirtualNetworkGateway", null, gw, link, $"{c} VirtualNetworkGateway ({gw.Name})")
+                                    : Hub(c, ix.HubOf(vnet)!.Value)
+                            );
+            }
             // El router del hub anuncia las demás VNets de la Virtual WAN. El tipo Basic no lo hace.
             // https://learn.microsoft.com/azure/virtual-wan/virtual-wan-global-transit-network-architecture
             if (ix.HubOf(vnet) is { } own)
