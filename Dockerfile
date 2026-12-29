@@ -9,7 +9,7 @@ COPY src/ArchSimulator.Web src/ArchSimulator.Web
 COPY rules rules
 RUN dotnet publish src/ArchSimulator.Web -c Release -o /out
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0
+FROM mcr.microsoft.com/dotnet/aspnet:11.0
 WORKDIR /app
 COPY --from=build /out .
 USER $APP_UID
