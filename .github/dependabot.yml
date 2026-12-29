@@ -10,6 +10,8 @@ updates:
         update-types: [version-update:semver-major]
       - dependency-name: Microsoft.Bcl.*
         update-types: [version-update:semver-major]
+      - dependency-name: Microsoft.Maui.*
+        update-types: [version-update:semver-major]
       - dependency-name: Microsoft.Extensions.Logging.*
         update-types: [version-update:semver-major]
     groups:

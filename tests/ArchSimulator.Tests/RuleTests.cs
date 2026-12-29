@@ -280,8 +280,8 @@ public class RuleTests
             .Concat(
                 Breaks.Select(b =>
                 {
-                    var a = Templates.All.First(t => t.Id == (string)b[0]).Create();
-                    foreach (var op in ((string)b[1]).Split('|'))
+                    var a = Templates.All.First(t => t.Id == b.Data.Item1).Create();
+                    foreach (var op in b.Data.Item2.Split('|'))
                         Apply(a, op);
                     return a;
                 })
