@@ -9,7 +9,7 @@
 @implements IAsyncDisposable
 
 @* Antes que el lienzo: aria-busy depende de si quedan líneas por calcular. *@
-@{ Trace(); }
+@{ Trace(); Cuts(); }
 <div class="canvas-wrap @(State.IsArmed ? "is-armed" : "")">
     <svg @ref="_svg" class="canvas" tabindex="0" role="application" aria-busy="@(_tracing ? "true" : "false")" aria-label="Lienzo de la arquitectura"
          @onpointerdown="Down" @onpointermove="Move" @onpointerup="Up" @onpointercancel="Cancel" @ondblclick="DoubleClick" @oncontextmenu="OpenMenu" @oncontextmenu:preventDefault="true" @onkeydown="Key" @onwheel="Wheel" @onwheel:preventDefault="true">

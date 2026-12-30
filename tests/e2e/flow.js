@@ -496,6 +496,23 @@ async (page) => {
     const search = page.getByPlaceholder('Buscar servicio'); await search.click(); await page.keyboard.type('?'); await settle(); ok('al escribir, ? es solo un signo', await page.locator('dialog[open]').count() === 0 && await search.inputValue() === '?'); await search.fill('');
   }
 
+  // Disponibilidad y caídas
+  {
+    const panel = page.getByRole('region', { name: 'Disponibilidad' }), outage = page.getByRole('region', { name: 'Simular una caída' }), flow = page.locator('.flow-row', { hasText: 'sql-web' });
+    await bar('Nueva').click(); await settle(); await page.locator('.template', { hasText: 'Web zonal' }).click(); await settle(); await tab('Análisis'); await flow.waitFor();
+    ok('techo teórico de cada flujo', /^99,9\d* %/.test(await flow.locator('.gap-sev').innerText()) && await page.locator('.flow-row').count() === 2, await panel.innerText());
+    ok('advierte de que no es una previsión', (await panel.innerText()).includes('no una previsión'));
+    await page.getByLabel('Objetivo (% del tiempo)').fill('99.999'); await page.keyboard.press('Tab'); await settle(); await flow.locator('summary').click();
+    ok('compara con el objetivo', (await flow.innerText()).includes('No alcanza el objetivo') && await page.locator('.flow-row.is-fail').count() === 2, await flow.innerText());
+    await page.screenshot({ path: shots + '-disponibilidad.png' });
+    await page.getByLabel('Qué cae').selectOption('zone'); await settle(); ok('la redundancia de zona resiste', await outage.locator('.outcomes .is-pass').count() === 2, await outage.innerText());
+    await page.getByLabel('Qué cae').selectOption('service:sql'); await settle();
+    ok('si cae un servicio se corta su flujo', await outage.locator('.outcomes .is-fail').count() === 1 && await page.locator('.node.is-down[data-id="sql"]').count() === 1, await outage.innerText());
+    await page.getByLabel('Qué cae').selectOption('region:spaincentral'); await settle(); ok('si cae la región se cortan todos', await outage.locator('.outcomes .is-fail').count() === 2, await outage.innerText());
+    await outage.scrollIntoViewIfNeeded(); await page.screenshot({ path: shots + '-caida.png' });
+    await page.getByRole('button', { name: 'Terminar la simulación' }).click(); await settle(); ok('al terminar se quitan las marcas', await page.locator('.is-down').count() === 0);
+  }
+
   // Comparar versiones
   {
     const panel = page.locator('.compare'), mark = id => page.locator(`[data-id="${id}"]`).getAttribute('class').catch(() => '');
@@ -548,7 +565,7 @@ async (page) => {
         const d = new DOMParser().parseFromString(h, 'text/html'), i = new Image(); i.src = d.querySelector('img')?.src ?? ''; await i.decode().catch(() => {});
         return { width: i.naturalWidth, titles: d.querySelectorAll('h2').length, text: d.body.textContent };
       }, html);
-      ok('el documento lleva diagrama, secciones y decisión', shown.width > 500 && shown.titles === 10 && shown.text.includes('SQL en lugar de Cosmos DB') && shown.text.includes('snet-endpoints'), JSON.stringify({ ...shown, text: '' }));
+      ok('el documento lleva diagrama, secciones y decisión', shown.width > 500 && shown.titles === 11 && shown.text.includes('SQL en lugar de Cosmos DB') && shown.text.includes('snet-endpoints'), JSON.stringify({ ...shown, text: '' }));
     }
     ok('descarga el documento en Markdown', !!(await save('En Markdown (ZIP)'))?.suggestedFilename().endsWith('-diseno.zip'));
     await first.locator('summary').click(); await settle(); await first.getByRole('button', { name: 'Eliminar decisión' }).click(); await settle();

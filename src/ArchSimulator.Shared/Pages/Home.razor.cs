@@ -22,6 +22,7 @@ public sealed partial class Home
         (SidePanel.Properties, "Propiedades"),
         (SidePanel.Validation, "Validación"),
         (SidePanel.Network, "Red"),
+        (SidePanel.Analysis, "Análisis"),
         (SidePanel.Assistant, "Asistente"),
         (SidePanel.Rules, "Reglas"),
     ];
@@ -127,11 +128,11 @@ public sealed partial class Home
         _self?.Dispose();
     }
 
-    private FinderDialog _finder = default!;
+    private FinderDialog Finder { get; set; } = default!;
     private ElementReference _help;
 
     [JSInvokable]
-    public Task FindShortcut() => _finder.Show();
+    public Task FindShortcut() => Finder.Show();
 
     [JSInvokable]
     public Task HelpShortcut() => ShowHelp();
@@ -188,7 +189,11 @@ public sealed partial class Home
         {
             yield return Do(State.Tracing ? "Cerrar la traza" : "Trazar tráfico", ToggleTrace, words: "conexión ruta camino");
             foreach (var (panel, label) in Tabs)
-                yield return Do(label, () => Show(panel), words: "ver panel pestaña");
+                yield return Do(
+                    label,
+                    () => Show(panel),
+                    words: panel == SidePanel.Analysis ? "disponibilidad SLA SLO caída zona región simular" : "ver panel pestaña"
+                );
         }
         if (filled)
             yield return Do("Ajustar a la ventana", State.FitView, words: "zoom ver todo centrar");

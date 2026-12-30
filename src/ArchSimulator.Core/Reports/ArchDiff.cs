@@ -182,7 +182,7 @@ public sealed class ArchDiff
         foreach (var key in new[] { "criticality", "dataClassification", "primaryRegion" })
             Meta(key);
         fields.Compare("Región secundaria", was.SecondaryRegion, now.SecondaryRegion);
-        foreach (var key in new[] { "rtoHours", "rpoHours" })
+        foreach (var key in new[] { "rtoHours", "rpoHours", "targetSlo" })
             Meta(key);
         if (fields.Count > 0)
             Add(ChangeArea.Data, ChangeKind.Changed, null, "Datos de la arquitectura", fields);

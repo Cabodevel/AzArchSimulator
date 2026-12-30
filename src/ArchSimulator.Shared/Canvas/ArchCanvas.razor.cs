@@ -1,4 +1,5 @@
 using System.Globalization;
+using ArchSimulator.Core.Availability;
 using ArchSimulator.Core.Catalog;
 using ArchSimulator.Core.Model;
 using ArchSimulator.Core.Proposals;
@@ -150,6 +151,24 @@ public sealed partial class ArchCanvas
         return l.Kind == LinkKind.Traffic ? l.Get("port") : null;
     }
 
+    /// <summary>Conexiones por las que no pasa ningún flujo que siga en pie.</summary>
+    private HashSet<string> _cut = [];
+
+    private void Cuts()
+    {
+        var flows = State.Preview is null ? State.Outage?.Flows : null;
+        _cut = flows is null
+            ? []
+            :
+            [
+                .. flows
+                    .SelectMany(f => f.Flow.Links.Select(l => (l.Id, Down: f.Effect == Effect.Down || f.Instead is not null)))
+                    .GroupBy(x => x.Id)
+                    .Where(g => g.All(x => x.Down))
+                    .Select(g => g.Key),
+            ];
+    }
+
     private string Mark(string id)
     {
         if (State.Preview is { } p)
@@ -157,6 +176,16 @@ public sealed partial class ArchCanvas
                 : p.Changed.Contains(id) ? "is-changed"
                 : p.Removed.Contains(id) ? "is-removed"
                 : "";
+        if (State.Outage is { } o)
+            return o.Nodes.GetValueOrDefault(id)?.Effect switch
+            {
+                Effect.Down => "is-down",
+                Effect.Failover => "is-doubt",
+                // De lo que no interviene en ningún flujo no se duda: sería ruido.
+                Effect.Unknown when o.Flows.Any(f => f.Flow.Parts.Any(p => p.Node.Id == id)) => "is-doubt",
+                null when _cut.Contains(id) => "is-down",
+                _ => "",
+            };
         if (State.Trace.Count == 0)
             return "";
         var stop = State.Trace[^1].Hops.LastOrDefault(h => h.Status is HopStatus.Fail or HopStatus.Unknown);

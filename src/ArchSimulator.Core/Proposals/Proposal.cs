@@ -290,6 +290,9 @@ public static class ProposalApplier
             case "rpoHours" when D() is { } r:
                 m.RpoHours = r;
                 return null;
+            case "targetSlo" when D() is { } t and > 0 and <= 100:
+                m.TargetSlo = t;
+                return null;
             default:
                 return $"set meta.{op.Key}: propiedad o valor no válido.";
         }

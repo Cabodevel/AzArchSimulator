@@ -95,6 +95,9 @@ public sealed class ArchMetadata
     public string? DataClassification { get; set; }
     public double? RtoHours { get; set; }
     public double? RpoHours { get; set; }
+
+    /// <summary>Disponibilidad que se quiere alcanzar, en tanto por ciento.</summary>
+    public double? TargetSlo { get; set; }
 }
 
 public sealed class Node
