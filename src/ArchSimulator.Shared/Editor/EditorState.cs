@@ -44,6 +44,9 @@ public sealed partial class EditorState
     public Proposal? Pending { get; private set; }
     public SidePanel Panel { get; set; } = SidePanel.Properties;
 
+    /// <summary>Se están respondiendo las preguntas para preparar la red.</summary>
+    public bool Preparing { get; set; }
+
     /// <summary>Servicio de la paleta listo para colocarse.</summary>
     public string? Armed { get; private set; }
     public bool Tracing { get; set; }
@@ -105,6 +108,7 @@ public sealed partial class EditorState
         _outage = null;
         _prices = null;
         Pending = null;
+        Preparing = false;
         TraceFrom = TraceTo = "";
         DocumentVersion++;
         Evaluate();

@@ -1,8 +1,10 @@
 @if (State.Preview is { } pv && State.Pending is { } prop)
 {
+    var changes = pv.Added.Count + pv.Changed.Count + pv.Removed.Count;
     <section class="proposal">
         <h3>Propuesta</h3>
         <p>@prop.Summary</p>
+        <details class="all-changes" open="@(changes <= 12)"><summary>@(changes == 1 ? "Un cambio" : $"{changes} cambios")</summary>
         <ul class="diff">
             @foreach (var id in pv.Added) { <li class="add">Añade @Describe(pv.Result, id)</li> }
             @foreach (var id in pv.Changed)
@@ -16,6 +18,7 @@
             }
             @foreach (var id in pv.Removed) { <li class="del">Elimina @Describe(State.Arch, id)</li> }
         </ul>
+        </details>
         <ImpactNote Value="State.PreviewImpact" />
         @if (prop.Assumptions.Count > 0) { <h4>Supuestos</h4> <ul class="plain">@foreach (var s in prop.Assumptions) { <li>@s</li> }</ul> }
         @if (prop.Questions.Count > 0) { <h4>Preguntas abiertas</h4> <ul class="plain">@foreach (var s in prop.Questions) { <li>@s</li> }</ul> }

@@ -24,6 +24,13 @@ public sealed record NetworkAdvice(Node Node, string Pattern, string Url, IReadO
     public bool Complete => Steps.All(s => s.State == StepState.Done);
 }
 
+/// <summary>Qué parte del patrón se prepara.</summary>
+/// <param name="Endpoint">Dar entrada privada.</param>
+/// <param name="Close">Cerrar el acceso público si ya hay camino privado.</param>
+/// <param name="Exit">Definir por dónde sale a Internet lo que se integra.</param>
+/// <param name="Via">Tabla de rutas por la que sale. Null: la misma salida que el resto de la VNet.</param>
+internal sealed record NetworkScope(bool Endpoint = true, bool Close = true, bool Exit = true, string? Via = null);
+
 /// <summary>Patrón de red que recomienda Microsoft para cada servicio, y los cambios que faltan para cumplirlo.</summary>
 public static class NetworkAdvisor
 {
@@ -63,6 +70,19 @@ public static class NetworkAdvisor
 
     private static NetworkAdvice? Advise(Architecture a, ArchIndex ix, Node n, string? vnetId)
     {
+        if (Build(a, ix, n, vnetId, new()) is not { } b)
+            return null;
+        var url = NetworkProfiles.All.GetValueOrDefault(n.Service, []).FirstOrDefault(m => b.Modes.Contains(m.Kind))?.Url
+            ?? L + "private-link/private-endpoint-overview";
+        return new(n, Pattern(b.Modes), url, b.Work.Steps, b.Work.WantsVnet ? b.Choices : [], b.Work.Finish());
+    }
+
+    /// <summary>Lo que falta para la parte pedida del patrón. Null si el servicio no tiene ninguno.</summary>
+    internal static (Proposal Changes, IReadOnlyList<NetworkStep> Steps)? Partial(ArchIndex ix, Node n, string? vnetId, NetworkScope scope) =>
+        Build(ix.Arch, ix, n, vnetId, scope) is { } b ? (b.Work.Changes, b.Work.Steps) : null;
+
+    private static (List<NetKind> Modes, Draft Work, List<Node> Choices)? Build(Architecture a, ArchIndex ix, Node n, string? vnetId, NetworkScope scope)
+    {
         if (ServiceCatalog.Find(n.Service) is not { } def)
             return null;
         var own = NetworkProfiles.All.GetValueOrDefault(n.Service, []);
@@ -78,18 +98,19 @@ public static class NetworkAdvisor
         var modes = PreferredModes(n, injected, needsVnet && !hosted, admitted).ToList();
         if (ix.IntegrationLink(n) is not null && !hosted && !modes.Contains(NetKind.Integration) && !injected)
             modes.Add(NetKind.Integration);
+        if (!scope.Endpoint)
+            modes.Remove(NetKind.PrivateEndpoint);
         if (modes.Count == 0)
             return null;
 
-        var work = new Draft(a, ix, n);
+        var work = new Draft(a, ix, n, scope);
         var (vnet, choices) = PickVnet(ix, n, vnetId);
         foreach (var mode in modes)
             if (mode == NetKind.PrivateEndpoint)
                 Inbound(work, vnet);
             else
                 Placement_(work, mode, vnet);
-        var url = own.FirstOrDefault(m => modes.Contains(m.Kind))?.Url ?? L + "private-link/private-endpoint-overview";
-        return new(n, Pattern(modes), url, work.Steps, work.WantsVnet ? choices : [], work.Finish());
+        return (modes, work, choices);
     }
 
     private static string Pattern(List<NetKind> modes) =>
@@ -112,6 +133,24 @@ public static class NetworkAdvisor
         return near.Count == 1 ? (near[0], [])
             : all.Count == 1 ? (all[0], [])
             : (null, near.Count > 1 ? near : all);
+    }
+
+    /// <summary>Conexiones que llegan antes del cambio y dejarían de hacerlo.</summary>
+    internal static List<string> Broken(Architecture before, Architecture after)
+    {
+        var ix = new ArchIndex(before);
+        var (now, then) = (new TraceEngine(ix), new TraceEngine(after));
+        return
+        [
+            .. before
+                .Links.Where(l => l.Kind == LinkKind.Traffic && ix.Node(l.From) is not null && ix.Node(l.To) is not null)
+                .Where(l => Worse(Try(now, l), Try(then, l)))
+                .Select(l => $"{ix.Node(l.From)!.Name} -> {ix.Node(l.To)!.Name}"),
+        ];
+        static TraceOutcome Try(TraceEngine e, Link l) => e.Trace(new(l.From, l.To, l.Get("protocol") ?? "Tcp", e.PortOf(l, 443))).Outcome;
+        // Si faltan datos no se sabe si hoy llega, pero cortarlo seguro sí es empeorar.
+        static bool Worse(TraceOutcome before, TraceOutcome after) =>
+            before == TraceOutcome.Allowed ? after != TraceOutcome.Allowed : before == TraceOutcome.Indeterminate && after == TraceOutcome.Blocked;
     }
 
     // ---- entrada
@@ -141,7 +180,7 @@ public static class NetworkAdvisor
             return;
         Dns(d, pe, peId, (pe is null ? vnet : ix.Vnet(pe))!);
 
-        if (ServiceCatalog.Find(n.Service)!.Prop("publicNetworkAccess") is null)
+        if (!d.Scope.Close || ServiceCatalog.Find(n.Service)!.Prop("publicNetworkAccess") is null)
             return;
         if (n.Get("publicNetworkAccess") == "disabled")
             d.Done("Acceso público cerrado", "Solo se entra por la red privada.");
@@ -170,7 +209,7 @@ public static class NetworkAdvisor
     {
         if (ix.PrivateEndpointTarget(pe) is not { } target || !PrivateLink(target))
             return null;
-        var d = new Draft(ix.Arch, ix, target);
+        var d = new Draft(ix.Arch, ix, target, new());
         Dns(d, pe, pe.Id, ix.Vnet(pe));
         if (d.Changes.IsEmpty)
             return null;
@@ -337,7 +376,8 @@ public static class NetworkAdvisor
             }
         }
         else if (
-            ServiceCatalog.Find(d.Node.Service)!.Placement != Placement.Injected
+            d.Scope.Exit
+            && ServiceCatalog.Find(d.Node.Service)!.Placement != Placement.Injected
             && d.Ix.Associated(subnet, "natGateway") is null
             && !Draft.Controlled(d.Ix, subnet)
         )
@@ -352,11 +392,12 @@ public static class NetworkAdvisor
     }
 
     /// <summary>Cambios en construcción para un servicio.</summary>
-    private sealed class Draft(Architecture arch, ArchIndex ix, Node node)
+    private sealed class Draft(Architecture arch, ArchIndex ix, Node node, NetworkScope scope)
     {
         private readonly HashSet<string> _ids = [.. arch.Nodes.Select(n => n.Id), .. arch.Links.Select(l => l.Id), .. arch.Annotations.Select(n => n.Id)];
         private readonly Dictionary<string, List<Cidr>> _taken = [];
 
+        public NetworkScope Scope => scope;
         public ArchIndex Ix => ix;
         public Node Node => node;
         public Proposal Changes { get; } = new();
@@ -445,8 +486,11 @@ public static class NetworkAdvisor
         /// <summary>La misma salida que el resto de la VNet: su tabla hacia el firewall o su NAT Gateway. Si no hay, un NAT Gateway nuevo.</summary>
         public void Egress(string subnet, Node vnet)
         {
+            if (!scope.Exit)
+                return;
             var peers = ix.Children(vnet).Where(s => s.Service == "subnet" && s.Id != subnet).ToList();
-            var via = peers.Where(s => Controlled(ix, s)).Select(s => ix.Associated(s, "routeTable")).FirstOrDefault()?.Id
+            var via = scope.Via
+                ?? peers.Where(s => Controlled(ix, s)).Select(s => ix.Associated(s, "routeTable")).FirstOrDefault()?.Id
                 ?? peers.Select(s => ix.Associated(s, "natGateway")).FirstOrDefault(x => x is not null)?.Id
                 ?? Changes.Add.FirstOrDefault(x => x.Service == "natGateway")?.Id;
             if (via is null)
@@ -470,21 +514,11 @@ public static class NetworkAdvisor
                         Add = Changes.Add,
                         Connect = Changes.Connect,
                         Set = set,
-                    }
+                    },
+                    arrange: false
                 )
                 .Result;
-            var (now, then) = (new TraceEngine(ix), new TraceEngine(after));
-            return
-            [
-                .. arch
-                    .Links.Where(l => l.Kind == LinkKind.Traffic && ix.Node(l.From) is not null && ix.Node(l.To) is not null)
-                    .Where(l => Worse(Try(now, l), Try(then, l)))
-                    .Select(l => $"{ix.Node(l.From)!.Name} -> {ix.Node(l.To)!.Name}"),
-            ];
-            static TraceOutcome Try(TraceEngine e, Link l) => e.Trace(new(l.From, l.To, l.Get("protocol") ?? "Tcp", e.PortOf(l, 443))).Outcome;
-            // Si faltan datos no se sabe si hoy llega, pero cortarlo seguro sí es empeorar.
-            static bool Worse(TraceOutcome before, TraceOutcome after) =>
-                before == TraceOutcome.Allowed ? after != TraceOutcome.Allowed : before == TraceOutcome.Indeterminate && after == TraceOutcome.Blocked;
+            return Broken(arch, after);
         }
 
         public Proposal? Finish()

@@ -211,6 +211,15 @@ public sealed partial class Home
             yield return Do("Ajustar a la ventana", State.FitView, words: "zoom ver todo centrar");
         if (filled && editable)
         {
+            yield return Do(
+                "Preparar la red",
+                () =>
+                {
+                    State.Preparing = true;
+                    Show(SidePanel.Network);
+                },
+                words: "vnet subnet private endpoint dns nsg reglas asistente"
+            );
             yield return Do("Ordenar", () => State.Mutate(a => AutoLayout.Arrange(a)), words: "recolocar distribuir");
             yield return Do(
                 State.Arch.CleanLines ? "Quitar las líneas limpias" : "Líneas limpias",

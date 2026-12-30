@@ -80,6 +80,7 @@ En Windows, las dos versiones comparten los proyectos, guardados en `%LOCALAPPDA
 | Encontrar algo | `Ctrl+K`: busca en el diagrama, en los servicios y en las acciones, sin importar tildes ni mayúsculas. |
 | Colocar un servicio | Elígelo en la paleta y haz clic en el lienzo. Arrástralo dentro o fuera de una VNet o subnet. |
 | Conectar | Selecciona un icono y arrastra su punto lateral hasta otro. Desde un contenedor, arrastra con Mayús. El sentido da igual: si se guarda al revés, la app le da la vuelta. Al conectar un private endpoint se crea su DNS privado; un solo «Deshacer» lo quita. |
+| Preparar toda la red | Panel «Red» o Ctrl+K: «Preparar la red» usa lo recomendado y «Elegir paso a paso» hace cinco preguntas. Las dos enseñan la propuesta antes de aplicarla. |
 | Saber qué le falta de red a un elemento | Selecciónalo: «Propiedades» empieza por lo que falta, con su botón. |
 | Ver qué ejecuta AKS o Container Apps | Suelta un pod o una container app encima, o usa «Añadir» en «Propiedades». Vacíos, se pueden mostrar como icono. |
 | Cambiar el tamaño | Selecciona el elemento y arrastra cualquiera de sus bordes o esquinas. «Usar este tamaño en todos los iconos» los iguala. |

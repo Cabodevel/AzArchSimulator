@@ -1,0 +1,161 @@
+@using ArchSimulator.Core.Abstractions
+@using ArchSimulator.Core.Cost
+@inject ICostEstimator Source
+@* Cinco preguntas con la respuesta recomendada marcada. El resultado es la misma propuesta que la del botón. *@
+<section class="wizard" aria-labelledby="wizard-title" @onkeydown="Key">
+    <p class="hint" role="status">Paso @(_step + 1) de @Titles.Length</p>
+    <h3 id="wizard-title" tabindex="-1" @ref="_title">@Titles[_step]</h3>
+    @switch (_step)
+    {
+        case 0:
+            <p>Lo que marques conserva su acceso público. Ya está marcado lo que parece una entrada desde Internet.</p>
+            @if (_services.Count == 0) { <p class="hint">Ningún servicio del diagrama admite entrada privada: no hay nada que elegir.</p> }
+            @foreach (var n in _services)
+            {
+                <label class="check"><input type="checkbox" checked="@_public.Contains(n.Id)" @onchange="e => Publish(n.Id, e.Value is true)" /> @n.Name</label>
+            }
+            break;
+        case 1:
+            <p>Cada uno recibe un private endpoint con su DNS. Su acceso público se cierra solo si nadie se queda sin camino.</p>
+            @if (Closed.Count == 0) { <p class="hint">No queda ninguno: todos se usan desde Internet.</p> }
+            @foreach (var n in Closed)
+            {
+                <label class="check"><input type="checkbox" checked="@_private.Contains(n.Id)" @onchange="e => Toggle(_private, n.Id, e.Value is true)" /> @n.Name</label>
+            }
+            break;
+        case 2:
+            <label class="check"><input type="radio" name="wizard-hub" checked="@(!_hub)" @onchange="() => _hub = false" /> @(_vnets == 0 ? "Una sola VNet" : "Las VNets que ya hay") (recomendado)</label>
+            <p class="hint">Lo más sencillo. Suficiente para una aplicación.</p>
+            <label class="check"><input type="radio" name="wizard-hub" checked="@_hub" @onchange="() => _hub = true" /> Una VNet central conectada con las demás</label>
+            <p class="hint">Para varias aplicaciones que comparten firewall, Bastion o conexión con la oficina. El tráfico entre VNets se cobra.</p>
+            break;
+        case 3:
+            @foreach (var (exit, name, text) in Exits)
+            {
+                <label class="check"><input type="radio" name="wizard-exit" checked="@(_exit == exit)" @onchange="() => _exit = exit" /> @name@(exit == _advised ? " (recomendado)" : "")</label>
+                <p class="hint">@text @(_prices.TryGetValue(exit, out var price) ? price : "")</p>
+            }
+            <button type="button" disabled="@(_busy || Region is null)" @onclick="Prices">@(_busy ? "Consultando precios…" : "Consultar precios")</button>
+            <p class="hint">@(Region is { } r ? $"Solo se envían el servicio y la región ({r})." : "Declara la región principal de la arquitectura para consultar precios.")</p>
+            @if (_error is not null) { <p class="error" role="alert">@_error</p> }
+            break;
+        default:
+            @if (_vnets > 0 && !_hub) { <p>Ya hay una VNet y su rango no se cambia. Puedes continuar.</p> }
+            else
+            {
+                <p>Las direcciones de la VNet nueva. El rango propuesto no se solapa con las redes del diagrama.</p>
+                <div class="field"><label for="wizard-range">Rango</label><input id="wizard-range" autocomplete="off" spellcheck="false" placeholder="Automático" @bind="_range" @bind:event="oninput" aria-describedby="wizard-range-error" /></div>
+                <p id="wizard-range-error" class="error" role="alert" hidden="@(RangeError is null)">@RangeError</p>
+                <p class="hint">Vacío: lo elige la app. Si conectas con tu oficina, usa uno que allí no exista.</p>
+            }
+            break;
+    }
+    <div class="actions">
+        @if (_step < Titles.Length - 1) { <button type="button" class="primary" @onclick="() => Go(1)">Siguiente</button> }
+        else { <button type="button" class="primary" disabled="@(RangeError is not null)" @onclick="Finish">Ver la propuesta</button> }
+        <button type="button" disabled="@(_step == 0)" @onclick="() => Go(-1)">Anterior</button>
+        <button type="button" class="quiet" @onclick="OnClose">Cancelar</button>
+    </div>
+</section>
+@code {
+    [CascadingParameter] public EditorState State { get; set; } = default!;
+    [Parameter] public EventCallback<NetworkChoices> OnDone { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private static readonly string[] Titles =
+        ["¿Qué se usa desde Internet?", "¿Qué servicios serán privados?", "¿Una VNet o varias?", "¿Por dónde se sale a Internet?", "¿Qué direcciones usar?"];
+
+    private static readonly (NetworkExit, string, string)[] Exits =
+    [
+        (NetworkExit.NatGateway, "NAT Gateway", "Sale todo con una dirección fija, sin filtrar destinos."),
+        (NetworkExit.Firewall, "Azure Firewall", "Solo sale a los destinos permitidos. Es bastante más caro."),
+        (NetworkExit.None, "Ninguna", "Sin coste, pero lo que esté en la red no podrá llamar a servicios de Internet ni descargar actualizaciones."),
+    ];
+
+    private ElementReference _title;
+    private int _step;
+    private bool _focus, _hub, _busy;
+    private int _vnets;
+    private List<Node> _services = [];
+    private readonly HashSet<string> _public = [], _private = [];
+    private NetworkExit _exit, _advised;
+    private string? _range, _error;
+    private readonly Dictionary<NetworkExit, string> _prices = [];
+
+    private List<Node> Closed => [.. _services.Where(n => !_public.Contains(n.Id))];
+    private string? RangeError => _vnets > 0 && !_hub || string.IsNullOrWhiteSpace(_range) ? null : NetworkPlanner.RangeError(State.Arch, _range);
+    private string? Region => State.Arch.Meta.PrimaryRegion?.Replace(" ", "", StringComparison.Ordinal).ToLowerInvariant() is { } r && CostCatalog.IsRegion(r) ? r : null;
+
+    protected override void OnInitialized()
+    {
+        var advised = NetworkPlanner.Recommended(State.Arch);
+        _services = NetworkPlanner.Candidates(State.Arch);
+        _private.UnionWith(advised.Private);
+        _public.UnionWith(_services.Select(n => n.Id).Where(id => !advised.Private.Contains(id)));
+        (_hub, _exit, _advised) = (advised.Hub, advised.Exit, advised.Exit);
+        _vnets = State.Arch.Nodes.Count(n => n.Service == "vnet");
+        _focus = true;
+    }
+
+    // El foco va al título para que un lector de pantalla anuncie cada pregunta.
+    protected override async Task OnAfterRenderAsync(bool first)
+    {
+        if (!_focus) return;
+        _focus = false;
+        await _title.FocusAsync();
+    }
+
+    private void Go(int by)
+    {
+        _step = Math.Clamp(_step + by, 0, Titles.Length - 1);
+        _focus = true;
+    }
+
+    private async Task Key(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape") await OnClose.InvokeAsync();
+    }
+
+    private static void Toggle(HashSet<string> set, string id, bool on)
+    {
+        if (on) set.Add(id);
+        else set.Remove(id);
+    }
+
+    private void Publish(string id, bool on)
+    {
+        Toggle(_public, id, on);
+        Toggle(_private, id, !on);
+    }
+
+    private Task Finish() =>
+        OnDone.InvokeAsync(new(_private.Where(id => !_public.Contains(id)).ToHashSet(), _hub, _exit, string.IsNullOrWhiteSpace(_range) ? null : _range.Trim()));
+
+    private async Task Prices()
+    {
+        (_busy, _error) = (true, null);
+        try
+        {
+            var sample = new Architecture { Meta = new() { PrimaryRegion = Region } };
+            sample.Nodes.Add(new() { Id = "nat", Service = "natGateway", Name = "nat", Props = { ["sku"] = "StandardV2" } });
+            sample.Nodes.Add(new() { Id = "afw", Service = "azureFirewall", Name = "afw", Props = { ["sku"] = "Standard" } });
+            var report = CostReport.Of(sample, await Source.PricesAsync(CostReport.Queries(sample)));
+            foreach (var (id, exit) in new[] { ("nat", NetworkExit.NatGateway), ("afw", NetworkExit.Firewall) })
+                _prices[exit] = report.Nodes.FirstOrDefault(n => n.Node.Id == id) is { Known: true } cost
+                    ? $"Unos {CostReport.Euros(cost.Amount)} al mes, más los datos que pasen."
+                    : "No se ha podido consultar su precio.";
+        }
+        catch (UserFacingException e)
+        {
+            _error = e.Message;
+        }
+        catch (HttpRequestException)
+        {
+            _error = "No hay conexión con el servidor de la aplicación.";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}
