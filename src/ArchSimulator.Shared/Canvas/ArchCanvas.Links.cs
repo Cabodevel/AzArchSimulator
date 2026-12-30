@@ -65,13 +65,10 @@ public partial class ArchCanvas
         _routesOf = now;
         // Al arrastrar, solo las líneas de lo que se mueve. Las demás se revisan al soltar.
         var mine = !dragging ? links : links.Where(l => Touches(l, _mode == Mode.Resize ? [_active!] : _moving)).ToList();
-        var steps = LinkRouter.Steps(A, mine).GetEnumerator();
-        // Un diagrama normal acaba en la primera tanda y no se ve ningún paso intermedio.
-        _tracing = Advance(steps);
-        if (_tracing)
-            _ = Continue(steps, now);
-        else
-            steps.Dispose();
+        var run = Run(mine, now);
+        // La primera tanda ya ha terminado: si ha fallado, que se sepa.
+        if (run.IsFaulted)
+            run.GetAwaiter().GetResult();
     }
 
     /// <summary>Calcula líneas durante una tanda. Devuelve si quedan más.</summary>
@@ -91,26 +88,26 @@ public partial class ArchCanvas
         return false;
     }
 
-    private async Task Continue(IEnumerator<(Link, List<P>?)> steps, int version)
+    /// <summary>
+    /// La primera tanda se hace antes de volver: un diagrama normal acaba en ella y no se ve ningún paso intermedio.
+    /// </summary>
+    private async Task Run(List<Link> links, int version)
     {
-        using (steps)
+        using var steps = LinkRouter.Steps(A, links).GetEnumerator();
+        _tracing = Advance(steps);
+        var painted = Stopwatch.StartNew();
+        while (_tracing)
         {
-            var more = true;
-            var painted = Stopwatch.StartNew();
-            while (more)
-            {
-                await Task.Delay(1);
-                // Ha cambiado el dibujo: ya hay otro cálculo en marcha.
-                if (version != _routesOf || _self is null)
-                    return;
-                more = Advance(steps);
-                _tracing = more;
-                // Pintar cuesta más que calcular una tanda: no hace falta hacerlo en todas.
-                if (more && painted.ElapsedMilliseconds < 400)
-                    continue;
-                StateHasChanged();
-                painted.Restart();
-            }
+            await Task.Delay(1);
+            // Ha cambiado el dibujo: ya hay otro cálculo en marcha.
+            if (version != _routesOf || _self is null)
+                return;
+            _tracing = Advance(steps);
+            // Pintar cuesta más que calcular una tanda: no hace falta hacerlo en todas.
+            if (_tracing && painted.ElapsedMilliseconds < 400)
+                continue;
+            StateHasChanged();
+            painted.Restart();
         }
     }
 

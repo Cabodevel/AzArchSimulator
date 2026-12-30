@@ -14,6 +14,7 @@ public enum NetState
     Unknown,
 }
 
+/// <summary>Respuesta a si un recurso admite un modo de red.</summary>
 /// <param name="Mode">Requisitos aplicables. Null si no se admite o si dependen de un plan sin declarar.</param>
 /// <param name="Allowed">Planes que lo admiten. Vacío si no depende del plan.</param>
 public sealed record NetAnswer(NetState State, NetMode? Mode, string[] Allowed);

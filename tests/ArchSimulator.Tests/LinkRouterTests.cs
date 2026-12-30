@@ -165,7 +165,10 @@ public class LinkRouterTests
     {
         var a = new Architecture();
         for (var i = 0; i < 150; i++)
-            a.Nodes.Add(At("n" + i, i % 15 * 152, i / 15 * 132));
+        {
+            var (row, column) = Math.DivRem(i, 15);
+            a.Nodes.Add(At("n" + i, column * 152d, row * 132d));
+        }
         for (var i = 0; i < 200; i++)
         {
             var (f, t) = (i * 37 % 150, (i * 53 + 11 + i / 150 * 7) % 150);

@@ -91,6 +91,7 @@ public static class Geometry
 
     public static void Move(Architecture a, Node n, double dx, double dy, IEnumerable<Annotation>? carried = null) => Move(a, [n], dx, dy, carried);
 
+    /// <summary>Mueve varios elementos con su contenido y las curvas de sus líneas.</summary>
     /// <param name="roots">Ninguno puede estar dentro de otro.</param>
     public static void Move(Architecture a, IEnumerable<Node> roots, double dx, double dy, IEnumerable<Annotation>? carried = null)
     {

@@ -16,6 +16,7 @@ public enum StepState
 
 public sealed record NetworkStep(string Title, StepState State, string Detail);
 
+/// <summary>Lo que recomienda Microsoft para un servicio y lo que ya cumple el diseño.</summary>
 /// <param name="Vnets">VNets entre las que elegir cuando no se deduce cuál. Vacío si no hace falta.</param>
 /// <param name="Proposal">Lo que falta, listo para revisar. Null si no hay nada que aplicar.</param>
 public sealed record NetworkAdvice(Node Node, string Pattern, string Url, IReadOnlyList<NetworkStep> Steps, IReadOnlyList<Node> Vnets, Proposal? Proposal)
@@ -241,7 +242,7 @@ public static class NetworkAdvisor
         if (current is not null)
         {
             d.Done(title, $"{n.Name} usa {current.Name}.");
-            if (answer.Mode is { RouteAllMatters: true } && link!.Get("routeAll") != "true")
+            if (link is not null && answer.Mode is { RouteAllMatters: true } && link.Get("routeAll") != "true")
             {
                 d.Set(link.Id, "routeAll", "true");
                 d.Miss(

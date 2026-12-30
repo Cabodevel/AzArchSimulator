@@ -4,6 +4,7 @@ using ArchSimulator.Core.Rules;
 
 namespace ArchSimulator.Core.Network;
 
+/// <summary>Una conexión de red con su estado.</summary>
 /// <param name="Link">La conexión. Null si es un servicio dentro de una subnet.</param>
 /// <param name="Status">Pass: funciona. Fail: falla. Unknown: faltan datos.</param>
 /// <param name="Problems">Fallos y datos pendientes de esta conexión, de más a menos grave.</param>

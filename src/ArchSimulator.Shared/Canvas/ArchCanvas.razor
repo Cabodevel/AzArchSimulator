@@ -27,8 +27,7 @@
                     <path d="@Path(legs)" marker-end="@(l.Kind is LinkKind.Peering or LinkKind.Association or LinkKind.DnsLink ? null : "url(#tip)")" />
                     @if (Caption(l) is { } caption)
                     {
-                        var mid = Middle(l, legs);
-                        <SvgText X="mid.X" Y="mid.Y - 5" Anchor="middle" Value="@caption" Style="@SvgText.Css(l.Text)" />
+                        <SvgText X="@Middle(l, legs).X" Y="@(Middle(l, legs).Y - 5)" Anchor="middle" Value="@caption" Style="@SvgText.Css(l.Text)" />
                     }
                 </g>
             }
