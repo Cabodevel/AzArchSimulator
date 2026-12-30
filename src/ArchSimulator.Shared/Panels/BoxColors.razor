@@ -1,0 +1,14 @@
+<fieldset class="text-format"><legend>Color del contenedor</legend>
+    <div class="format-row">
+        <label class="check">Fondo <input type="color" aria-label="Color de fondo" value="@(Box.Fill ?? (Box.Service == "vnet" ? "#d2e8e5" : "#ffffff"))" @onchange="e => State.SetColors(Box.Id, e.Value?.ToString(), Box.Stroke)" /></label>
+        <label class="check">Borde <input type="color" aria-label="Color del borde" value="@(Box.Stroke ?? (Box.Service is "vnet" or "subnet" ? "#0c7a72" : "#7d9499"))" @onchange="e => State.SetColors(Box.Id, Box.Fill, e.Value?.ToString())" /></label>
+    </div>
+    <div class="format-row">
+        <button type="button" class="quiet" @onclick="() => State.SpreadColors(Box.Id)">Usar en todos los de este tipo</button>
+        @if (Box.Fill is not null || Box.Stroke is not null) { <button type="button" class="quiet" @onclick="() => State.SetColors(Box.Id, null, null)">Quitar color</button> }
+    </div>
+</fieldset>
+@code {
+    [CascadingParameter] public EditorState State { get; set; } = default!;
+    [Parameter, EditorRequired] public Node Box { get; set; } = default!;
+}

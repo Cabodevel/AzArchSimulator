@@ -63,9 +63,9 @@ main { grid-area: main; display: flex; flex-direction: column; min-width: 0; min
 .is-armed .canvas { cursor: crosshair; }
 .grid-dot { fill: #b8c7c7; } .grid-line { fill: none; stroke: #c3d0d0; stroke-width: 1; vector-effect: non-scaling-stroke; } .tip { fill: context-stroke; }
 .canvas text { font-size: 12px; fill: var(--ink); }
-.box-frame { fill: #fff; fill-opacity: .42; stroke: #7d9499; }
-.box-vnet .box-frame { fill: #d2e8e5; fill-opacity: .7; stroke: var(--c-net); stroke-width: 1.5; }
-.box-subnet .box-frame { fill: #fff; fill-opacity: .85; stroke: var(--c-net); }
+.box-frame { fill: var(--box-fill, #fff); fill-opacity: var(--box-opacity, .42); stroke: var(--box-stroke, #7d9499); }
+.box-vnet .box-frame { fill: var(--box-fill, #d2e8e5); fill-opacity: var(--box-opacity, .7); stroke: var(--box-stroke, var(--c-net)); stroke-width: 1.5; }
+.box-subnet .box-frame { fill: var(--box-fill, #fff); fill-opacity: var(--box-opacity, .85); stroke: var(--box-stroke, var(--c-net)); }
 .box .box-title { font-weight: 600; } .canvas .box-detail, .canvas .node-detail { fill: var(--soft); font-size: 11px; }
 .node { cursor: pointer; } .node-hit { fill: transparent; }
 .node:hover .node-hit { stroke: #7d9499; } .is-selected .node-hit { fill: #fff; stroke: var(--signal); stroke-width: 2; } .is-selected .box-frame { stroke: var(--signal); stroke-width: 3; }

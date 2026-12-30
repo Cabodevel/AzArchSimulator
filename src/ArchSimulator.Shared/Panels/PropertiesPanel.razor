@@ -30,6 +30,7 @@ else if (State.SelectedNode is { } n)
     <div class="field"><label for="pn">Nombre</label><input id="pn" value="@n.Name" @onchange="e => Rename(n.Id, e.Value?.ToString())" /></div>
     <TextFormat Value="n.Text" Changed="t => State.SetText(n.Id, t)" Spread="() => State.SpreadText(n.Id)"
         SpreadLabel="@(AutoLayout.IsContainer(n) ? "Usar en todos los contenedores" : "Usar en todos los iconos")" />
+    @if (AutoLayout.IsContainer(n)) { <BoxColors Box="n" /> }
     @if (!AutoLayout.IsContainer(n)) { <div class="field"><button type="button" @onclick="() => State.SpreadSize(n.Id)">Usar este tamaño en todos los iconos</button></div> }
     @if (Scopes.Any() && def is { IsGroup: false } or { Id: "vnet" })
     {

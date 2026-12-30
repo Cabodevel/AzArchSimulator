@@ -147,7 +147,16 @@ public sealed class ArchDiff
             fields.Compare(ServiceCatalog.Find(n.Service)?.Props ?? [], n.Props, now.Props);
             if (fields.Count > 0)
                 Add(ChangeArea.Elements, ChangeKind.Changed, n.Id, Describe(now), fields);
-            else if (Far(n.X, now.X) || Far(n.Y, now.Y) || Far(n.W, now.W) || Far(n.H, now.H) || n.Open != now.Open || n.Text != now.Text)
+            else if (
+                Far(n.X, now.X)
+                || Far(n.Y, now.Y)
+                || Far(n.W, now.W)
+                || Far(n.H, now.H)
+                || n.Open != now.Open
+                || n.Text != now.Text
+                || n.Fill != now.Fill
+                || n.Stroke != now.Stroke
+            )
                 redrawn.Add(now.Name);
         }
     }

@@ -2,7 +2,7 @@
 @if (Container)
 {
     <g class="box box-@Service @(Selected ? "is-selected" : "") @Mark" transform="translate(@N(X) @N(Y))" data-id="@Id">
-        <rect class="box-frame" width="@N(W)" height="@N(H)" rx="@(Service == "subnet" ? 3 : 8)" />
+        <rect class="box-frame" width="@N(W)" height="@N(H)" rx="@(Service == "subnet" ? 3 : 8)" style="@FrameStyle" />
         <image href="@Icon" x="8" y="6" width="@N(T * 1.5)" height="@N(T * 1.5)" />
         <SvgText Class="box-title" X="14 + T * 1.5" Y="6 + T * 13 / 12" Value="@Name" Style="@TitleStyle" />
         @if (Detail is not null) { <SvgText Class="box-detail" X="W - 10" Y="6 + T * 13 / 12" Anchor="end" Value="@Detail" Style="@DetailStyle" /> }
@@ -40,11 +40,13 @@ else
     [Parameter] public int Level { get; set; }
     [Parameter] public string Mark { get; set; } = "";
     [Parameter] public TextStyle? Text { get; set; }
+    [Parameter] public string? BoxFill { get; set; }
+    [Parameter] public string? BoxStroke { get; set; }
 
-    private (string, string, string?, double, double, double, double, bool, bool, bool, int, string, TextStyle?) _last;
+    private (string, string, string?, double, double, double, double, bool, bool, bool, int, string, TextStyle?, string?, string?) _last;
     protected override bool ShouldRender()
     {
-        var now = (Id, Name, Detail, X, Y, W, H, Container, Selected, Handles, Level, Mark, Text);
+        var now = (Id, Name, Detail, X, Y, W, H, Container, Selected, Handles, Level, Mark, Text, BoxFill, BoxStroke);
         if (now.Equals(_last)) return false;
         _last = now;
         return true;
@@ -53,6 +55,8 @@ else
     private double T => Text?.Size ?? TextStyle.DefaultSize;
     private string Fill => Text?.Color is { } c ? $";fill:{c}" : "";
     private string? DetailStyle => Text is null ? null : $"font-size:{N(T * 11 / 12)}px{(Text.Italic ? ";font-style:italic" : "")}{Fill}";
+    // Variables y no «fill»: así la selección, las caídas y las marcas de cambio se ven por encima del color elegido.
+    private string? FrameStyle => BoxFill is null && BoxStroke is null ? null : (BoxFill is null ? "" : $"--box-fill:{BoxFill};--box-opacity:1;") + (BoxStroke is null ? "" : $"--box-stroke:{BoxStroke}");
     private string? TitleStyle => SvgText.Css(Text);
 
     private static string N(double v) => v.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
