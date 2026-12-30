@@ -22,7 +22,8 @@ public sealed partial class EditorState
     private readonly List<string> _undo = [],
         _redo = [];
     private Evaluator _evaluator = new();
-    private string _saved = "";
+    private string _saved = "",
+        _opened = "";
 
     public Architecture Arch { get; private set; } = new();
 
@@ -69,7 +70,20 @@ public sealed partial class EditorState
     public bool HideAnnotations { get; set; }
     public TextLayout Text { get; } = new();
     public bool IsEmpty => Arch.Nodes.Count == 0 && Arch.Annotations.Count == 0;
-    public bool Dirty => !IsEmpty && ArchJson.Serialize(Arch) != _saved;
+    public bool Dirty => Unsaved().Dirty;
+
+    /// <summary>Hay cambios hechos aquí que se perderían. Una plantilla recién abierta no está guardada, pero tampoco tiene nada que perder.</summary>
+    public bool HasWork => Unsaved().Work;
+
+    /// <summary><see cref="Dirty"/> y <see cref="HasWork"/> a la vez: comparar obliga a serializar el diseño entero.</summary>
+    public (bool Dirty, bool Work) Unsaved()
+    {
+        if (IsEmpty)
+            return (false, false);
+        var now = ArchJson.Serialize(Arch);
+        return (now != _saved, now != _saved && now != _opened);
+    }
+
     public IReadOnlyList<IRule> Rules => _evaluator.Rules;
 
     public void Notify() => Changed?.Invoke();
@@ -79,7 +93,8 @@ public sealed partial class EditorState
         Arch = a;
         _undo.Clear();
         _redo.Clear();
-        _saved = saved ? ArchJson.Serialize(a) : "";
+        _opened = ArchJson.Serialize(a);
+        _saved = saved ? _opened : "";
         SelectedId = null;
         Armed = null;
         ArmedAnnotation = null;
@@ -89,6 +104,16 @@ public sealed partial class EditorState
         TraceFrom = TraceTo = "";
         DocumentVersion++;
         Evaluate();
+    }
+
+    /// <summary>Abre unos cambios que no llegaron a guardarse.</summary>
+    /// <param name="saved">El proyecto tal como se guardó, si existe.</param>
+    public void Recover(Architecture draft, Architecture? saved)
+    {
+        Open(draft);
+        _opened = "";
+        _saved = saved is null ? "" : ArchJson.Serialize(saved);
+        Notify();
     }
 
     public void MarkSaved()

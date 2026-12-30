@@ -45,15 +45,26 @@ public static class Api
         );
         api.MapPut("/projects/{id}", async (string id, HttpRequest rq, IProjectStore s, CancellationToken ct) =>
         {
-            var a = ArchJson.Deserialize(await Text(rq, 10_000_000, ct));
-            if (a.Id != id)
-                throw new UserFacingException("El identificador no coincide.");
-            await s.SaveAsync(a, ct);
+            await s.SaveAsync(await Arch(id, rq, ct), ct);
             return Results.NoContent();
         });
         api.MapDelete("/projects/{id}", async (string id, IProjectStore s, CancellationToken ct) =>
         {
             await s.DeleteAsync(id, ct);
+            return Results.NoContent();
+        });
+        api.MapGet("/drafts", async (IProjectStore s, CancellationToken ct) => Json(await s.ListDraftsAsync(ct)));
+        api.MapGet("/drafts/{id}", async (string id, IProjectStore s, CancellationToken ct) =>
+            await s.LoadDraftAsync(id, ct) is { } a ? Json(a) : Results.NotFound()
+        );
+        api.MapPut("/drafts/{id}", async (string id, HttpRequest rq, IProjectStore s, CancellationToken ct) =>
+        {
+            await s.SaveDraftAsync(await Arch(id, rq, ct), ct);
+            return Results.NoContent();
+        });
+        api.MapDelete("/drafts/{id}", async (string id, IProjectStore s, CancellationToken ct) =>
+        {
+            await s.DeleteDraftAsync(id, ct);
             return Results.NoContent();
         });
         api.MapGet("/rules", async (IProjectStore s, CancellationToken ct) => Json(await s.LoadRulesAsync(ct)));
@@ -94,6 +105,12 @@ public static class Api
             );
         }
         return api;
+    }
+
+    private static async Task<Architecture> Arch(string id, HttpRequest rq, CancellationToken ct)
+    {
+        var a = ArchJson.Deserialize(await Text(rq, 10_000_000, ct));
+        return a.Id == id ? a : throw new UserFacingException("El identificador no coincide.");
     }
 
     private static bool SameOrigin(HttpRequest rq)

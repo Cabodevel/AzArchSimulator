@@ -9,11 +9,11 @@
     <header class="bar">
         <button type="button" class="icon" aria-label="Mostrar u ocultar servicios" title="Servicios" @onclick="() => _palette = !_palette">☰</button>
         <h1>@State.Arch.Name</h1>
-        <span class="save-state">@(State.Dirty ? "Sin guardar" : "")</span>
+        <span class="save-state @(_drafts.Failed ? "is-failed" : "")" role="status">@SaveState()</span>
         <nav aria-label="Archivo">
             <button type="button" @onclick="New">Nueva</button>
             <button type="button" @onclick="ShowOpen">Abrir</button>
-            <button type="button" @onclick="Save" disabled="@(State.IsEmpty)">Guardar</button>
+            <button type="button" @onclick="Save" disabled="@(State.IsEmpty)" title="Guardar (Ctrl+S)">Guardar</button>
             <button type="button" @onclick="ShowSaveAs" disabled="@(State.IsEmpty || State.Preview is not null)">Guardar como</button>
             <button type="button" @onclick="ShowExport" disabled="@(State.IsEmpty || State.Preview is not null)">Exportar</button>
             <button type="button" @onclick="State.Undo" disabled="@(!State.CanUndo)">Deshacer</button>
@@ -39,8 +39,16 @@
 </div>
 </CascadingValue>
 
+<dialog @ref="_recover" class="sheet">
+    <h2>Tienes cambios sin guardar</h2>
+    <p>La aplicación se cerró antes de guardarlos. Si los recuperas, el proyecto guardado no cambia hasta que pulses «Guardar».</p>
+    @Pending
+    <div class="actions"><button type="button" class="quiet" @onclick="CloseRecover">Decidir más tarde</button></div>
+</dialog>
+
 <dialog @ref="_open" class="sheet">
     <h2>Abrir arquitectura</h2>
+    @if (_unsaved.Count > 0) { <h3>Cambios sin guardar</h3> @Pending <h3>Guardadas</h3> }
     @if (_projects.Count == 0) { <p>Aún no has guardado ninguna.</p> }
     <ul class="projects">
         @foreach (var p in _projects)
@@ -81,3 +89,15 @@
         <div class="actions"><button type="submit" class="primary">Guardar nueva versión</button><button type="button" class="quiet" @onclick="CloseSaveAs">Cancelar</button></div>
     </form>
 </dialog>
+
+@code {
+    private RenderFragment Pending => @<ul class="projects">
+        @foreach (var d in _unsaved)
+        {
+            <li><span class="draft-name">@d.Name</span>
+                <span class="hint">@d.Modified.LocalDateTime.ToString("g")@(_projects.Any(p => p.Id == d.Id && p.Modified > d.Modified) ? ". Hay una versión guardada después" : "")</span>
+                <button type="button" @onclick="() => Recover(d.Id)">Recuperar</button>
+                <button type="button" class="quiet" @onclick="() => Discard(d.Id)">Descartar</button></li>
+        }
+    </ul>;
+}

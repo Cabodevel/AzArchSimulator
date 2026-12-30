@@ -25,7 +25,14 @@ public sealed partial class Home
     ];
     private readonly EditorState State = new();
     private IReadOnlyList<ProjectInfo> _projects = [];
-    private ElementReference _open;
+    private ElementReference _open,
+        _recover;
+    private IReadOnlyList<ProjectInfo> _unsaved = [];
+    private DraftKeeper _drafts = default!;
+    private DotNetObjectReference<Home>? _self;
+    private bool _work,
+        _guarded,
+        _ask;
     private IJSObjectReference? _mod;
     private bool _palette = true,
         _side = true;
@@ -35,18 +42,97 @@ public sealed partial class Home
     protected override async Task OnInitializedAsync()
     {
         State.Changed += Refresh;
+        _drafts = new(Store, State, TimeSpan.FromSeconds(2));
+        _drafts.Changed += Refresh;
         await Guard(async () => State.SetCustomRules(CustomRules.Parse(await Store.LoadRulesAsync()).Rules));
+        await Guard(LoadLists);
+        _ask = _unsaved.Count > 0;
+        // El primer dibujo puede haber ocurrido durante la espera.
+        await AskRecover();
+    }
+
+    private async Task LoadLists()
+    {
+        _projects = await Store.ListAsync();
+        // El del diseño abierto no está pendiente: es lo que se ve en pantalla.
+        _unsaved = [.. (await Store.ListDraftsAsync()).Where(d => d.Id != State.Arch.Id)];
+    }
+
+    private async Task AskRecover()
+    {
+        if (!_ask || _mod is null)
+            return;
+        _ask = false;
+        StateHasChanged();
+        await _mod.InvokeVoidAsync("showDialog", _recover);
+    }
+
+    private async Task CloseRecover() => await _mod!.InvokeVoidAsync("closeDialog", _recover);
+
+    private Task Recover(string id) =>
+        Guard(async () =>
+        {
+            var draft = await Store.LoadDraftAsync(id) ?? throw new UserFacingException("Esos cambios ya no existen.");
+            State.Recover(draft, await Store.LoadAsync(id));
+            _drafts.Adopt(id);
+            _message = $"Recuperados los cambios de «{draft.Name}». Aún no están guardados.";
+            await CloseRecover();
+            await Close();
+        });
+
+    private Task Discard(string id) =>
+        Guard(async () =>
+        {
+            await Store.DeleteDraftAsync(id);
+            await LoadLists();
+            if (_unsaved.Count == 0)
+                await CloseRecover();
+        });
+
+    /// <summary>Se llama una vez en cada dibujo, y deja anotado si hay que avisar al cerrar.</summary>
+    private string SaveState()
+    {
+        (var dirty, _work) = State.Unsaved();
+        return State.IsEmpty ? ""
+            : _drafts.Failed ? "No se ha podido guardar el borrador"
+            : dirty ? "Sin guardar"
+            : "Guardado";
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (firstRender)
+        {
             _mod = await Js.InvokeAsync<IJSObjectReference>("import", "./_content/ArchSimulator.Shared/arch.js");
+            _self = DotNetObjectReference.Create(this);
+            await _mod.InvokeVoidAsync("saveKey", _self);
+            await AskRecover();
+        }
+        if (_mod is not null && _work != _guarded)
+        {
+            _guarded = !_guarded;
+            await _mod.InvokeVoidAsync("guardClose", _guarded);
+        }
     }
 
     private void Refresh() => InvokeAsync(StateHasChanged);
 
-    public void Dispose() => State.Changed -= Refresh;
+    public void Dispose()
+    {
+        State.Changed -= Refresh;
+        _drafts.Changed -= Refresh;
+        _drafts.Dispose();
+        _self?.Dispose();
+    }
+
+    [JSInvokable]
+    public async Task SaveShortcut()
+    {
+        if (State.IsEmpty)
+            return;
+        await Save();
+        StateHasChanged();
+    }
 
     private void Show(SidePanel p)
     {
@@ -75,6 +161,7 @@ public sealed partial class Home
         {
             await Store.SaveAsync(State.Arch);
             State.MarkSaved();
+            await _drafts.FlushAsync();
             _message = $"«{State.Arch.Name}» guardada.";
         });
 
@@ -83,7 +170,7 @@ public sealed partial class Home
         if (State.Dirty && !await Js.InvokeAsync<bool>("confirm", "Hay cambios sin guardar. ¿Abrir otra arquitectura y perderlos?"))
             return;
         _confirm = null;
-        await Guard(async () => _projects = await Store.ListAsync());
+        await Guard(LoadLists);
         await _mod!.InvokeVoidAsync("showDialog", _open);
     }
 
@@ -100,7 +187,8 @@ public sealed partial class Home
         Guard(async () =>
         {
             await Store.DeleteAsync(id);
-            _projects = await Store.ListAsync();
+            await Store.DeleteDraftAsync(id);
+            await LoadLists();
         });
 
     private Task Import(InputFileChangeEventArgs e) =>

@@ -96,5 +96,20 @@ export function download(name, type, data) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
+/** Ctrl+S en cualquier parte. Antes sale del campo activo: lo que se está escribiendo también cuenta. */
+export function saveKey(net) {
+  addEventListener("keydown", e => {
+    if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== "s") return;
+    e.preventDefault();
+    if (e.repeat || document.querySelector("dialog[open]")) return;
+    const field = document.activeElement;
+    field?.blur?.();
+    if (field?.isConnected) field.focus?.({ preventScroll: true });
+    net.invokeMethodAsync("SaveShortcut").catch(() => {});
+  });
+}
+const ask = e => e.preventDefault();
+/** Con cambios sin guardar, el navegador pregunta antes de cerrar la página. */
+export function guardClose(on) { (on ? addEventListener : removeEventListener)("beforeunload", ask); }
 export function showDialog(el) { if (!el.open) el.showModal(); }
 export function closeDialog(el) { el.close(); }

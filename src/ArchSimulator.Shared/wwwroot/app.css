@@ -38,7 +38,7 @@ textarea { resize: vertical; } textarea.code, textarea[wrap=off] { font: 12.5px/
 .no-palette .palette, .no-side .side { display: none; }
 .bar { grid-area: bar; display: flex; align-items: center; gap: 10px; padding: 0 12px; background: var(--ink); color: #fff; min-width: 0; }
 .bar h1 { font-size: 17px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 60px; }
-.save-state { color: #b7cbcf; font-size: 12.5px; white-space: nowrap; }
+.save-state { color: #b7cbcf; font-size: 12.5px; white-space: nowrap; } .save-state.is-failed { color: #ffc9a3; } .draft-name { font-weight: 600; }
 .bar nav { display: flex; margin-left: auto; }
 .bar button { background: none; color: #fff; border-color: transparent; white-space: nowrap; }
 .bar button:hover:not(:disabled) { background: #2a4a55; } .bar button:disabled { color: #8ea5ab; }
