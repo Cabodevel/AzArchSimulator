@@ -74,6 +74,10 @@
     <div class="field"><label for="ex-scale">Resolución</label><select id="ex-scale" @bind="_scale"><option value="1">Normal</option><option value="2">Alta (x2)</option><option value="4">Muy alta (x4)</option></select></div>
     @if (_exportError is not null) { <p class="error" role="alert">@_exportError</p> }
     <div class="actions"><button type="button" class="primary" disabled="@_exporting" @onclick="ExportImage">Descargar imagen PNG</button></div>
+    <h3>Documento de diseño</h3>
+    <p>Diagrama, inventario, direcciones, flujos, requisitos, decisiones, riesgos y pendientes. El HTML es un solo archivo y se imprime a PDF desde el navegador.</p>
+    @if (_documentError is not null) { <p class="error" role="alert">@_documentError</p> }
+    <div class="actions"><button type="button" disabled="@_exporting" @onclick="() => ExportDocument(true)">Descargar documento HTML</button><button type="button" disabled="@_exporting" @onclick="() => ExportDocument(false)">En Markdown (ZIP)</button></div>
     @if (_iac) { <IacExport State="State" Stem="@FileStem" /> }
     <h3>Archivo del proyecto</h3>
     <p>Para abrir el diseño en otro equipo y seguir editándolo.</p>

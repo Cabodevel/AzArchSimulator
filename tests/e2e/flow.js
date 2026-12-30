@@ -429,7 +429,7 @@ async (page) => {
     const prop = async (id, label, value) => { await clickNode(id); await tab('Propiedades'); await page.getByLabel(label, { exact: true }).selectOption(value); await settle(); };
     await bar('Nueva').click(); await settle(); await page.locator('.template', { hasText: 'Web zonal' }).click(); await settle(); await tab('Validación');
     ok('sin gaps graves no hay nada urgente', (await next.innerText()).includes('Nada urgente'), await next.innerText());
-    await prop('sql', 'Acceso público', 'enabled'); await prop('sql', 'Autenticación con claves o contraseñas', 'enabled'); await prop('kv', 'Acceso público', 'enabled'); await tab('Validación');
+    await prop('sql', 'Acceso público', 'enabled'); await prop('sql', 'Autenticación con claves o contraseñas', 'enabled'); await prop('kv', 'Acceso público', 'enabled'); await tab('Validación'); await next.locator('li').first().waitFor();
     ok('dice qué hacer primero', await next.locator('li').count() > 0 && await next.locator('li').count() <= 3 && await chip() === 'No apta', await next.innerText());
     await page.screenshot({ path: shots + '-guiada.png' });
     await page.getByRole('button', { name: 'Ver los arreglos juntos' }).click(); await settle();
@@ -448,6 +448,38 @@ async (page) => {
     await page.screenshot({ path: shots + '-guiada-datos.png' });
     await missing.getByRole('button', { name: 'Cerrar formulario' }).click(); await settle();
     ok('sin datos pendientes desaparece el formulario', await missing.count() === 0);
+  }
+
+  // Decisiones y documento de diseño
+  {
+    const rows = page.locator('.decision'), first = rows.first();
+    await bar('Nueva').click(); await settle(); await page.locator('.template', { hasText: 'Web zonal' }).click(); await settle();
+    await clickNode('sql'); await tab('Propiedades'); await page.getByRole('button', { name: 'Nueva decisión' }).click(); await settle();
+    await first.getByLabel('Título').fill('SQL en lugar de Cosmos DB'); await first.getByLabel('Título').press('Tab'); await settle();
+    await first.getByLabel('Estado').selectOption('Accepted'); await first.getByLabel('Contexto').fill('Datos relacionales.\nTransacciones.'); await first.getByLabel('Contexto').press('Tab'); await settle();
+    ok('la decisión nace abierta y ligada al elemento', (await first.innerText()).includes('sql-web') && await first.getByLabel('Contexto').isVisible() && (await first.locator('summary').innerText()).includes('Aceptada'), await first.innerText());
+    await page.screenshot({ path: shots + '-decision.png' });
+    await clickNode('app'); ok('otro elemento no la muestra', await rows.count() === 0);
+    await page.locator('.canvas').press('Escape'); await page.mouse.click(760, 730); await settle();
+    ok('en la arquitectura están todas', await rows.count() === 1);
+    const save = async name => {
+      await bar('Exportar').click(); await settle(); const file = page.waitForEvent('download', { timeout: 15000 }).catch(() => null);
+      await page.locator('.sheet[open]').getByRole('button', { name }).click(); const d = await file; await settle(); return d;
+    };
+    const page_ = await save('Descargar documento HTML');
+    ok('descarga el documento HTML', !!page_?.suggestedFilename().endsWith('-diseno.html') && (await page.locator('.toast').innerText()).includes('Documento de diseño descargado'), await page.locator('.toast').innerText());
+    if (page_ && !page.__name) {
+      await page_.saveAs(shots + '-diseno.html');
+      let html = ''; for await (const c of await page_.createReadStream()) html += c.toString('utf8');
+      const shown = await page.evaluate(async h => {
+        const d = new DOMParser().parseFromString(h, 'text/html'), i = new Image(); i.src = d.querySelector('img')?.src ?? ''; await i.decode().catch(() => {});
+        return { width: i.naturalWidth, titles: d.querySelectorAll('h2').length, text: d.body.textContent };
+      }, html);
+      ok('el documento lleva diagrama, secciones y decisión', shown.width > 500 && shown.titles === 10 && shown.text.includes('SQL en lugar de Cosmos DB') && shown.text.includes('snet-endpoints'), JSON.stringify({ ...shown, text: '' }));
+    }
+    ok('descarga el documento en Markdown', !!(await save('En Markdown (ZIP)'))?.suggestedFilename().endsWith('-diseno.zip'));
+    await first.locator('summary').click(); await settle(); await first.getByRole('button', { name: 'Eliminar decisión' }).click(); await settle();
+    ok('eliminar una decisión', await rows.count() === 0);
   }
 
   // Requisitos de tráfico

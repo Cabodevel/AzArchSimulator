@@ -101,6 +101,14 @@ Eliges origen, destino, protocolo y puerto. Para cada salto muestra la regla que
 - Private endpoints: respeta la ruta /32 y las network policies, causa habitual de que el tráfico evite el firewall.
 - Si falta un dato, la traza termina en "indeterminado" e indica cuál.
 
+### Decisiones y documento de diseño (`Core/Reports`)
+`Architecture.Decisions` guarda las decisiones en el formato habitual de ADR. `DesignDocument` reúne el diseño en diez secciones y lo escribe en HTML autónomo o en Markdown con su imagen.
+
+- **Una sola estructura y dos salidas.** Los datos salen del mismo informe que ve la pantalla: el documento no puede contradecir el veredicto.
+- **Lo que falta se dice.** Una sección vacía explica qué dato no se ha declarado; ni se rellena ni se oculta.
+- **Nada se ejecuta.** El texto se escapa, solo se enlazan direcciones `http` y `https`, y la página lleva una CSP sin código.
+- Al borrar un elemento, sus decisiones se conservan: siguen explicando el diseño.
+
 ### Requisitos de tráfico
 `Architecture.Requirements` dice qué debe llegar y qué no, esté o no dibujada la conexión. Los comprueban dos reglas críticas, `REQ-001` y `REQ-002`, con `TraceEngine.Check`. Sin requisitos no aplican: un diseño anterior mantiene su veredicto.
 

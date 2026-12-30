@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using ArchSimulator.Core.Abstractions;
 using ArchSimulator.Core.Model;
+using ArchSimulator.Core.Reports;
 using ArchSimulator.Core.Rules;
 using ArchSimulator.Shared.Editor;
 using Microsoft.AspNetCore.Components;
@@ -234,12 +235,13 @@ public sealed partial class Home
         _exporting,
         _iac;
     private int _scale = 2;
-    private string? _exportError;
+    private string? _exportError,
+        _documentError;
     private string FileStem => string.Concat(State.Arch.Name.Select(c => char.IsLetterOrDigit(c) ? c : '-'));
 
     private async Task ShowExport()
     {
-        _exportError = null;
+        _exportError = _documentError = null;
         _iac = true;
         await _mod!.InvokeVoidAsync("showDialog", _export);
     }
@@ -265,6 +267,44 @@ public sealed partial class Home
         catch (JSException)
         {
             _exportError = "No se ha podido crear la imagen. Prueba con una resolución menor.";
+        }
+        finally
+        {
+            _exporting = false;
+        }
+    }
+
+    private async Task ExportDocument(bool html)
+    {
+        _exporting = true;
+        _documentError = null;
+        try
+        {
+            byte[]? image = null;
+            try
+            {
+                image = await _mod!.InvokeAsync<byte[]>("diagramPng");
+            }
+            catch (JSException)
+            {
+                // El documento sirve sin la imagen, y lo dice.
+            }
+            var today = DateOnly.FromDateTime(DateTime.Now);
+            if (html)
+                await _mod!.InvokeVoidAsync("download", $"{FileStem}-diseno.html", "text/html", DesignDocument.Html(State.Arch, State.Report, today, image));
+            else
+                await _mod!.InvokeVoidAsync(
+                    "download",
+                    $"{FileStem}-diseno.zip",
+                    "application/zip",
+                    DesignDocument.MarkdownZip(State.Arch, State.Report, today, image)
+                );
+            _message = image is null ? "Documento descargado, sin la imagen del diagrama: no se ha podido crear." : "Documento de diseño descargado.";
+            await CloseExport();
+        }
+        catch (JSException)
+        {
+            _documentError = "No se ha podido descargar el documento.";
         }
         finally
         {

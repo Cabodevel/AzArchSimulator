@@ -615,6 +615,27 @@ public sealed partial class EditorState
         Notify();
     }
 
+    // ---- decisiones
+    /// <summary>Añade una decisión en blanco. Nulo si no caben más.</summary>
+    /// <param name="element">Elemento al que afecta, o nulo si no es de ninguno en concreto.</param>
+    public Decision? AddDecision(string? element, DateOnly date)
+    {
+        if (Preview is not null || Arch.Decisions.Count >= Decision.MaxCount)
+            return null;
+        var d = new Decision { Date = date, Elements = element is null ? [] : [element] };
+        Mutate(a => a.Decisions.Add(d));
+        return d;
+    }
+
+    public void EditDecision(string id, Action<Decision> change) =>
+        Mutate(a =>
+        {
+            if (a.Decisions.FirstOrDefault(d => d.Id == id) is not { } d)
+                return;
+            change(d);
+            d.Clean(a.Exists);
+        });
+
     // ---- propuestas
     public void ShowProposal(Proposal p)
     {

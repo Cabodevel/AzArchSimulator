@@ -1113,7 +1113,10 @@ public static class ServiceCatalog
             [
                 E("protocol", "Protocolo", "Tcp", "Udp"),
                 I("port", "Puerto"),
-                E("auth", "Autenticación", "managedIdentity", "obo", "userToken", "key", "password", "none"),
+                E("auth", "Autenticación", "managedIdentity", "obo", "userToken", "key", "password", "none") with
+                {
+                    Names = ["Managed identity", "En nombre del usuario (OBO)", "Token del usuario", "Clave", "Contraseña", "Ninguna"],
+                },
                 B("encrypted", "Cifrado en tránsito"),
             ]
         ),

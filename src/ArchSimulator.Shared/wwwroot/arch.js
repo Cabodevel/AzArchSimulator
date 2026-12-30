@@ -35,8 +35,8 @@ const PAINT = ["fill", "fill-opacity", "stroke", "stroke-opacity", "stroke-width
   "font-family", "font-size", "font-style", "font-weight", "text-decoration-line", "text-anchor"];
 const MAX_SIDE = 16000, MAX_PIXELS = 120e6; // por encima, el navegador devuelve un lienzo vacío
 
-/** Dibuja el diagrama completo en un PNG. Devuelve [ancho, alto]. */
-export async function exportPng(name, transparent, marks, scale) {
+/** Dibuja el diagrama completo y devuelve el lienzo. */
+async function paintDiagram(transparent, marks, scale, maxPixels = MAX_PIXELS) {
   const copy = document.querySelector("svg.canvas").cloneNode(true);
   copy.querySelectorAll(".route, .port, .grip, .rubber, .drop, .flight, .guide, .marquee, #grid" + (marks ? "" : ", .badge")).forEach(e => e.remove());
   copy.querySelector(":scope > rect").remove();
@@ -63,7 +63,7 @@ export async function exportPng(name, transparent, marks, scale) {
   }));
 
   const pad = 24, w = box.width + 2 * pad, h = box.height + 2 * pad;
-  const k = Math.min(scale, MAX_SIDE / w, MAX_SIDE / h, Math.sqrt(MAX_PIXELS / (w * h)));
+  const k = Math.min(scale, MAX_SIDE / w, MAX_SIDE / h, Math.sqrt(maxPixels / (w * h)));
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(w * k); canvas.height = Math.round(h * k);
   copy.removeAttribute("style");
@@ -78,10 +78,22 @@ export async function exportPng(name, transparent, marks, scale) {
     if (!transparent) { g.fillStyle = "#fff"; g.fillRect(0, 0, canvas.width, canvas.height); }
     g.drawImage(img, 0, 0, canvas.width, canvas.height);
   } finally { URL.revokeObjectURL(src); }
+  return canvas;
+}
+async function toPng(canvas) {
   const png = await new Promise(done => canvas.toBlob(done, "image/png"));
   if (!png) throw new Error("PNG vacío");
-  download(name, "image/png", png);
+  return png;
+}
+/** Descarga el diagrama en un PNG. Devuelve [ancho, alto]. */
+export async function exportPng(name, transparent, marks, scale) {
+  const canvas = await paintDiagram(transparent, marks, scale);
+  download(name, "image/png", await toPng(canvas));
   return [canvas.width, canvas.height];
+}
+/** El diagrama para incrustarlo en un documento: nítido al imprimir, sin que el archivo pese demasiado. */
+export async function diagramPng() {
+  return new Uint8Array(await (await toPng(await paintDiagram(false, false, 2, 24e6))).arrayBuffer());
 }
 async function dataUrl(url) {
   const r = await fetch(url);

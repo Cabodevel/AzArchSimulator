@@ -17,8 +17,8 @@ public static class ArchJson
 
     private static void OmitEmpty(JsonTypeInfo t)
     {
-        foreach (var p in t.Properties.Where(p => p.PropertyType == typeof(List<Requirement>)))
-            p.ShouldSerialize = (_, v) => v is List<Requirement> { Count: > 0 };
+        foreach (var p in t.Properties.Where(p => p.PropertyType == typeof(List<Requirement>) || p.PropertyType == typeof(List<Decision>)))
+            p.ShouldSerialize = (_, v) => v is System.Collections.ICollection { Count: > 0 };
     }
 
     public static string Serialize(Architecture a) => JsonSerializer.Serialize(a, Options);
@@ -45,6 +45,14 @@ public static class ArchJson
         {
             n.Id = Guid.NewGuid().ToString("n");
             used.Add(n.Id);
+        }
+        a.Decisions = [.. (a.Decisions ?? []).Where(d => d is not null).Take(Decision.MaxCount)];
+        var decisions = new HashSet<string>();
+        foreach (var d in a.Decisions)
+        {
+            d.Clean(a.Exists);
+            if (string.IsNullOrEmpty(d.Id) || !decisions.Add(d.Id))
+                d.Id = Guid.NewGuid().ToString("n");
         }
         var reqs = new HashSet<string>();
         a.Requirements = [.. (a.Requirements ?? []).Where(r => r is not null && r.Clean(ids.ContainsKey)).Take(Requirement.MaxCount)];
