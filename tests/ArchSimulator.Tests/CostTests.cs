@@ -56,7 +56,7 @@ public sealed class CostTests : IDisposable
             bool Match(Dictionary<string, JsonElement> i, string field) =>
                 !url.Contains($"{field} eq ", StringComparison.Ordinal) || url.Contains($"{field} eq '{i[field].GetString()}'", StringComparison.Ordinal);
             var found = Items.Where(i => Match(i, "serviceName") && Match(i, "armRegionName") && Match(i, "armSkuName"));
-            return Task.FromResult(Json(JsonSerializer.Serialize(new { Items = found, NextPageLink = (string?)null })));
+            return Task.FromResult(Json(JsonSerializer.Serialize(new { Items = found, NextPageLink = "" })));
         }
     }
 
@@ -246,7 +246,8 @@ public sealed class CostTests : IDisposable
         _clock.Now = read.AddDays(3);
         _api.Fail = () => throw new HttpRequestException("sin red");
         var later = await Estimate(a);
-        Assert.Equal((first.Total, (DateTimeOffset?)read), (later.Total, later.At));
+        Assert.Equal(first.Total, later.Total);
+        Assert.Equal(read, later.At);
         Assert.Contains("otro día", Assert.Single(later.Problems));
     }
 
