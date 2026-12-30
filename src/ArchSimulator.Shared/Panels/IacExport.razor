@@ -40,7 +40,7 @@
             else
             {
                 <p>Simula el despliegue en un resource group que ya exista. No crea, cambia ni borra nada.</p>
-                <div class="field"><label for="iac-group">Resource group</label><input id="iac-group" maxlength="90" autocomplete="off" spellcheck="false" value="@_group" @oninput="ChangeGroup" disabled="@_busy" /></div>
+                <div class="field"><label for="iac-group">Resource group</label><input id="iac-group" maxlength="90" autocomplete="off" spellcheck="false" @bind:get="_group" @bind:set="ChangeGroup" @bind:event="oninput" disabled="@_busy" /></div>
                 @if (_target is null)
                 {
                     <div class="actions"><button type="button" disabled="@(_busy || string.IsNullOrWhiteSpace(_group))" @onclick="FindTarget">Buscar resource group</button></div>
@@ -60,7 +60,7 @@
                             {
                                 <select id="@id" value="@Value(p)" @onchange="e => _values[p.Name] = Text(e)" disabled="@_busy"><option value="">Elige un valor</option>@foreach (var a in allowed) { <option value="@a">@a</option> }</select>
                             }
-                            else { <input id="@id" autocomplete="off" inputmode="@(p.Number ? "numeric" : null)" value="@Value(p)" @oninput="e => _values[p.Name] = Text(e)" disabled="@_busy" /> }
+                            else { <input id="@id" autocomplete="off" inputmode="@(p.Number ? "numeric" : null)" @bind:get="Value(p)" @bind:set="v => _values[p.Name] = v ?? string.Empty" @bind:event="oninput" disabled="@_busy" /> }
                         </div>
                     }
                     <p class="hint">Todo se simula dentro de ese grupo. Para los secretos se usan valores desechables.</p>
@@ -129,9 +129,9 @@
         Generate();
     }
 
-    private void ChangeGroup(ChangeEventArgs e)
+    private void ChangeGroup(string? name)
     {
-        _group = Text(e);
+        _group = name ?? "";
         _target = null;
         _result = null;
     }

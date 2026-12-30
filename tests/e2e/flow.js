@@ -650,6 +650,10 @@ async (page) => {
     await page.keyboard.press('Tab'); await page.keyboard.press('Tab'); await page.keyboard.type('Internet'); await page.keyboard.press('Tab'); await page.keyboard.press('Tab'); await page.keyboard.type('SSH'); await page.keyboard.press('Tab'); await page.keyboard.press('Tab'); await page.keyboard.press('Enter'); await settle();
     ok('añadir una regla sin ratón, y avisa de Internet', (await said()).includes('Deja entrar desde todo Internet') && await chip() === 'No apta', await said());
 
+    await rules.getByRole('button', { name: 'Añadir regla' }).click(); await settle(); const lost = [];
+    for (let i = 0; i < 12; i++) { const t = 'red-de-prueba-' + i + '.example.com'; await field('Desde').press('Control+A'); await page.keyboard.type(t); await page.waitForTimeout(150); const v = await field('Desde').inputValue(); if (v !== t) lost.push(v); }
+    ok('escribir deprisa no pierde letras', lost.length === 0, lost.join(' ')); await rules.getByRole('button', { name: 'Cancelar', exact: true }).click(); await settle();
+
     // Firewall y rutas
     await bar('Nueva').click(); await settle(); await page.locator('.template', { hasText: 'Hub' }).first().click(); await settle();
     const of = s => page.evaluate(x => [...document.querySelectorAll('.node[data-id]')].find(e => e.textContent.includes(x))?.dataset.id, s);

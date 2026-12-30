@@ -1,9 +1,9 @@
 @inject IJSRuntime Js
 @* Cuadro de texto con sugerencias: se elige una o se escribe otra cosa. *@
 <div class="combo">
-    <input id="@Id" type="text" role="combobox" autocomplete="off" spellcheck="false" placeholder="Sin declarar" value="@(_typed ?? Value)"
+    <input id="@Id" type="text" role="combobox" autocomplete="off" spellcheck="false" placeholder="Sin declarar" @bind:get="_typed ?? Value" @bind:set="Type" @bind:event="oninput"
            aria-expanded="@(_open ? "true" : "false")" aria-controls="@ListId" aria-autocomplete="list" aria-activedescendant="@(_open && _at >= 0 ? $"{ListId}-{_at}" : null)"
-           @oninput="Type" @onchange="Leave" @onkeydown="Key" @onblur="Close" @ref="_input" />
+           @onchange="Leave" @onkeydown="Key" @onblur="Close" @ref="_input" />
     <button type="button" class="combo-open" tabindex="-1" aria-label="Ver opciones de @Label" @onmousedown:preventDefault="true" @onclick="Toggle">▾</button>
     @if (_open && _shown.Count > 0)
     {
@@ -54,10 +54,11 @@
         (_open, _at, _scroll) = (true, -1, true);
     }
 
-    private void Type(ChangeEventArgs e)
+    // Con @bind y no con value + @oninput: si no, al escribir deprisa cada pintado repone lo anterior y se pierden letras.
+    private void Type(string? text)
     {
         _dropped = null;
-        _typed = e.Value?.ToString() ?? "";
+        _typed = text ?? "";
         Show(_typed);
     }
 
