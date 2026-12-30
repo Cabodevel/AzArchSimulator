@@ -262,7 +262,8 @@ public static class ProposalApplier
         return ok.Count == 0 ? "ninguno (déjalo vacío)" : string.Join(", ", ok);
     }
 
-    private static string? SetMeta(ArchMetadata m, SetOp op)
+    /// <summary>Devuelve el error, o nulo si lo ha cambiado.</summary>
+    public static string? SetMeta(ArchMetadata m, SetOp op)
     {
         double? D() => double.TryParse(op.Value, System.Globalization.CultureInfo.InvariantCulture, out var d) && d >= 0 ? d : null;
         switch (op.Key)

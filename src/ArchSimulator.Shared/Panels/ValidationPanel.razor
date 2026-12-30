@@ -4,7 +4,8 @@
     <h2>@ReportWriter.Label(r.Verdict)</h2>
     <p>@Explain(r)</p>
 </header>
-@if (r.Verdict != Verdict.Vacia)
+@if (State.Preview is not null) { <ProposalCard /> }
+else if (r.Verdict != Verdict.Vacia)
 {
     <dl class="scores">
         @foreach (var (p, v) in r.Scores.OrderBy(s => s.Key))
@@ -12,11 +13,42 @@
             <div><dt>@ReportWriter.Label(p)</dt><dd><meter min="0" max="100" low="60" high="90" optimum="100" value="@v">@v</meter><span>@v</span></dd></div>
         }
     </dl>
+    <ImpactNote Value="State.LastImpact" Applied="true" />
+
+    <section class="next" aria-label="Qué hacer ahora">
+        <h3>Qué hacer ahora</h3>
+        @if (_next.Count == 0) { <p class="hint">Nada urgente: no quedan gaps críticos ni altos.</p> }
+        else
+        {
+            <ol>
+                @foreach (var g in _next)
+                {
+                    var fixes = Guidance.Fixes(g);
+                    <li>
+                        <strong>@g.Key.Rule.Title</strong> <span class="hint">@ReportWriter.Label(g.Key.Rule.Severity), @(g.Key.Status == RuleStatus.Unknown ? "sin declarar" : "falla")@(g.Count() > 1 ? $", {g.Count()} casos" : "")</span>
+                        <p>@g.First().Check.Message</p>
+                        @if (g.Key.Status == RuleStatus.Fail && fixes.Count == 0) { <p class="hint">@g.Key.Rule.Remediation</p> }
+                        <div class="gap-actions">
+                            @if (fixes.Count > 0) { <button type="button" @onclick="() => State.ShowFixes(fixes)">@(fixes.Count == 1 ? "Ver el arreglo" : $"Ver los {fixes.Count} arreglos")</button> }
+                            else if (g.Key.Status == RuleStatus.Unknown && _missing.Count > 0) { <button type="button" @onclick="() => _filling = true">Rellenar datos</button> }
+                            @if (Traceable(g.First()) is { } trace) { <button type="button" @onclick="trace">Ver traza</button> }
+                            @if (g.First().Check.Elements.FirstOrDefault(Drawn) is { } el) { <button type="button" class="quiet" @onclick="() => State.Select(el)">Ver en el diagrama</button> }
+                        </div>
+                    </li>
+                }
+            </ol>
+        }
+    </section>
+
+    @if (_missing.Count > 0 || _filling) { <MissingDataForm Missing="_missing" @bind-Open="_filling" /> }
+
+    <h3>Todos los gaps</h3>
     <div class="filters">
         <select aria-label="Severidad" @bind="_sev"><option value="">Todas las severidades</option>@foreach (var s in Enum.GetValues<Severity>().Reverse()) { <option value="@s">@ReportWriter.Label(s)</option> }</select>
         <select aria-label="Estado" @bind="_status"><option value="">Fallos y datos sin declarar</option><option value="Fail">Solo fallos</option><option value="Unknown">Solo sin declarar</option></select>
     </div>
     @if (State.SelectedElement is not null) { <label class="check"><input type="checkbox" @bind="_only" /> Solo el elemento seleccionado</label> }
+    @if (Guidance.Fixes(Gaps) is { Count: > 1 } all) { <p class="suggest">@all.Count gaps tienen un arreglo directo. <button type="button" @onclick="() => State.ShowFixes(all)">Ver los arreglos juntos</button></p> }
 
     @foreach (var g in Gaps.GroupBy(f => f.Rule))
     {
@@ -29,8 +61,7 @@
                         <button type="button" class="linkish" disabled="@(!f.Check.Elements.Any(Drawn))" @onclick="() => State.Select(f.Check.Elements.First(Drawn))">@f.Check.Message</button>
                         <span class="gap-actions">
                             @if (f.Check.Fix is { } fix) { <button type="button" title="@($"{Label(fix)} = {fix.Value}")" @onclick="() => State.Fix(fix)">@(f.Check.Status == RuleStatus.Unknown ? "Declarar que cumple" : "Aplicar arreglo")</button> }
-                            @if (Required(f) is { } req) { <button type="button" @onclick="() => State.StartTrace(req)">Ver traza</button> }
-                            else if (g.Key.Id == "TRC-001") { <button type="button" @onclick="() => State.StartTrace(f.Check.Elements[1], f.Check.Elements[2])">Ver traza</button> }
+                            @if (Traceable(f) is { } trace) { <button type="button" @onclick="trace">Ver traza</button> }
                             <button type="button" class="quiet" @onclick="() => Exempt(f)">Aceptar excepción</button>
                         </span>
                     </li>
@@ -89,6 +120,24 @@
         .Where(f => !_only || State.SelectedElement is not { } id || f.Check.Elements.Contains(id));
 
     private bool Drawn(string id) => State.Arch.Find(id) is not null || State.Arch.Links.Any(l => l.Id == id);
+    private Action? Traceable(Finding f) =>
+        Required(f) is { } r ? () => State.StartTrace(r)
+        : f.Rule.Id == "TRC-001" ? () => State.StartTrace(f.Check.Elements[1], f.Check.Elements[2])
+        : null;
+
+    private bool _filling;
+    private Report? _seen;
+    private List<IGrouping<(IRule Rule, RuleStatus Status), Finding>> _next = [];
+    private List<MissingData> _missing = [];
+
+    /// <summary>Solo se recalcula cuando cambia el diseño, no al seleccionar.</summary>
+    protected override void OnParametersSet()
+    {
+        if (ReferenceEquals(_seen, State.Report)) return;
+        _seen = State.Report;
+        _next = Guidance.Next(State.Report);
+        _missing = Guidance.Missing(State.Arch, State.Report);
+    }
     private Requirement? Required(Finding f) => State.Arch.Requirements.FirstOrDefault(r => f.Check.Elements.Contains(r.Id));
     private string? Name(string? id) => State.Arch.Requirements.FirstOrDefault(r => r.Id == id) is { } r
         ? $"{State.Arch.Find(r.From)?.Name} → {State.Arch.Find(r.To)?.Name}" : State.Arch.Find(id)?.Name;

@@ -162,8 +162,26 @@ public sealed partial class EditorState
         Evaluate();
     }
 
+    /// <summary>Qué ha cambiado con el último arreglo. Nulo después de cualquier otro cambio.</summary>
+    public Impact? LastImpact { get; private set; }
+
+    /// <summary>Qué cambiaría al aplicar la propuesta que se está viendo.</summary>
+    public Impact? PreviewImpact { get; private set; }
+
+    /// <summary>Hace el cambio y cuenta su efecto.</summary>
+    private void Measure(Action change)
+    {
+        var before = Report;
+        change();
+        if (ReferenceEquals(before, Report))
+            return;
+        LastImpact = Impact.Between(before, Report);
+        Notify();
+    }
+
     public void Evaluate()
     {
+        LastImpact = null;
         AnnotationGeometry.Sync(Arch);
         Report = _evaluator.Evaluate(Arch, Today);
         if (Trace.Count > 0)
@@ -430,7 +448,44 @@ public sealed partial class EditorState
         MarkSaved();
     }
 
-    public void Fix(PropFix f) => SetProp(f.ElementId, f.Key, f.Value);
+    public void Fix(PropFix f) => Measure(() => SetProp(f.ElementId, f.Key, f.Value));
+
+    /// <summary>Enseña varios arreglos como una propuesta: nada cambia hasta aceptarla y se deshace de una vez.</summary>
+    public void ShowFixes(IReadOnlyCollection<PropFix> fixes)
+    {
+        if (fixes.Count > 0 && Preview is null)
+            ShowProposal(
+                new()
+                {
+                    Summary = fixes.Count == 1 ? "Un arreglo de la validación." : $"{fixes.Count} arreglos de la validación.",
+                    Set =
+                    [
+                        .. fixes.Select(f => new SetOp
+                        {
+                            Id = f.ElementId,
+                            Key = f.Key,
+                            Value = f.Value,
+                        }),
+                    ],
+                }
+            );
+    }
+
+    /// <summary>Rellena un dato de un elemento, de una conexión o de la arquitectura.</summary>
+    public void Declare(string element, string key, string? value) =>
+        Measure(() =>
+        {
+            if (element != Guidance.Meta)
+                SetProp(element, key, value);
+            else
+                Mutate(a =>
+                {
+                    if (!string.IsNullOrWhiteSpace(value))
+                        ProposalApplier.SetMeta(a.Meta, new() { Key = key, Value = value.Trim() });
+                    else
+                        Guidance.ClearMeta(a.Meta, key);
+                });
+        });
 
     // ---- traza
     public void RunTrace(bool notify = true)
@@ -565,6 +620,7 @@ public sealed partial class EditorState
     {
         Pending = p;
         Preview = ProposalApplier.Apply(Arch, p);
+        PreviewImpact = Impact.Between(Report, _evaluator.Evaluate(Preview.Result, Today));
         SelectedId = null;
         DocumentVersion++;
         Notify();
@@ -578,7 +634,7 @@ public sealed partial class EditorState
         Pending = null;
         Snapshot();
         Arch = r.Result;
-        Evaluate();
+        Measure(Evaluate);
     }
 
     public void DiscardProposal()

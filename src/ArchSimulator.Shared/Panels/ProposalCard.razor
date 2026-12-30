@@ -7,10 +7,11 @@
             @foreach (var id in pv.Added) { <li class="add">Añade @Describe(pv.Result, id)</li> }
             @foreach (var id in pv.Changed)
             {
-                <li class="chg">Cambia @(id == "meta" ? "los datos de la arquitectura" : Describe(pv.Result, id)): @string.Join(", ", prop.Set.Where(s => s.Id == id).Select(s => $"{s.Key} = {s.Value}"))</li>
+                <li class="chg">Cambia @(id == "meta" ? "los datos de la arquitectura" : Describe(pv.Result, id)): @string.Join(", ", prop.Set.Where(s => s.Id == id).Select(s => $"{Guidance.Field(pv.Result, id, s.Key)?.Label ?? s.Key} = {s.Value}"))</li>
             }
             @foreach (var id in pv.Removed) { <li class="del">Elimina @Describe(State.Arch, id)</li> }
         </ul>
+        <ImpactNote Value="State.PreviewImpact" />
         @if (prop.Assumptions.Count > 0) { <h4>Supuestos</h4> <ul class="plain">@foreach (var s in prop.Assumptions) { <li>@s</li> }</ul> }
         @if (prop.Questions.Count > 0) { <h4>Preguntas abiertas</h4> <ul class="plain">@foreach (var s in prop.Questions) { <li>@s</li> }</ul> }
         @if (pv.Errors.Count > 0) { <h4>Descartado por no ser válido</h4> <ul class="plain">@foreach (var s in pv.Errors) { <li>@s</li> }</ul> }

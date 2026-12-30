@@ -79,6 +79,8 @@ tests/
   - **Agentes IA:** identidad propia del agente, MCP sin autenticación, herramientas con privilegios excesivos, RAG sin filtrado por permisos, falta de content safety, límites de tokens, evaluación, trazas o aprobación humana.
 - Veredicto: "No apta" con cualquier fallo crítico; "Incompleta" si hay desconocidos críticos; en otro caso, puntuación por pilar.
 - Las excepciones exigen justificación, responsable y caducidad, y constan en el informe (Markdown y HTML imprimible).
+- `Core/Rules/Guidance` ordena lo que dicen las reglas, sin decidir nada: los tres grupos de gaps que más acercan a "Apta" (si una traza falla, primero el fallo de red que la causa), los datos sin declarar que se pueden rellenar y el efecto de un cambio en el veredicto y las puntuaciones.
+- **El arreglo conjunto solo incluye fallos.** "Declarar que cumple" afirma un hecho, así que se decide uno a uno. Se ve antes como propuesta, con los gaps que cerraría y los que abriría.
 - Las reglas propias son YAML con condiciones declarativas (nombre, región permitida, SKU vetado, conexión obligatoria). No ejecutan código.
 
 ### Red por servicio y plan (`Core/Catalog/NetworkProfiles.cs`)

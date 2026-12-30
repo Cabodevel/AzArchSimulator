@@ -34,7 +34,11 @@ public enum Placement
     Global,
 }
 
-public sealed record PropDef(string Key, string Label, PropType Type, string[]? Options = null, string? Help = null);
+public sealed record PropDef(string Key, string Label, PropType Type, string[]? Options = null, string? Help = null)
+{
+    /// <summary>Nombres de las opciones, en el mismo orden, si no se entienden por sí solas.</summary>
+    public string[]? Names { get; init; }
+}
 
 public sealed record ServiceDefinition(string Id, string Name, Category Category, Placement Placement)
 {
