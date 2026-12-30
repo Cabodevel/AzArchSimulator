@@ -10,7 +10,7 @@
         case PropType.Enum:
             <select id="@_id" value="@(Value ?? "")" @onchange="Set">
                 <option value="">Sin declarar</option>
-                @foreach (var o in Def.Options!) { <option value="@o">@o</option> }
+                @foreach (var (o, i) in Def.Options!.Select((o, i) => (o, i))) { <option value="@o">@(Def.Names?[i] ?? o)</option> }
             </select>
             break;
         case PropType.Lines:

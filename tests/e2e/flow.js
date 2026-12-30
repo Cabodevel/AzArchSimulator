@@ -423,6 +423,33 @@ async (page) => {
     await page.screenshot({ path: shots + '-grande.png' });
   }
 
+  // Validación guiada
+  {
+    const next = page.locator('.next'), missing = page.locator('.missing'), note = page.locator('.impact:visible');
+    const prop = async (id, label, value) => { await clickNode(id); await tab('Propiedades'); await page.getByLabel(label, { exact: true }).selectOption(value); await settle(); };
+    await bar('Nueva').click(); await settle(); await page.locator('.template', { hasText: 'Web zonal' }).click(); await settle(); await tab('Validación');
+    ok('sin gaps graves no hay nada urgente', (await next.innerText()).includes('Nada urgente'), await next.innerText());
+    await prop('sql', 'Acceso público', 'enabled'); await prop('sql', 'Autenticación con claves o contraseñas', 'enabled'); await prop('kv', 'Acceso público', 'enabled'); await tab('Validación');
+    ok('dice qué hacer primero', await next.locator('li').count() > 0 && await next.locator('li').count() <= 3 && await chip() === 'No apta', await next.innerText());
+    await page.screenshot({ path: shots + '-guiada.png' });
+    await page.getByRole('button', { name: 'Ver los arreglos juntos' }).click(); await settle();
+    ok('enseña el efecto antes de aplicar', (await note.innerText()).includes('a «Apta»') && await page.locator('.diff .chg:visible').count() === 2 && await chip() === 'No apta', await page.locator('.proposal:visible').innerText());
+    await page.screenshot({ path: shots + '-guiada-previa.png' });
+    await page.getByRole('button', { name: 'Aplicar propuesta' }).click(); await settle();
+    ok('arregla todo y cuenta la mejora', await chip() === 'Apta' && (await note.innerText()).includes('Cierra'), await chip());
+    await bar('Deshacer').click(); await settle();
+    ok('se deshace de una vez', await chip() === 'No apta' && await note.count() === 0, await chip());
+    await bar('Rehacer').click(); await settle();
+    await prop('kv', 'Acceso público', ''); await page.locator('.canvas').press('Escape'); await tab('Validación');
+    ok('un dato sin declarar no tiene arreglo conjunto', await page.getByRole('button', { name: 'Ver los arreglos juntos' }).count() === 0 && await chip() !== 'Apta', await chip());
+    await missing.getByRole('button', { name: 'Rellenar datos' }).click(); await settle();
+    await missing.getByLabel('Acceso público').selectOption('disabled'); await settle();
+    ok('el formulario declara el dato y conserva el campo', await chip() === 'Apta' && await missing.getByLabel('Acceso público').inputValue() === 'disabled', await chip());
+    await page.screenshot({ path: shots + '-guiada-datos.png' });
+    await missing.getByRole('button', { name: 'Cerrar formulario' }).click(); await settle();
+    ok('sin datos pendientes desaparece el formulario', await missing.count() === 0);
+  }
+
   // Requisitos de tráfico
   {
     const reqs = page.locator('[data-requirement]'), first = reqs.first();

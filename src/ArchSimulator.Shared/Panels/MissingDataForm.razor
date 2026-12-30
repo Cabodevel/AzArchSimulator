@@ -1,0 +1,42 @@
+<section class="missing" aria-label="Datos que faltan">
+    <h3>Datos que faltan</h3>
+    @if (!Open)
+    {
+        <p class="suggest">Las reglas necesitan @(Missing.Count == 1 ? "un dato que no has declarado" : $"{Missing.Count} datos que no has declarado"). <button type="button" @onclick="() => Toggle(true)">Rellenar datos</button></p>
+    }
+    else
+    {
+        <p class="hint">Declara solo lo que sepas. Lo que dejes vacío seguirá «Sin declarar».</p>
+        @foreach (var g in _fields.GroupBy(f => f.Element))
+        {
+            <div class="missing-group" @key="g.Key">
+                <h4>@if (g.Key == Guidance.Meta) { <text>Arquitectura</text> } else { <button type="button" class="linkish" @onclick="() => State.Select(g.Key)">@Name(g.Key)</button> }</h4>
+                @foreach (var f in g) { <PropField @key="@(f.Element + f.Prop.Key)" Def="f.Prop" Value="@Guidance.Value(State.Arch, f.Element, f.Prop.Key)" Changed="v => State.Declare(f.Element, f.Prop.Key, v)" /> }
+            </div>
+        }
+        <div class="actions"><button type="button" @onclick="() => Toggle(false)">Cerrar formulario</button></div>
+    }
+</section>
+@code {
+    [CascadingParameter] public EditorState State { get; set; } = default!;
+    [Parameter, EditorRequired] public List<MissingData> Missing { get; set; } = [];
+    [Parameter] public bool Open { get; set; }
+    [Parameter] public EventCallback<bool> OpenChanged { get; set; }
+    private readonly List<MissingData> _fields = [];
+    private string? _arch;
+
+    /// <summary>Un campo rellenado no desaparece mientras se escribe: se perdería el sitio y no se podría corregir.</summary>
+    protected override void OnParametersSet()
+    {
+        if (!Open || _arch != State.Arch.Id) _fields.Clear();
+        _arch = State.Arch.Id;
+        if (!Open) return;
+        _fields.RemoveAll(f => Guidance.Field(State.Arch, f.Element, f.Prop.Key) is null);
+        _fields.AddRange(Missing.Where(m => !_fields.Any(f => f.Element == m.Element && f.Prop.Key == m.Prop.Key)));
+    }
+
+    private Task Toggle(bool open) => OpenChanged.InvokeAsync(open);
+
+    private string Name(string id) => State.Arch.Find(id)?.Name
+        ?? (State.Arch.Links.FirstOrDefault(l => l.Id == id) is { } l ? $"{ServiceCatalog.Links[l.Kind].Label} de {State.Arch.Find(l.From)?.Name} a {State.Arch.Find(l.To)?.Name}" : id);
+}

@@ -1,0 +1,19 @@
+@if (Value is { } v)
+{
+    <div class="impact @(v.After > v.Before && v.Opened.Count == 0 || v.Closed > 0 && v.Opened.Count == 0 ? "is-better" : v.Opened.Count > 0 ? "is-worse" : "")" role="status">
+        <p><strong>@(v.Before == v.After ? $"Veredicto: sigue en «{ReportWriter.Label(v.After)}»." : $"Veredicto: de «{ReportWriter.Label(v.Before)}» a «{ReportWriter.Label(v.After)}».")</strong></p>
+        @if (v.Scores.Count > 0) { <p>@string.Join(", ", v.Scores.Select(s => $"{ReportWriter.Label(s.Pillar)} {s.Before} → {s.After}")).</p> }
+        <p>@(v.Closed switch { 0 => Applied ? "No cierra ningún gap." : "No cerraría ningún gap.", 1 => Applied ? "Cierra un gap." : "Cerraría un gap.", _ => Applied ? $"Cierra {v.Closed} gaps." : $"Cerraría {v.Closed} gaps." })</p>
+        @if (v.Opened.Count > 0)
+        {
+            <p>@(Applied ? "Aparecen" : "Aparecerían") gaps nuevos:</p>
+            <ul>@foreach (var f in v.Opened.Take(5)) { <li>@f.Check.Message</li> } @if (v.Opened.Count > 5) { <li>Y @(v.Opened.Count - 5) más.</li> }</ul>
+        }
+    </div>
+}
+@code {
+    [Parameter] public Impact? Value { get; set; }
+
+    /// <summary>Verdadero si el cambio ya está hecho.</summary>
+    [Parameter] public bool Applied { get; set; }
+}
