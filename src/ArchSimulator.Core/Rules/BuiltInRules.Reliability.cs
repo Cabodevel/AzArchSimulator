@@ -278,6 +278,6 @@ public static partial class BuiltInRules
             || s.StartsWith("dev", StringComparison.Ordinal)
             || s is "f1" or "d1" or "b1" or "b2" or "b3"
             || service == "vpnGateway" && !s.EndsWith("az", StringComparison.Ordinal)
-            || service == "expressRouteGateway" && !s.EndsWith("az", StringComparison.Ordinal);
+            || service == "expressRouteGateway" && s != "ergwscale" && !s.EndsWith("az", StringComparison.Ordinal);
     }
 }

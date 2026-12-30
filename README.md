@@ -82,6 +82,7 @@ En Windows, las dos versiones comparten los proyectos, guardados en `%LOCALAPPDA
 | Conectar | Selecciona un icono y arrastra su punto lateral hasta otro. Desde un contenedor, arrastra con Mayús. |
 | Ver qué ejecuta AKS o Container Apps | Suelta un pod o una container app encima, o usa «Añadir» en «Propiedades». Vacíos, se pueden mostrar como icono. |
 | Cambiar el tamaño | Arrastra la esquina inferior derecha del elemento seleccionado. «Usar este tamaño en todos los iconos» los iguala. |
+| Elegir un rol o un plan | Despliega la lista del cuadro: primero lo propio del servicio y después lo general. También puedes escribir cualquier otro valor. |
 | Limpiar las líneas | «Líneas limpias», bajo el lienzo: van en ángulos rectos y rodean los iconos. Las que hayas trazado a mano no cambian. |
 | Seleccionar varios | `Ctrl`+clic, o arrastra con `Ctrl` para dibujar un recuadro. En «Propiedades» puedes alinearlos, repartirlos e igualar su tamaño. |
 | Alinear al mover | Al arrastrar, un elemento encaja con los que tiene cerca. «Cuadrícula» la muestra y ajusta a ella. Con `Alt` no se ajusta. |

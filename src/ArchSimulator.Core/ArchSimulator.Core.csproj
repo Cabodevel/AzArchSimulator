@@ -16,6 +16,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="..\..\rules\*.yaml" LogicalName="%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Catalog\roles.txt" />
   </ItemGroup>
 
 </Project>
