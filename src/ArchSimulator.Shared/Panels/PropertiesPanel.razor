@@ -1,4 +1,24 @@
 @if (State.SelectedAnnotation is { } note) { <AnnotationPanel @key="note.Id" Note="note" /> }
+else if (State.IsMultiple)
+{
+    var icons = State.Selection.Select(State.Arch.Find).OfType<Node>().Count(x => !AutoLayout.IsContainer(x));
+    var movable = Alignment.Roots(State.Arch, State.Selection).Count;
+    <header class="panel-head"><div><h2>@State.Selection.Count elementos</h2><p>Con Ctrl+clic añades o quitas elementos.</p></div></header>
+    <fieldset class="text-format"><legend>Alinear</legend>
+        <div class="align-grid">
+            @foreach (var (to, label) in Alignments) { <button type="button" disabled="@(movable < 2)" @onclick="() => State.AlignSelected(to)">@label</button> }
+        </div>
+    </fieldset>
+    <fieldset class="text-format"><legend>Repartir con el mismo hueco</legend>
+        <div class="align-grid">
+            <button type="button" disabled="@(movable < 3)" @onclick="() => State.DistributeSelected(true)">En horizontal</button>
+            <button type="button" disabled="@(movable < 3)" @onclick="() => State.DistributeSelected(false)">En vertical</button>
+        </div>
+        @if (movable < 3) { <p class="hint">Hacen falta tres elementos o más.</p> }
+    </fieldset>
+    <button type="button" disabled="@(icons < 2)" @onclick="State.MatchSize">Igualar tamaño al primero</button>
+    <button type="button" class="danger" @onclick="State.DeleteSelected">Eliminar @State.Selection.Count elementos</button>
+}
 else if (State.SelectedNode is { } n)
 {
     var def = ServiceCatalog.Find(n.Service);
@@ -10,6 +30,7 @@ else if (State.SelectedNode is { } n)
     <div class="field"><label for="pn">Nombre</label><input id="pn" value="@n.Name" @onchange="e => Rename(n.Id, e.Value?.ToString())" /></div>
     <TextFormat Value="n.Text" Changed="t => State.SetText(n.Id, t)" Spread="() => State.SpreadText(n.Id)"
         SpreadLabel="@(AutoLayout.IsContainer(n) ? "Usar en todos los contenedores" : "Usar en todos los iconos")" />
+    @if (!AutoLayout.IsContainer(n)) { <div class="field"><button type="button" @onclick="() => State.SpreadSize(n.Id)">Usar este tamaño en todos los iconos</button></div> }
     @if (Scopes.Any() && def is { IsGroup: false } or { Id: "vnet" })
     {
         <div class="field"><label for="ps">Ámbito de gobierno</label>
@@ -76,9 +97,15 @@ else
         <div class="field @U(m.RtoHours)"><label for="rto">RTO (horas)</label><input id="rto" type="number" min="0" step="0.25" value="@Inv(m.RtoHours)" @onchange="e => Meta(a => a.Meta.RtoHours = Num(e))" /></div>
         <div class="field @U(m.RpoHours)"><label for="rpo">RPO (horas)</label><input id="rpo" type="number" min="0" step="0.25" value="@Inv(m.RpoHours)" @onchange="e => Meta(a => a.Meta.RpoHours = Num(e))" /></div>
     </div>
+    @if (State.Arch.Nodes.Any(x => !AutoLayout.IsContainer(x))) { <button type="button" @onclick="() => State.SpreadSize(null)">Poner todos los iconos a tamaño normal</button> }
 }
 @code {
     [CascadingParameter] public EditorState State { get; set; } = default!;
+    private static readonly (AlignTo, string)[] Alignments =
+    [
+        (AlignTo.Left, "Izquierda"), (AlignTo.Center, "Centro"), (AlignTo.Right, "Derecha"),
+        (AlignTo.Top, "Arriba"), (AlignTo.Middle, "Medio"), (AlignTo.Bottom, "Abajo"),
+    ];
     private IEnumerable<Node> Scopes => State.Arch.Nodes.Where(x => x.Service is "resourceGroup" or "subscription");
     private void Meta(Action<Architecture> f) => State.Mutate(f);
     private void Rename(string id, string? v) { if (!string.IsNullOrWhiteSpace(v)) State.Mutate(a => a.Find(id)!.Name = v.Trim()); }

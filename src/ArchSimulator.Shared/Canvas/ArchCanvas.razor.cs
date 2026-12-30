@@ -24,6 +24,7 @@ public sealed partial class ArchCanvas
         LinkEnd,
         Bend,
         Annotate,
+        Marquee,
     }
 
     private static readonly (string, LinkKind[])[] Layers =
@@ -60,6 +61,15 @@ public sealed partial class ArchCanvas
     private Node? _drop;
     private readonly AnnotationDrag _anno = new();
     private List<Annotation> _carried = [];
+
+    // Arrastre: siempre se calcula desde donde empezó, para que los ajustes no acumulen error.
+    private double _fromX,
+        _fromY,
+        _doneX,
+        _doneY;
+    private List<Node> _dragged = [];
+    private HashSet<string> _moving = [];
+    private List<Guide> _guides = [];
     private Annotation? _editing;
     private ElementReference _editor;
     private string _draft = "";
@@ -81,8 +91,6 @@ public sealed partial class ArchCanvas
     private IEnumerable<Annotation> Notes => State.HideAnnotations ? [] : A.Annotations;
 
     private static string N(double v) => v.ToString("0.#", CultureInfo.InvariantCulture);
-
-    private List<List<(double X, double Y)>> Legs(Link l) => LinkPath.Legs(A.Find(l.From)!, A.Find(l.To)!, l.Route);
 
     private static string Path(List<List<(double X, double Y)>> legs) =>
         $"M{N(legs[0][0].X)} {N(legs[0][0].Y)}C" + string.Join(" ", legs.SelectMany(l => l.Skip(1)).Select(p => $"{N(p.X)} {N(p.Y)}"));
@@ -273,6 +281,8 @@ public sealed partial class ArchCanvas
         StateHasChanged();
     }
 
+    private bool Marks(Node n) => n.Id == State.SelectedId || State.Selection.Contains(n.Id);
+
     private void Arrange() => State.Mutate(a => AutoLayout.Arrange(a));
 
     private void Toggle(LinkKind[] kinds, bool on)
@@ -295,6 +305,8 @@ public sealed partial class ArchCanvas
     public async ValueTask DisposeAsync()
     {
         _self?.Dispose();
+        _self = null;
+        _routesOf = 0;
         try
         {
             if (_mod is not null)

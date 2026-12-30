@@ -27,7 +27,7 @@ public sealed partial class EditorState
 
     public void CopySelected()
     {
-        if (SelectedId is { } id)
+        if (SelectedId is { } id && !IsMultiple)
             Copy(id);
     }
 

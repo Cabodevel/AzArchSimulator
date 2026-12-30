@@ -52,6 +52,8 @@ tests/
 - `Z.Blazor.Diagrams` 3.x: es Blazor nativo y se mantiene. Falta confirmar los contenedores anidados (VNet > subnet > recurso) y la fluidez con unos 150 nodos; se prueba en la fase 1. Si no cumple, se hace un componente SVG propio detrás de la misma interfaz.
 - Colocación automática con `elkjs` como recurso estático compartido.
 - Eventos de puntero y paneles plegables, para no rehacer la interfaz en táctil.
+- **Líneas limpias** (`Shared/Editor/LinkRouter`): opción de cada diagrama. A* sobre una rejilla que pasa por el centro de los iconos y por los pasillos entre ellos. Los iconos son obstáculos; girar, cruzar o compartir camino con otra línea tiene un coste. El cálculo se hace por tandas de 30 ms, así que un diagrama grande no bloquea el editor; mientras tanto se dibujan ángulos rectos simples.
+- **Alinear** (`Shared/Editor/Alignment`): los iconos se alinean por el centro del dibujo, para que cuadren aunque midan distinto, y los contenedores por sus bordes. Al arrastrar, coincidir con otro elemento tiene prioridad sobre la cuadrícula.
 
 ### Modelo y catálogo (`Core/Model`, `Core/Catalog`)
 - `Architecture`: metadatos (criticidad, RTO/RPO, clasificación de datos, regiones), nodos, contención y conexiones. Formato JSON versionado.

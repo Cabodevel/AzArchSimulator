@@ -29,10 +29,11 @@ public partial class ArchCanvas
         double x = (e.ClientX - _rect[0] - _tx) / _z,
             y = (e.ClientY - _rect[1] - _ty) / _z;
         var id = HitAny(x, y);
-        State.Select(id);
+        if (id is null || !State.IsMultiple || !State.Selection.Contains(id))
+            State.Select(id);
         if (id is null && !State.CanPaste)
             return;
-        _menu = new(id, State.SelectedLink is null, x, y);
+        _menu = new(id, State.SelectedLink is null && !State.IsMultiple, x, y);
         _cx = Math.Max(0, Math.Min(e.ClientX - _rect[0], _rect[2] - 250));
         _cy = Math.Max(
             0,

@@ -9,24 +9,25 @@
 @implements IAsyncDisposable
 
 <div class="canvas-wrap @(State.IsArmed ? "is-armed" : "")">
-    <svg @ref="_svg" class="canvas" tabindex="0" role="application" aria-label="Lienzo de la arquitectura"
+    <svg @ref="_svg" class="canvas" tabindex="0" role="application" aria-busy="@(_tracing ? "true" : "false")" aria-label="Lienzo de la arquitectura"
          @onpointerdown="Down" @onpointermove="Move" @onpointerup="Up" @onpointercancel="Cancel" @ondblclick="DoubleClick" @oncontextmenu="OpenMenu" @oncontextmenu:preventDefault="true" @onkeydown="Key" @onwheel="Wheel" @onwheel:preventDefault="true">
         <defs>
-            <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse" patternTransform="@View"><circle cx="1" cy="1" r="1" class="grid-dot" /></pattern>
+            <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse" patternTransform="@View">@if (State.Grid) { <path d="M24 0H0V24" class="grid-line" /> } else { <circle cx="1" cy="1" r="1" class="grid-dot" /> }</pattern>
             <marker id="tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L8 4L0 8z" class="tip" /></marker>
         </defs>
         <rect width="100%" height="100%" fill="url(#grid)" />
+        @{ Trace(); }
         <g transform="@View">
             @foreach (var n in Ordered.Where(AutoLayout.IsContainer)) { @Shape(n) }
             @foreach (var n in Notes.Where(n => n.Behind)) { @NoteShape(n) }
             @foreach (var l in VisibleLinks)
             {
                 var legs = Legs(l);
-                <g @key="l.Id" class="link link-@l.Kind.ToString().ToLowerInvariant() @(l.Id == State.SelectedId ? "is-selected" : "") @Mark(l.Id) @LinkState(l)" data-link="@l.Id">
+                <g @key="l.Id" class="link link-@l.Kind.ToString().ToLowerInvariant() @(l.Id == State.SelectedId ? "is-selected" : "") @Mark(l.Id) @LinkState(l) @Focus(l)" data-link="@l.Id">
                     <path d="@Path(legs)" marker-end="@(l.Kind is LinkKind.Peering or LinkKind.Association or LinkKind.DnsLink ? null : "url(#tip)")" />
                     @if (Caption(l) is { } caption)
                     {
-                        var mid = LinkPath.Middle(legs);
+                        var mid = Middle(l, legs);
                         <SvgText X="mid.X" Y="mid.Y - 5" Anchor="middle" Value="@caption" Style="@SvgText.Css(l.Text)" />
                     }
                 </g>
@@ -68,6 +69,8 @@
                     @if (sa.End is { } e0) { var p = AnnotationGeometry.At(A, e0); <circle class="route-end" data-tip="end" cx="@N(p.X)" cy="@N(p.Y)" r="@N(7 / _z)" /> }
                 </g>
             }
+            @foreach (var g in _guides) { <path class="guide" d="M@(N(g.X1)) @(N(g.Y1)) L@(N(g.X2)) @(N(g.Y2))" /> }
+            @if (_mode == Mode.Marquee && _moved) { var (mx, my, mw, mh) = MarqueeBox; <rect class="marquee" x="@N(mx)" y="@N(my)" width="@N(mw)" height="@N(mh)" /> }
             @if (_drop is { } dr) { <rect class="drop" x="@N(dr.X)" y="@N(dr.Y)" width="@N(dr.W)" height="@N(dr.H)" rx="6" /> }
         </g>
     </svg>
@@ -114,7 +117,7 @@
                 }
             }
             @if (State.CanPaste && menu.Stacks) { <button type="button" role="menuitem" @onclick="() => Run(() => State.Paste(menu.X, menu.Y))">Pegar aquí</button> }
-            @if (menu.Id is not null) { <button type="button" role="menuitem" class="danger" @onclick="() => Run(State.DeleteSelected)">Eliminar <kbd>Supr</kbd></button> }
+            @if (menu.Id is not null) { <button type="button" role="menuitem" class="danger" @onclick="() => Run(State.DeleteSelected)">@(State.IsMultiple ? $"Eliminar {State.Selection.Count} elementos" : "Eliminar") <kbd>Supr</kbd></button> }
         </div>
     }
     @if (_note is not null) { <p class="canvas-note" role="status">@_note</p> }
@@ -127,6 +130,8 @@
         <button type="button" title="Ajustar a la ventana" @onclick="Fit">Ajustar</button>
         <button type="button" title="Acercar" aria-label="Acercar" @onclick="() => Zoom(1.2)">+</button>
         <button type="button" title="Recolocar todos los elementos" disabled="@(State.Preview is not null || A.Nodes.Count == 0)" @onclick="Arrange">Ordenar</button>
+        <button type="button" title="Líneas rectas que rodean los iconos" aria-pressed="@(A.CleanLines ? "true" : "false")" disabled="@(State.Preview is not null)" @onclick="() => State.Mutate(a => a.CleanLines = !a.CleanLines)">Líneas limpias</button>
+        <button type="button" title="Mostrar la cuadrícula y ajustar a ella. Con Alt no se ajusta" aria-pressed="@(State.Grid ? "true" : "false")" @onclick="() => { State.Grid = !State.Grid; State.Notify(); }">Cuadrícula</button>
         <span class="layers">
             @foreach (var (label, kinds) in Layers)
             {
@@ -145,6 +150,6 @@
     }
 
     private RenderFragment Shape(Node n) => @<NodeShape @key="n.Id" Id="@n.Id" Service="@n.Service" Name="@n.Name" Detail="@Detail(n)" Icon="@($"_content/ArchSimulator.Shared/icons/{n.Service}.svg")"
-        X="n.X" Y="n.Y" W="n.W" H="n.H" Container="AutoLayout.IsContainer(n)" Selected="n.Id == State.SelectedId" Text="n.Text" Level="Level(n.Id)" Mark="@Mark(n.Id)" />;
+        X="n.X" Y="n.Y" W="n.W" H="n.H" Container="AutoLayout.IsContainer(n)" Selected="Marks(n)" Handles="Marks(n) && !State.IsMultiple" Text="n.Text" Level="Level(n.Id)" Mark="@Mark(n.Id)" />;
 
 }
