@@ -157,6 +157,6 @@
     }
 
     private RenderFragment Shape(Node n) => @<NodeShape @key="n.Id" Id="@n.Id" Service="@n.Service" Name="@n.Name" Detail="@Detail(n)" Icon="@($"_content/ArchSimulator.Shared/icons/{n.Service}.svg")"
-        X="n.X" Y="n.Y" W="n.W" H="n.H" Container="AutoLayout.IsContainer(n)" Selected="Marks(n)" Handles="Marks(n) && !State.IsMultiple && State.Preview is null" Text="n.Text" BoxFill="@n.Fill" BoxStroke="@n.Stroke" Level="Level(n.Id)" Mark="@Mark(n.Id)" />;
+        X="n.X" Y="n.Y" W="n.W" H="n.H" Container="AutoLayout.IsContainer(n)" Selected="Marks(n)" Handles="Resizable(n)" Unit="Resizable(n) ? 1 / _z : 1" Text="n.Text" BoxFill="@n.Fill" BoxStroke="@n.Stroke" Level="Level(n.Id)" Mark="@Mark(n.Id)" />;
 
 }

@@ -78,9 +78,14 @@ public partial class ArchCanvas
                 _active = s.Id;
                 return;
             }
-            if (x > s.X + s.W - 18 && x < s.X + s.W + 6 && y > s.Y + s.H - 18 && y < s.Y + s.H + 6)
+            // Con Mayúsculas se conecta, también desde el borde de un contenedor.
+            if (!e.ShiftKey && Geometry.EdgeAt(s, x, y, 1 / _z) is var edge and not Edge.None)
             {
                 _mode = Mode.Resize;
+                _edge = edge;
+                // El borde sigue al puntero a la misma distancia: no salta al empezar.
+                _grabX = (edge.HasFlag(Edge.Left) ? s.X : s.X + s.W) - x;
+                _grabY = (edge.HasFlag(Edge.Top) ? s.Y : s.Y + s.H) - y;
                 _active = s.Id;
                 return;
             }
@@ -179,7 +184,9 @@ public partial class ArchCanvas
         if (_mode == Mode.Resize)
         {
             var snap = State.Grid && !e.AltKey;
-            Geometry.Resize(A, n, snap ? Alignment.Round(_px) : _px, snap ? Alignment.Round(_py) : _py);
+            double x = _px + _grabX,
+                y = _py + _grabY;
+            Geometry.Resize(A, n, snap ? Alignment.Round(x) : x, snap ? Alignment.Round(y) : y, _edge);
             return;
         }
         DragTo(n, !e.AltKey);

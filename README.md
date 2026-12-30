@@ -81,7 +81,7 @@ En Windows, las dos versiones comparten los proyectos, guardados en `%LOCALAPPDA
 | Colocar un servicio | Elígelo en la paleta y haz clic en el lienzo. Arrástralo dentro o fuera de una VNet o subnet. |
 | Conectar | Selecciona un icono y arrastra su punto lateral hasta otro. Desde un contenedor, arrastra con Mayús. |
 | Ver qué ejecuta AKS o Container Apps | Suelta un pod o una container app encima, o usa «Añadir» en «Propiedades». Vacíos, se pueden mostrar como icono. |
-| Cambiar el tamaño | Arrastra la esquina inferior derecha del elemento seleccionado. «Usar este tamaño en todos los iconos» los iguala. |
+| Cambiar el tamaño | Selecciona el elemento y arrastra cualquiera de sus bordes o esquinas. «Usar este tamaño en todos los iconos» los iguala. |
 | Elegir un rol o un plan | Despliega la lista del cuadro: primero lo propio del servicio y después lo general. También puedes escribir cualquier otro valor. |
 | Limpiar las líneas | «Líneas limpias», bajo el lienzo: van en ángulos rectos y rodean los iconos. Las que hayas trazado a mano no cambian. |
 | Seleccionar varios | `Ctrl`+clic, o arrastra con `Ctrl` para dibujar un recuadro. En «Propiedades» puedes alinearlos, repartirlos e igualar su tamaño. |

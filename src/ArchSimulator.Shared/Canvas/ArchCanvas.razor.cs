@@ -14,6 +14,13 @@ namespace ArchSimulator.Shared.Canvas;
 
 public sealed partial class ArchCanvas
 {
+    /// <summary>Borde que se arrastra para cambiar el tamaño, y su distancia al puntero.</summary>
+    private Edge _edge;
+    private double _grabX,
+        _grabY;
+
+    private bool Resizable(Node n) => Marks(n) && !State.IsMultiple && State.Preview is null;
+
     private enum Mode
     {
         None,

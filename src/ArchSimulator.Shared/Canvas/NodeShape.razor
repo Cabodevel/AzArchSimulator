@@ -7,6 +7,7 @@
         <SvgText Class="box-title" X="14 + T * 1.5" Y="6 + T * 13 / 12" Value="@Name" Style="@TitleStyle" />
         @if (Detail is not null) { <SvgText Class="box-detail" X="W - 10" Y="6 + T * 13 / 12" Anchor="end" Value="@Detail" Style="@DetailStyle" /> }
         @if (Level > 0) { <circle class="badge level-@Level" cx="@N(W)" cy="0" r="6" /> }
+        @if (Handles) { @Edges }
         @if (Handles && ServiceCatalog.Find(Service)?.IsHost == true) { <circle class="port" cx="@N(W)" cy="@N(H / 2)" r="7" /> }
         @if (Handles) { @Grip }
     </g>
@@ -19,7 +20,7 @@ else
         <SvgText Class="node-title" X="W / 2" Y="H - 7 - T * 7 / 6" Anchor="middle" Value="@Short(Name)" Style="@TitleStyle" />
         @if (Detail is not null) { <SvgText Class="node-detail" X="W / 2" Y="H - 7" Anchor="middle" Value="@Short(Detail)" Style="@DetailStyle" /> }
         @if (Level > 0) { <circle class="badge level-@Level" cx="@N(W / 2 + Size / 2 + 2)" cy="10" r="6" /> }
-        @if (Handles) { <circle class="port" cx="@N(W)" cy="@N(Geometry.PortY(H, T))" r="7" /> @Grip }
+        @if (Handles) { @Edges <circle class="port" cx="@N(W)" cy="@N(Geometry.PortY(H, T))" r="7" /> @Grip }
     </g>
 }
 @code {
@@ -34,8 +35,10 @@ else
     [Parameter] public double H { get; set; }
     [Parameter] public bool Container { get; set; }
     [Parameter] public bool Selected { get; set; }
-    /// <summary>Muestra el punto de conexión y la esquina para cambiar el tamaño.</summary>
+    /// <summary>Muestra el punto de conexión y los bordes para cambiar el tamaño.</summary>
     [Parameter] public bool Handles { get; set; }
+    /// <summary>Lo que mide en el diagrama un píxel de la pantalla. Solo hace falta con <see cref="Handles"/>.</summary>
+    [Parameter] public double Unit { get; set; } = 1;
     /// <summary>0 sin gaps, 1 sin declarar, 2 falla, 3 falla crítica.</summary>
     [Parameter] public int Level { get; set; }
     [Parameter] public string Mark { get; set; } = "";
@@ -43,10 +46,10 @@ else
     [Parameter] public string? BoxFill { get; set; }
     [Parameter] public string? BoxStroke { get; set; }
 
-    private (string, string, string?, double, double, double, double, bool, bool, bool, int, string, TextStyle?, string?, string?) _last;
+    private (string, string, string?, double, double, double, double, bool, bool, bool, double, int, string, TextStyle?, string?, string?) _last;
     protected override bool ShouldRender()
     {
-        var now = (Id, Name, Detail, X, Y, W, H, Container, Selected, Handles, Level, Mark, Text, BoxFill, BoxStroke);
+        var now = (Id, Name, Detail, X, Y, W, H, Container, Selected, Handles, Unit, Level, Mark, Text, BoxFill, BoxStroke);
         if (now.Equals(_last)) return false;
         _last = now;
         return true;
@@ -62,5 +65,19 @@ else
     private static string N(double v) => v.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
     private double Size => Geometry.IconSize(H, T);
     private RenderFragment Grip => @<path class="grip" d="M@(N(W - 14)) @(N(H - 3)) L@(N(W - 3)) @(N(H - 14)) M@(N(W - 8)) @(N(H - 3)) L@(N(W - 3)) @(N(H - 8))" />;
+    // Zonas transparentes donde actúa Geometry.EdgeAt: enseñan el cursor antes de arrastrar.
+    private RenderFragment Edges => __builder =>
+    {
+        var (s, c) = Geometry.EdgeReach(W, H, Unit);
+        @Zone("ew", -s, 0, 2 * s, H)
+        @Zone("ew", W - s, 0, 2 * s, H)
+        @Zone("ns", 0, -s, W, 2 * s)
+        @Zone("ns", 0, H - s, W, 2 * s)
+        @Zone("nwse", -c, -c, 2 * c, 2 * c)
+        @Zone("nesw", W - c, -c, 2 * c, 2 * c)
+        @Zone("nesw", -c, H - c, 2 * c, 2 * c)
+        @Zone("nwse", W - Geometry.GripSize, H - Geometry.GripSize, Geometry.GripSize + c, Geometry.GripSize + c)
+    };
+    private static RenderFragment Zone(string way, double x, double y, double w, double h) => @<rect class="edge edge-@way" x="@N(x)" y="@N(y)" width="@N(w)" height="@N(h)" />;
     private string Short(string s) { var max = Math.Max(8, (int)(W / 6.1 * TextStyle.DefaultSize / T)); return s.Length > max ? s[..(max - 1)] + "…" : s; }
 }
