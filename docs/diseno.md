@@ -93,6 +93,8 @@ Una tabla dice qué modos de red admite cada servicio (dentro de una subnet, int
 - Lo que Learn no limita no se restringe. Un plan que falta o no se reconoce es "sin declarar".
 - `Core/Network/NetworkValidator` ordena por conexión lo que ya dicen las reglas y el trazador. No decide nada por su cuenta.
 - `Core/Proposals/NetworkAdvisor` compara cada servicio con el patrón recomendado y prepara lo que falta como propuesta revisable. Nunca cambia el plan, porque cambia el coste, ni cierra un acceso público del que dependa tráfico que hoy funciona.
+- **Reglas** (`Core/Net/RuleSheet`): se guardan como texto, una por línea, y el editor solo cambia las líneas que toca; notas y errores se conservan. Un NSG se ordena por prioridad, y mover una regla intercambia dos prioridades. En un firewall se miran antes las de red.
+- **Orígenes y destinos** (`Core/Network/RuleNames`): un elemento del diagrama se guarda por su identificador y se enseña por su nombre. Al exportar pasa a ser su prefijo o su IP; sin IP declarada se usa el rango de su subnet y se dice. Lo que no se puede traducir no se genera: Azure lo rechazaría.
 - Fuera de alcance: App Service Environment como recurso propio y los entornos de Container Apps "solo consumo".
 
 ### Trazador (`Core/Trace`)

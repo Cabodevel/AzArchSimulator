@@ -611,6 +611,58 @@ async (page) => {
     await open.getByRole('button', { name: 'Cerrar' }).click(); await settle();
   }
 
+  // Editor de reglas: se eligen elementos del diagrama en vez de escribir la línea
+  {
+    await bar('Nueva').click(); await settle(); await page.locator('.template', { hasText: 'Web zonal' }).click(); await settle();
+    const rules = page.locator('.rules-edit'), rows = rules.locator('.rule-row'), field = n => rules.getByRole('combobox', { name: n, exact: true }), said = async () => (await rules.innerText()).replace(/\s+/g, ' ');
+    const choose = async (label, option) => { await rules.getByRole('button', { name: 'Ver opciones de ' + label, exact: true }).click(); await settle(); await page.locator('.combo-list').getByRole('option', { name: option, exact: true }).click(); await settle(); };
+    const act = async (row, name) => { await row.getByRole('button', { name, exact: true }).click(); await settle(); };
+    await clickNode('nsg-pe'); await tab('Propiedades');
+    ok('las reglas se leen como frases', (await said()).includes('Denegar Cualquier puerto Cualquiera → Cualquiera') && await rows.count() === 2, await said());
+    await rules.getByRole('button', { name: 'Añadir regla' }).click(); await settle();
+    ok('propone el puerto de lo que hay detrás o lo deja en blanco', await field('Hasta').inputValue() === 'Cualquiera', await field('Hasta').inputValue());
+    ok('una regla nueva permite la entrada', await rules.getByLabel('Acción').inputValue() === 'Allow' && await rules.getByLabel('Sentido').inputValue() === 'In');
+    await choose('Desde', 'snet-integracion'); await choose('Hasta', 'pe-sql');
+    ok('al elegir destino propone su puerto', await field('Servicio o puertos').inputValue() === 'SQL Server (1433)', await field('Servicio o puertos').inputValue());
+    await page.screenshot({ path: shots + '-regla-nueva.png' });
+    await rules.getByRole('button', { name: 'Añadir', exact: true }).click(); await settle();
+    ok('la regla nueva queda antes de la que cierra', await rows.count() === 3 && (await rows.nth(1).innerText()).includes('snet-integracion → pe-sql') && await chip() === 'Apta', await said());
+    await act(rows.nth(1), 'Subir la regla'); ok('subir una regla', (await rows.nth(0).innerText()).includes('pe-sql'), await said());
+    await act(rows.nth(2), 'Subir la regla'); ok('avisa de una regla que no actúa nunca', (await said()).includes('No actúa nunca'), await said());
+    await act(rows.nth(1), 'Bajar la regla'); ok('bajarla quita el aviso', !(await said()).includes('No actúa nunca'), await said());
+    await act(rows.nth(0), 'Editar'); await field('Desde').fill('no existe-'); await field('Desde').press('Tab'); await rules.getByRole('button', { name: 'Guardar', exact: true }).click(); await settle();
+    ok('un origen que no se entiende se explica', (await rules.getByRole('alert').innerText()).includes('No se entiende el origen') && await field('Desde').inputValue() === 'no existe-', await said());
+    await field('Desde').fill('10.10.1.0/26'); await field('Servicio o puertos').fill('443, 1433'); await field('Servicio o puertos').press('Tab'); await rules.getByRole('button', { name: 'Guardar', exact: true }).click(); await settle();
+    await act(rows.nth(1), 'Editar'); await rules.getByLabel('Acción').selectOption('Denegar'); await rules.getByLabel('Sentido').selectOption('Salida'); await rules.getByRole('button', { name: 'Guardar', exact: true }).click(); await settle();
+    ok('cambiar la acción y el sentido', (await rows.nth(2).innerText()).startsWith('Denegar 443, 1433') && !(await said()).includes('puede salir a cualquier sitio'), await said()); await bar('Deshacer').click(); await settle();
+    ok('admite un rango y puertos escritos', (await rows.nth(0).innerText()).includes('443, 1433'), await said());
+    await rules.getByRole('button', { name: 'Ver como texto' }).click(); await settle(); const text = rules.locator('textarea');
+    ok('el texto guarda identificadores', /^\d+ Allow Inbound Tcp 10\.10\.1\.0\/26 pe-sql 443,1433$/m.test(await text.inputValue()), await text.inputValue());
+    await text.fill(await text.inputValue() + '\nesto no vale'); await text.press('Tab'); await settle(); await rules.getByRole('button', { name: 'Volver a la lista' }).click(); await settle();
+    ok('una línea mala se ve y se puede quitar', (await said()).includes('No se entienden') && await chip() === 'No apta', await said());
+    await page.screenshot({ path: shots + '-reglas.png' });
+    await act(rules.locator('.is-bad'), 'Quitar'); ok('quitarla lo arregla', await chip() === 'Apta' && await rules.locator('.is-bad').count() === 0, await chip());
+    await bar('Deshacer').click(); await settle(); ok('deshacer la devuelve', await rules.locator('.is-bad').count() === 1); await bar('Rehacer').click(); await settle();
+
+    // Solo con el teclado
+    await rules.getByRole('button', { name: 'Añadir regla' }).focus(); await page.keyboard.press('Enter'); await settle();
+    ok('el foco entra en el formulario', await page.evaluate(() => document.activeElement?.tagName === 'SELECT'));
+    await page.keyboard.press('Tab'); await page.keyboard.press('Tab'); await page.keyboard.type('Internet'); await page.keyboard.press('Tab'); await page.keyboard.press('Tab'); await page.keyboard.type('SSH'); await page.keyboard.press('Tab'); await page.keyboard.press('Tab'); await page.keyboard.press('Enter'); await settle();
+    ok('añadir una regla sin ratón, y avisa de Internet', (await said()).includes('Deja entrar desde todo Internet') && await chip() === 'No apta', await said());
+
+    // Firewall y rutas
+    await bar('Nueva').click(); await settle(); await page.locator('.template', { hasText: 'Hub' }).first().click(); await settle();
+    const of = s => page.evaluate(x => [...document.querySelectorAll('.node[data-id]')].find(e => e.textContent.includes(x))?.dataset.id, s);
+    await clickNode(await of('afw-hub')); await tab('Propiedades'); await rules.getByRole('button', { name: 'Añadir regla' }).click(); await settle();
+    await choose('Desde', 'Cualquiera'); await field('Hasta').fill('*.contoso.com'); await field('Hasta').press('Tab'); await choose('Servicio o puertos', 'HTTPS (443)');
+    ok('un destino por nombre pide una regla de aplicación', await rules.getByLabel('Protocolo').inputValue() === 'Https', await rules.getByLabel('Protocolo').inputValue());
+    await rules.getByRole('button', { name: 'Añadir', exact: true }).click(); await settle(); ok('regla de firewall por nombre', (await said()).includes('Cualquiera → *.contoso.com'), await said());
+    await clickNode(await of('rt-gateway')); await tab('Propiedades'); await rules.getByRole('button', { name: 'Añadir ruta' }).click(); await settle();
+    await choose('El tráfico hacia', 'Todo lo demás (0.0.0.0/0)'); await rules.getByRole('button', { name: 'Ver opciones de Va por', exact: true }).click(); await settle(); await page.locator('.combo-list').getByRole('option', { name: /^afw-hub/ }).click(); await settle();
+    await rules.getByRole('button', { name: 'Añadir', exact: true }).click(); await settle(); ok('una ruta hacia el firewall sin saber su IP', /Todo lo demás \(0\.0\.0\.0\/0\) va por afw-hub \(10\./.test(await said()), await said());
+    await page.screenshot({ path: shots + '-rutas.png' });
+  }
+
   // Comparar versiones
   {
     const panel = page.locator('.compare'), mark = id => page.locator(`[data-id="${id}"]`).getAttribute('class').catch(() => '');

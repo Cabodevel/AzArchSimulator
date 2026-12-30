@@ -1,6 +1,7 @@
 using ArchSimulator.Core.Catalog;
 using ArchSimulator.Core.Model;
 using ArchSimulator.Core.Net;
+using ArchSimulator.Core.Network;
 
 namespace ArchSimulator.Core.Trace;
 
@@ -330,7 +331,7 @@ public sealed partial class TraceEngine
             Add(
                 "Firewall",
                 HopStatus.Fail,
-                hit is null ? $"{nva.Name}: denegación por defecto" : $"{nva.Name}: {hit.Text}",
+                hit is null ? $"{nva.Name}: denegación por defecto" : $"{nva.Name}: {RuleNames.Line(ix, hit.Text)}",
                 hit is null ? $"Ninguna regla permite {_proto}/{_port} de {src.Node.Name} a {FinalName(target)}." : "Una regla deniega este tráfico.",
                 nva.Id
             );
@@ -339,7 +340,7 @@ public sealed partial class TraceEngine
         Add(
             "Firewall",
             HopStatus.Pass,
-            $"{nva.Name}: {hit.Text}",
+            $"{nva.Name}: {RuleNames.Line(ix, hit.Text)}",
             hit.IsApplication ? "Regla de aplicación: el firewall hace SNAT y mantiene la simetría." : "Regla de red.",
             nva.Id
         );
@@ -422,7 +423,7 @@ public sealed partial class TraceEngine
             Add(
                 stage,
                 hit.Allow ? HopStatus.Pass : HopStatus.Fail,
-                $"{nsg.Name}: {hit.Text}",
+                $"{nsg.Name}: {RuleNames.Line(ix, hit.Text)}",
                 hit.Allow ? "Regla que permite el tráfico." : "Regla que deniega el tráfico.",
                 nsg.Id,
                 subnet.Id

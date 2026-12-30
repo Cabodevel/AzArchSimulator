@@ -11,7 +11,7 @@
         {
             <div class="missing-group" @key="g.Key">
                 <h4>@if (g.Key == Guidance.Meta) { <text>Arquitectura</text> } else { <button type="button" class="linkish" @onclick="() => State.Select(g.Key)">@Name(g.Key)</button> }</h4>
-                @foreach (var f in g) { <PropField @key="@(f.Element + f.Prop.Key)" Def="f.Prop" Options="Suggestions.For(State.Arch, f.Element, f.Prop, State.Catalog)" Value="@Guidance.Value(State.Arch, f.Element, f.Prop.Key)" Changed="v => State.Declare(f.Element, f.Prop.Key, v)" /> }
+                @foreach (var f in g) { if (f.Prop.Type == PropType.Lines && State.Arch.Find(f.Element) is { } owner) { <RuleEditor @key="@(f.Element + f.Prop.Key)" Node="owner" Def="f.Prop" Changed="v => State.Declare(f.Element, f.Prop.Key, v)" /> continue; } <PropField @key="@(f.Element + f.Prop.Key)" Def="f.Prop" Options="Suggestions.For(State.Arch, f.Element, f.Prop, State.Catalog)" Value="@Guidance.Value(State.Arch, f.Element, f.Prop.Key)" Changed="v => State.Declare(f.Element, f.Prop.Key, v)" /> }
             </div>
         }
         <div class="actions"><button type="button" @onclick="() => Toggle(false)">Cerrar formulario</button></div>

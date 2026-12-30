@@ -1,5 +1,6 @@
 using ArchSimulator.Core.Catalog;
 using ArchSimulator.Core.Model;
+using ArchSimulator.Core.Network;
 
 namespace ArchSimulator.Shared.Editor;
 
@@ -61,6 +62,10 @@ public sealed partial class EditorState
             n.Parent = n == root ? null : ids[n.Parent!];
             a.Nodes.Add(n);
         }
+        // Las reglas copiadas hablan de los elementos copiados, no de los originales.
+        foreach (var n in nodes)
+            if (n.Props.TryGetValue("rules", out var rules))
+                n.Props["rules"] = RuleNames.Rename(rules, ids);
         foreach (var l in clip.Links.Where(l => ids.ContainsKey(l.From) && ids.ContainsKey(l.To)))
         {
             l.Id = a.NewId(l.Kind.ToString().ToLowerInvariant());

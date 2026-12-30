@@ -1,6 +1,7 @@
 using System.Globalization;
 using ArchSimulator.Core.Model;
 using ArchSimulator.Core.Net;
+using ArchSimulator.Core.Network;
 using static ArchSimulator.Core.Iac.V;
 
 namespace ArchSimulator.Core.Iac;
@@ -15,60 +16,104 @@ internal static partial class Emitters
             c.Partial(n, $"Línea que no se entiende y no se genera: «{l}».");
     }
 
-    private static (object? One, object[]? Many) OneOrMany(string text)
+    private static (object? One, object[]? Many) OneOrMany(object[] items) => items.Length == 1 ? (items[0], null) : (null, items);
+
+    /// <summary>Orígenes o destinos como los entiende Azure: una subnet es su prefijo y un recurso, su IP. Null si alguno no se puede traducir.</summary>
+    private static object[]? Addresses(IacContext c, Node n, RuleNames names, string spec, string line, bool fqdn = false)
     {
-        var items = text.Split(',', StringSplitOptions.RemoveEmptyEntries);
-        return items.Length == 1 ? (items[0], null) : (null, [.. items]);
+        var result = new List<object>();
+        foreach (var t in Items(spec).Cast<string>())
+        {
+            if (names.Place(t) is not { } place)
+            {
+                if (!names.Knows(t, fqdn))
+                {
+                    c.Partial(n, $"Regla sin generar: «{t}» no es un rango ni una etiqueta de Azure, y no está en el diagrama. «{line}».");
+                    return null;
+                }
+                result.Add(t.Equals("Any", StringComparison.OrdinalIgnoreCase) ? "*" : t);
+            }
+            else if (place.Service == "subnet")
+                result.Add(SubnetPrefix(c, place));
+            else if (place.Service == "onPremises")
+            {
+                if (!Cidr.TryParseList(place.Get("cidr"), out var ranges))
+                {
+                    c.Partial(n, $"Regla sin generar: declara los rangos de {place.Name}. «{line}».");
+                    return null;
+                }
+                result.AddRange(ranges.Select(r => (object)r.ToString()));
+            }
+            else if (Cidr.TryIp(place.Get("ip"), out var ip))
+                result.Add(Cidr.Ip(ip));
+            else if (c.Ix.Subnet(place) is { } subnet)
+            {
+                c.Partial(n, $"Una regla usa el rango de {subnet.Name} en lugar de {place.Name}, que no tiene una IP declarada.");
+                result.Add(SubnetPrefix(c, subnet));
+            }
+            else
+            {
+                c.Partial(n, $"Regla sin generar: {place.Name} no tiene una IP declarada. «{line}».");
+                return null;
+            }
+        }
+        return result.Contains("*") ? ["*"] : [.. result.Distinct()];
     }
 
     private static void Nsg(IacContext c, Node n)
     {
         var (rules, bad) = RuleText.Nsg(c.Get(n, "rules"));
         Bad(c, n, bad);
-        var items = rules.Select(r =>
+        var names = new RuleNames(c.Ix);
+        var items = new List<Obj>();
+        foreach (var r in rules)
         {
-            var (src, srcs) = OneOrMany(r.Source);
-            var (dst, dsts) = OneOrMany(r.Destination);
-            var (port, ports) = OneOrMany(r.Ports);
+            if (Addresses(c, n, names, r.Source, r.Text) is not { } from || Addresses(c, n, names, r.Destination, r.Text) is not { } to)
+                continue;
+            var (src, srcs) = OneOrMany(from);
+            var (dst, dsts) = OneOrMany(to);
+            var (port, ports) = OneOrMany(Items(r.Ports));
             var direction = r.Inbound ? "Inbound" : "Outbound";
             var access = r.Allow ? "Allow" : "Deny";
             var protocol = r.Protocol == "*" ? "*" : char.ToUpperInvariant(r.Protocol[0]) + r.Protocol[1..].ToLowerInvariant();
             var name = $"{access}-{direction}-{r.Priority.ToString(CultureInfo.InvariantCulture)}";
-            return c.Bicep
-                ? O(
-                    ("name", name),
-                    (
-                        "properties",
-                        O(
-                            ("priority", r.Priority),
-                            ("access", access),
-                            ("direction", direction),
-                            ("protocol", protocol),
-                            ("sourcePortRange", "*"),
-                            ("sourceAddressPrefix", src),
-                            ("sourceAddressPrefixes", srcs),
-                            ("destinationAddressPrefix", dst),
-                            ("destinationAddressPrefixes", dsts),
-                            ("destinationPortRange", port),
-                            ("destinationPortRanges", ports)
+            items.Add(
+                c.Bicep
+                    ? O(
+                        ("name", name),
+                        (
+                            "properties",
+                            O(
+                                ("priority", r.Priority),
+                                ("access", access),
+                                ("direction", direction),
+                                ("protocol", protocol),
+                                ("sourcePortRange", "*"),
+                                ("sourceAddressPrefix", src),
+                                ("sourceAddressPrefixes", srcs),
+                                ("destinationAddressPrefix", dst),
+                                ("destinationAddressPrefixes", dsts),
+                                ("destinationPortRange", port),
+                                ("destinationPortRanges", ports)
+                            )
                         )
                     )
-                )
-                : O(
-                    ("name", name),
-                    ("priority", r.Priority),
-                    ("access", access),
-                    ("direction", direction),
-                    ("protocol", protocol),
-                    ("source_port_range", "*"),
-                    ("source_address_prefix", src),
-                    ("source_address_prefixes", srcs),
-                    ("destination_address_prefix", dst),
-                    ("destination_address_prefixes", dsts),
-                    ("destination_port_range", port),
-                    ("destination_port_ranges", ports)
-                );
-        });
+                    : O(
+                        ("name", name),
+                        ("priority", r.Priority),
+                        ("access", access),
+                        ("direction", direction),
+                        ("protocol", protocol),
+                        ("source_port_range", "*"),
+                        ("source_address_prefix", src),
+                        ("source_address_prefixes", srcs),
+                        ("destination_address_prefix", dst),
+                        ("destination_address_prefixes", dsts),
+                        ("destination_port_range", port),
+                        ("destination_port_ranges", ports)
+                    )
+            );
+        }
         if (c.Bicep)
             c.Arm(
                 n,
@@ -479,6 +524,7 @@ internal static partial class Emitters
     {
         var (rules, bad) = RuleText.Firewall(c.Get(n, "rules"));
         Bad(c, n, bad);
+        var names = new RuleNames(c.Ix);
         var result = new List<Obj>();
         var priority = 100;
         foreach (var application in new[] { false, true })
@@ -487,7 +533,10 @@ internal static partial class Emitters
             foreach (var r in rules.Where(r => r.IsApplication == application))
             {
                 var name = $"regla-{(rules.IndexOf(r) + 1).ToString(CultureInfo.InvariantCulture)}";
-                if ((application ? ApplicationRule(c, r, name) : NetworkRule(c, r, name)) is not { } rule)
+                // Lo que sale por su nombre no pasa por aquí como dirección: una regla de aplicación solo admite FQDN.
+                if (Addresses(c, n, names, r.Source, r.Text) is not { } from || Addresses(c, n, names, r.Destination, r.Text, true) is not { } to)
+                    continue;
+                if ((application ? ApplicationRule(c, r, name, from, to) : NetworkRule(c, r, name, from, to)) is not { } rule)
                 {
                     c.Partial(n, $"Regla sin equivalente en Azure Firewall: «{r.Text}». Las de aplicación necesitan un FQDN de destino y puertos concretos.");
                     continue;
@@ -520,18 +569,17 @@ internal static partial class Emitters
 
     private static object[] Items(string text) => [.. text.Split(',', StringSplitOptions.RemoveEmptyEntries)];
 
-    private static Obj NetworkRule(IacContext c, FwRule r, string name)
+    private static Obj NetworkRule(IacContext c, FwRule r, string name, object[] sources, object[] destinations)
     {
         var protocol = Pick(r.Protocol.ToLowerInvariant(), ("tcp", "TCP"), ("udp", "UDP")) ?? "Any";
-        var destinations = Items(r.Destination);
         // Un nombre con puntos que no es una IP es un FQDN; sin puntos, una etiqueta de servicio.
-        var fqdn = destinations.All(d => !Cidr.TryParse((string)d, out _) && ((string)d).Contains('.') && !((string)d).Contains('*'));
+        var fqdn = destinations.All(d => d is string t && !Cidr.TryParse(t, out _) && t.Contains('.') && !t.Contains('*'));
         return c.Bicep
             ? O(
                 ("ruleType", "NetworkRule"),
                 ("name", name),
                 ("ipProtocols", A(protocol)),
-                ("sourceAddresses", Items(r.Source)),
+                ("sourceAddresses", sources),
                 ("destinationAddresses", fqdn ? null : destinations),
                 ("destinationFqdns", fqdn ? destinations : null),
                 ("destinationPorts", Items(r.Ports))
@@ -539,18 +587,17 @@ internal static partial class Emitters
             : O(
                 ("name", name),
                 ("protocols", A(protocol)),
-                ("source_addresses", Items(r.Source)),
+                ("source_addresses", sources),
                 ("destination_addresses", fqdn ? null : destinations),
                 ("destination_fqdns", fqdn ? destinations : null),
                 ("destination_ports", Items(r.Ports))
             );
     }
 
-    private static Obj? ApplicationRule(IacContext c, FwRule r, string name)
+    private static Obj? ApplicationRule(IacContext c, FwRule r, string name, object[] sources, object[] destinations)
     {
-        var destinations = Items(r.Destination);
         var ports = r.Ports.Split(',').Select(p => int.TryParse(p, out var i) ? i : 0).ToList();
-        if (ports.Contains(0) || destinations.Any(d => Cidr.TryParse((string)d, out _)))
+        if (ports.Contains(0) || destinations.Any(d => d is not string t || Cidr.TryParse(t, out _)))
             return null;
         var type = Pick(r.Protocol.ToLowerInvariant(), ("http", "Http"), ("https", "Https"), ("mssql", "Mssql"));
         return c.Bicep
@@ -558,12 +605,12 @@ internal static partial class Emitters
                 ("ruleType", "ApplicationRule"),
                 ("name", name),
                 ("protocols", ports.Select(p => O(("protocolType", type), ("port", p))).ToArray()),
-                ("sourceAddresses", Items(r.Source)),
+                ("sourceAddresses", sources),
                 ("targetFqdns", destinations)
             )
             : O(
                 ("name", name),
-                ("source_addresses", Items(r.Source)),
+                ("source_addresses", sources),
                 ("destination_fqdns", destinations),
                 ("protocols", Many(ports.Select(p => O(("type", type), ("port", p)))))
             );
