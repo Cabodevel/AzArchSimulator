@@ -108,6 +108,7 @@ public enum UpdateKind
     Removed,
 }
 
+/// <summary>Una diferencia entre dos versiones de los datos, tal como se enseña.</summary>
 /// <param name="Group">Roles, planes o iconos.</param>
 public sealed record CatalogChange(UpdateKind Kind, string Group, string Text);
 

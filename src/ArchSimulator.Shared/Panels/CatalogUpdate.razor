@@ -76,7 +76,7 @@
         try { await work(); }
         catch (UserFacingException e) { _error = e.Message; }
         catch (HttpRequestException) { _error = "No hay conexión con el servidor de la aplicación."; }
-        catch (OperationCanceledException) { }
+        catch (OperationCanceledException) { _error = "La descarga se ha interrumpido. Vuelve a intentarlo."; }
         finally { _busy = false; }
     }
 
