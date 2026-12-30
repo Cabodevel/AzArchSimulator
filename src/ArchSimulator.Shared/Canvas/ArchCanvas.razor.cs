@@ -151,6 +151,7 @@ public sealed partial class ArchCanvas
         if (State.Preview is { } p)
             return p.Added.Contains(id) ? "is-added"
                 : p.Changed.Contains(id) ? "is-changed"
+                : p.Removed.Contains(id) ? "is-removed"
                 : "";
         if (State.Trace.Count == 0)
             return "";

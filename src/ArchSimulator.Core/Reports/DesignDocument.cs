@@ -79,14 +79,8 @@ public static class DesignDocument
     {
         var v = Guidance.Value(a, Guidance.Meta, key);
         var def = Guidance.Field(a, Guidance.Meta, key);
-        return Shown(def, v);
+        return def?.Show(v) ?? v ?? Undeclared;
     }
-
-    /// <summary>El valor como se lee en pantalla.</summary>
-    private static string Shown(PropDef? def, string? v) =>
-        v is null ? Undeclared
-        : def is { Options: { } o, Names: { } names } && Array.IndexOf(o, v) is >= 0 and var i ? names[i]
-        : v;
 
     private static List<Block> Summary(Architecture a, Report r) =>
         [
@@ -196,7 +190,7 @@ public static class DesignDocument
                     tool
                         ? "Herramienta de un agente"
                         : $"{l.Get("protocol") ?? "Tcp"}/{engine.PortOf(l, 443)}{(l.Get("port") is null ? " (predeterminado)" : "")}",
-                    auth is null ? "No aplica" : Shown(auth, l.Get("auth")),
+                    auth is null ? "No aplica" : auth.Show(l.Get("auth")) ?? Undeclared,
                     tool
                         ? "No aplica"
                         : l.Get("encrypted") switch

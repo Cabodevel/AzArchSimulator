@@ -195,15 +195,51 @@ public sealed partial class Home
     private Task Import(InputFileChangeEventArgs e) =>
         Guard(async () =>
         {
-            if (e.File.Size > MaxImportBytes)
-                throw new UserFacingException("El archivo supera los 10 MB.");
-            using var r = new StreamReader(e.File.OpenReadStream(MaxImportBytes));
-            var a = ArchJson.Deserialize(await r.ReadToEndAsync());
+            var a = await Read(e);
             if (a.Id.Length is 0 or > 64 || !a.Id.All(c => char.IsAsciiLetterOrDigit(c) || c == '-'))
                 a.Id = Guid.NewGuid().ToString("n");
             State.Open(a);
             await Close();
         });
+
+    private static async Task<Architecture> Read(InputFileChangeEventArgs e)
+    {
+        if (e.File.Size > MaxImportBytes)
+            throw new UserFacingException("El archivo supera los 10 MB.");
+        using var r = new StreamReader(e.File.OpenReadStream(MaxImportBytes));
+        return ArchJson.Deserialize(await r.ReadToEndAsync());
+    }
+
+    private ElementReference _compare;
+    private string? _compareError;
+
+    private async Task ShowCompare()
+    {
+        _compareError = await Try(async () => _projects = await Store.ListAsync());
+        StateHasChanged();
+        await _mod!.InvokeVoidAsync("showDialog", _compare);
+    }
+
+    private async Task CloseCompare() => await _mod!.InvokeVoidAsync("closeDialog", _compare);
+
+    private Task CompareWith(string id) =>
+        Compare(
+            async () => await Store.LoadAsync(id) ?? throw new UserFacingException("La arquitectura ya no existe."),
+            id == State.Arch.Id ? "Lo último que guardaste" : null
+        );
+
+    private Task CompareFile(InputFileChangeEventArgs e) => Compare(() => Read(e), e.File.Name);
+
+    private async Task Compare(Func<Task<Architecture>> load, string? name)
+    {
+        _compareError = await Try(async () =>
+        {
+            State.Compare(await load(), name);
+            _side = true;
+        });
+        if (_compareError is null)
+            await CloseCompare();
+    }
 
     private async Task Guard(Func<Task> f) => _message = await Try(f) ?? _message;
 

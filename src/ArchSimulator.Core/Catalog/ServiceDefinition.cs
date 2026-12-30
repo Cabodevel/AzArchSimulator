@@ -38,6 +38,13 @@ public sealed record PropDef(string Key, string Label, PropType Type, string[]? 
 {
     /// <summary>Nombres de las opciones, en el mismo orden, si no se entienden por sí solas.</summary>
     public string[]? Names { get; init; }
+
+    /// <summary>El valor como se lee en pantalla. Nulo si no está declarado.</summary>
+    public string? Show(string? value) =>
+        value is null ? null
+        : Type == PropType.Bool && value is "true" or "false" ? (value == "true" ? "Sí" : "No")
+        : Names is not null && Options is not null && Array.IndexOf(Options, value) is >= 0 and var i ? Names[i]
+        : value;
 }
 
 public sealed record ServiceDefinition(string Id, string Name, Category Category, Placement Placement)

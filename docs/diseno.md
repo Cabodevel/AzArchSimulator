@@ -101,6 +101,12 @@ Eliges origen, destino, protocolo y puerto. Para cada salto muestra la regla que
 - Private endpoints: respeta la ruta /32 y las network policies, causa habitual de que el tráfico evite el firewall.
 - Si falta un dato, la traza termina en "indeterminado" e indica cuál.
 
+### Comparar versiones (`ArchDiff`)
+- Los elementos se emparejan por id, que «Guardar como» conserva. El mismo id con otro servicio es otro elemento.
+- Lo que solo cambia el dibujo (sitio, tamaño, formato, trazado y anotaciones) va aparte: no cambia la arquitectura.
+- Usa la vista previa de solo lectura de las propuestas. `Merged` es el diseño de después con lo quitado añadido: solo sirve para dibujar y nunca se valida ni se guarda.
+- Cada versión se valida por separado, con las mismas reglas y la misma fecha.
+
 ### Decisiones y documento de diseño (`Core/Reports`)
 `Architecture.Decisions` guarda las decisiones en el formato habitual de ADR. `DesignDocument` reúne el diseño en diez secciones y lo escribe en HTML autónomo o en Markdown con su imagen.
 
