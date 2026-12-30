@@ -353,6 +353,7 @@ public static class ServiceCatalog
             Props =
             [
                 E("sku", "Nivel", "Premium", "Standard", "Free"),
+                T("nodeSize", "Tamaño de los nodos", "Ejemplo: Standard_D4ds_v5"),
                 I("zones", "Número de zonas usadas"),
                 Instances,
                 B("autoscale", "Autoescalado"),

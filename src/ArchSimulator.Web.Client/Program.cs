@@ -8,4 +8,5 @@ builder.Services.AddSingleton<HttpServices>();
 builder.Services.AddSingleton<IProjectStore>(s => s.GetRequiredService<HttpServices>());
 builder.Services.AddSingleton<IAiGateway>(s => s.GetRequiredService<HttpServices>());
 builder.Services.AddSingleton<IIacRunner>(s => s.GetRequiredService<HttpServices>());
+builder.Services.AddSingleton<ICostEstimator>(s => s.GetRequiredService<HttpServices>());
 await builder.Build().RunAsync();

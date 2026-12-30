@@ -103,6 +103,7 @@ public sealed partial class EditorState
         Preview = null;
         Comparison = null;
         _outage = null;
+        _prices = null;
         Pending = null;
         TraceFrom = TraceTo = "";
         DocumentVersion++;

@@ -26,8 +26,8 @@ public partial class DocumentTests
     public void Lleva_todas_las_secciones_en_los_dos_formatos()
     {
         var (html, md) = Write(Web(), Png);
-        Assert.Equal(11, Headings().Count(html));
-        Assert.Equal(11, md.Split("\n## ").Length - 1);
+        Assert.Equal(12, Headings().Count(html));
+        Assert.Equal(12, md.Split("\n## ").Length - 1);
         Assert.Contains("data:image/png;base64,iVBORw==", html);
         Assert.Contains($"![Diagrama]({DesignDocument.ImageFile})", md);
     }
@@ -46,6 +46,7 @@ public partial class DocumentTests
                 "ninguna conexión de tráfico",
                 "qué tráfico debe llegar",
                 "ninguna decisión registrada",
+                "No se ha estimado",
             }
         )
         {

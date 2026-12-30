@@ -192,7 +192,7 @@ public sealed partial class Home
                 yield return Do(
                     label,
                     () => Show(panel),
-                    words: panel == SidePanel.Analysis ? "disponibilidad SLA SLO caída zona región simular" : "ver panel pestaña"
+                    words: panel == SidePanel.Analysis ? "disponibilidad SLA SLO caída zona región simular coste precio euros" : "ver panel pestaña"
                 );
         }
         if (filled)
@@ -419,13 +419,18 @@ public sealed partial class Home
             }
             var today = DateOnly.FromDateTime(DateTime.Now);
             if (html)
-                await _mod!.InvokeVoidAsync("download", $"{FileStem}-diseno.html", "text/html", DesignDocument.Html(State.Arch, State.Report, today, image));
+                await _mod!.InvokeVoidAsync(
+                    "download",
+                    $"{FileStem}-diseno.html",
+                    "text/html",
+                    DesignDocument.Html(State.Arch, State.Report, today, image, State.Cost)
+                );
             else
                 await _mod!.InvokeVoidAsync(
                     "download",
                     $"{FileStem}-diseno.zip",
                     "application/zip",
-                    DesignDocument.MarkdownZip(State.Arch, State.Report, today, image)
+                    DesignDocument.MarkdownZip(State.Arch, State.Report, today, image, State.Cost)
                 );
             _message = image is null ? "Documento descargado, sin la imagen del diagrama: no se ha podido crear." : "Documento de diseño descargado.";
             await CloseExport();

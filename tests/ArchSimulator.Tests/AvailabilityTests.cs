@@ -103,10 +103,8 @@ public class AvailabilityTests
         var b = new ArchBuilder("t");
         for (var i = 0; i < 12; i++)
             b.Node($"n{i}", "appService");
-        for (var i = 0; i < 12; i++)
-        for (var j = 0; j < 12; j++)
-            if (i != j)
-                b.Link(Traffic, $"n{i}", $"n{j}");
+        foreach (var (i, j) in Enumerable.Range(0, 144).Select(x => (x / 12, x % 12)).Where(x => x.Item1 != x.Item2))
+            b.Link(Traffic, $"n{i}", $"n{j}");
         var r = AvailabilityReport.Of(b.Arch);
         Assert.Equal((AvailabilityReport.MaxFlows, true), (r.Flows.Count, r.Truncated));
     }

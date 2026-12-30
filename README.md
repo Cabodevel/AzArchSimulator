@@ -97,8 +97,9 @@ En Windows, las dos versiones comparten los proyectos, guardados en `%LOCALAPPDA
 | No perder cambios | Se guarda un borrador a los pocos segundos. Si la aplicación se cierra, al volver a abrirla puedes recuperarlo. El proyecto solo cambia cuando pulsas «Guardar» o `Ctrl+S`. |
 | Estimar la disponibilidad | Pestaña «Análisis»: el techo teórico de cada flujo según los SLA de Microsoft, comparado con tu objetivo. Si falta un dato, lo dice en lugar de dar una cifra. |
 | Simular una caída | «Qué cae», en «Análisis»: un servicio, una zona o una región. Marca en el lienzo lo que cae y dice qué flujos se cortan y cuáles siguen. |
+| Estimar el coste | «Estimar coste», en «Análisis»: precio de lista de Azure en euros al mes, por elemento. Pide las cantidades que no están en el diseño, como los GB, y dice qué parte queda sin incluir. |
 | Registrar una decisión | «Nueva decisión», en «Propiedades»: contexto, alternativas, decisión y consecuencias. Con un elemento seleccionado, queda ligada a él. |
-| Presentar el diseño | «Documento de diseño», en «Exportar»: diagrama, inventario, direcciones, flujos, requisitos, disponibilidad, decisiones, riesgos y pendientes. En HTML, que se imprime a PDF, o en Markdown. |
+| Presentar el diseño | «Documento de diseño», en «Exportar»: diagrama, inventario, direcciones, flujos, requisitos, disponibilidad, coste, decisiones, riesgos y pendientes. En HTML, que se imprime a PDF, o en Markdown. |
 | Exportar | Imagen PNG, código Bicep o Terraform, o archivo JSON del proyecto. |
 
 `Ctrl+K` busca, `?` muestra todos los atajos y `Ctrl+S` guarda, desde cualquier parte. Atajos sobre el lienzo: `Ctrl+Z` deshace, `Ctrl+Y` rehace, `Ctrl+C` y `Ctrl+V` copian y pegan un elemento con su contenido, `Ctrl+D` duplica una anotación, `Supr` elimina, las flechas mueven y `Esc` cancela.

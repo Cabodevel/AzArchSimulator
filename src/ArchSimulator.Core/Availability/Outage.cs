@@ -28,6 +28,7 @@ public enum Effect
 /// <param name="Missing">Propiedad que falta para saberlo.</param>
 public sealed record NodeEffect(Node Node, Effect Effect, string Why, string? Missing = null);
 
+/// <summary>Qué le pasa a un flujo durante la caída.</summary>
 /// <param name="Causes">Los elementos que lo deciden.</param>
 /// <param name="Instead">El flujo que lo sustituye, si cae pero hay otro camino.</param>
 public sealed record FlowEffect(Flow Flow, Effect Effect, IReadOnlyList<NodeEffect> Causes, Flow? Instead = null);

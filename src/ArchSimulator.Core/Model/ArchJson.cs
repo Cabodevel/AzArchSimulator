@@ -7,6 +7,8 @@ namespace ArchSimulator.Core.Model;
 
 public static class ArchJson
 {
+    private const double MaxUsage = 1e12;
+
     public static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
     {
         WriteIndented = true,
@@ -63,6 +65,7 @@ public static class ArchJson
         foreach (var n in a.Nodes)
         {
             n.Text = n.Text?.Clean();
+            n.Usage = n.Usage?.Where(u => u.Value is >= 0 and <= MaxUsage).ToDictionary() is { Count: > 0 } usage ? usage : null;
             if (n.Parent is not null && !ids.ContainsKey(n.Parent))
                 n.Parent = null;
             // un ciclo de contenedores colgaría cualquier recorrido

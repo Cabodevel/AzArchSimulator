@@ -1,6 +1,7 @@
 using System.Net;
 using ArchSimulator.Ai;
 using ArchSimulator.Ai.Local;
+using ArchSimulator.Ai.Prices;
 using ArchSimulator.Core.Abstractions;
 using ArchSimulator.Web;
 using ArchSimulator.Web.Components;
@@ -18,7 +19,9 @@ else
     builder.WebHost.ConfigureKestrel(k => k.Listen(IPAddress.Loopback, port));
     // Host fijo: impide el DNS rebinding contra el servidor local.
     builder.Services.AddHostFiltering(o => o.AllowedHosts = ["localhost", "127.0.0.1"]);
-    builder.Services.AddSingleton(new FileProjectStore(builder.Configuration["DataDir"] ?? FileProjectStore.DefaultRoot));
+    var root = builder.Configuration["DataDir"] ?? FileProjectStore.DefaultRoot;
+    builder.Services.AddSingleton(new FileProjectStore(root));
+    builder.Services.AddSingleton<ICostEstimator>(_ => new AzurePrices(FileProjectStore.PriceCache(root)));
     builder.Services.AddSingleton<IProjectStore>(s => s.GetRequiredService<FileProjectStore>());
     builder.Services.AddSingleton<IAiSettingsStore>(s => s.GetRequiredService<FileProjectStore>());
     builder.Services.AddSingleton(new AiHostOptions(true, LocalCredential.Get, "tu sesión de Entra ID"));

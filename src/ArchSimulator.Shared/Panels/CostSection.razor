@@ -1,0 +1,79 @@
+@using ArchSimulator.Core.Abstractions
+@using ArchSimulator.Core.Cost
+@inject ICostEstimator Source
+<section aria-label="Coste mensual" class="analysis">
+    <h3>Coste mensual</h3>
+    @if (State.Cost is { } cost)
+    {
+        <p class="cost-total"><strong>@CostReport.Euros(cost.Total)</strong> al mes, de lo que se puede estimar.</p>
+        <p class="hint">@cost.Coverage</p>
+        @foreach (var p in cost.Problems) { <p class="error" role="alert">@p</p> }
+        @foreach (var n in cost.Nodes)
+        {
+            <details class="gap net-row flow-row cost-row is-@(n.Complete ? "pass" : "unknown")" @key="n.Node.Id" data-cost="@n.Node.Id">
+                <summary><span class="gap-sev">@(n.Known ? CostReport.Euros(n.Amount) : "Sin incluir")</span><span class="gap-title">@n.Node.Name @if (n.Known && !n.Complete) { <span class="hint">Falta una parte</span> }</span></summary>
+                <ul>
+                    @foreach (var l in n.Lines)
+                    {
+                        <li class="@(l.Amount is null ? "is-unknown" : "is-pass")"><strong>@(l.Amount is { } v ? CostReport.Euros(v) : "Sin incluir")</strong> @l.Label
+                            @if (l.Note.Length > 0) { <span class="hint">@l.Note</span> }
+                            @if (l.Usage is { } key)
+                            {
+                                var id = $"use-{n.Node.Id}-{key}-{l.Label}";
+                                <div class="field"><label for="@id">@l.Ask</label><input id="@id" type="number" min="0" step="any" value="@Quantity(n, key)" @onchange="e => Use(n.Node.Id, key, e)" /></div>
+                            }
+                            @if (l.Missing is not null) { <span class="gap-actions"><button type="button" @onclick="() => Declare(n.Node.Id)">Declararlo</button></span> }</li>
+                    }
+                </ul>
+            </details>
+        }
+        @if (cost.Pending.Count > 0)
+        {
+            <details class="cost-pending"><summary>Aún no se estiman (@cost.Pending.Count)</summary><p>@string.Join(", ", cost.Pending.Select(n => n.Name)).</p></details>
+        }
+        <p class="hint">@if (cost.At is { } at) { @($"Precios del {at.ToLocalTime().ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture)}. ") }@CostReport.Caution <a href="@CostReport.Url" target="_blank" rel="noopener">Calculadora de Azure</a>.</p>
+    }
+    else { <p class="hint">Precio de lista de Azure, en euros, de lo que el diseño declara.</p> }
+    @if (_error is not null) { <p class="error" role="alert">@_error</p> }
+    <div class="actions"><button type="button" class="@(State.Cost is null ? "primary" : "")" disabled="@(_busy || State.IsEmpty)" @onclick="Estimate">@(_busy ? "Consultando precios…" : State.Cost is null ? "Estimar coste" : "Actualizar precios")</button></div>
+    <p class="hint">Se consulta la lista pública de Azure. Solo se envían la región, el servicio y el tamaño de las máquinas: ni el diseño ni sus nombres.</p>
+</section>
+@code {
+    [CascadingParameter] public EditorState State { get; set; } = default!;
+    private bool _busy;
+    private string? _error;
+
+    private async Task Estimate()
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            await State.EstimateCostAsync(Source);
+        }
+        catch (UserFacingException e)
+        {
+            _error = e.Message;
+        }
+        catch (HttpRequestException)
+        {
+            _error = "No hay conexión con el servidor de la aplicación.";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private static string? Quantity(NodeCost n, string key) =>
+        n.Node.Usage?.TryGetValue(key, out var v) == true ? v.ToString(System.Globalization.CultureInfo.InvariantCulture) : null;
+
+    private void Use(string node, string key, ChangeEventArgs e) =>
+        State.SetUsage(node, key, double.TryParse(e.Value?.ToString(), System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : null);
+
+    private void Declare(string node)
+    {
+        State.Reveal(node);
+        State.Select(node, true);
+    }
+}

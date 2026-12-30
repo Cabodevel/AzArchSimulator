@@ -456,7 +456,7 @@ internal static partial class Emitters
         var count = c.NeedInt(n, "instances", "nodos del grupo de sistema.");
         var auto = c.Flag(n, "autoscale");
         var max = auto == true ? c.Number(n, "max_instances", "número máximo de nodos.") : null;
-        var size = c.NodeParam(n, "node_size", "tamaño de los nodos, por ejemplo Standard_D4ds_v5.");
+        var size = c.Get(n, "nodeSize") ?? (object)c.NodeParam(n, "node_size", "tamaño de los nodos, por ejemplo Standard_D4ds_v5.");
         var isPrivate = c.Flag(n, "privateCluster");
         var plugin = c.Get(n, "networkPlugin");
         var policy = c.Get(n, "networkPolicy");

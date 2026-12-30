@@ -1,3 +1,4 @@
+using ArchSimulator.Core.Cost;
 using ArchSimulator.Core.Model;
 using ArchSimulator.Core.Proposals;
 
@@ -61,6 +62,12 @@ public interface IAiGateway
     Task<DocumentText> ExtractAsync(string fileName, byte[] content, CancellationToken ct = default);
     Task<ProposeResult> ProposeAsync(ProposeRequest request, CancellationToken ct = default);
     Task<AdviceResult> AdviseAsync(AdviceRequest request, CancellationToken ct = default);
+}
+
+/// <summary>Lista de precios de Azure. Recibe consultas y no el diseño, para que no pueda salir de aquí.</summary>
+public interface ICostEstimator
+{
+    Task<IReadOnlyList<PriceAnswer>> PricesAsync(IReadOnlyList<PriceQuery> queries, CancellationToken ct = default);
 }
 
 /// <summary>Fallo que el usuario puede entender y corregir.</summary>

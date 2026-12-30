@@ -132,6 +132,14 @@ Eliges origen, destino, protocolo y puerto. Para cada salto muestra la regla que
 - `OutageReport` decide qué cae según lo declarado: `zoneRedundant`, zonas, instancias, redundancia del almacenamiento y región. Solo un proxy o un balanceador con otro destino equivalente sustituye a un flujo que cae.
 - No añade reglas: el veredicto de los diseños existentes no cambia.
 
+### Coste mensual (`Core/Cost`, `Ai/Prices`)
+- La fuente es la [lista pública de precios de Azure](https://learn.microsoft.com/rest/api/cost-management/retail-prices/azure-retail-prices), sin autenticación. Se consulta al pulsar «Estimar coste», desde el servidor o la app de Windows, nunca desde el navegador.
+- `ICostEstimator` recibe consultas (servicio, región y tamaño de máquina), no la arquitectura: el diseño no puede salir por ahí. El servidor vuelve a comprobar cada consulta.
+- `CostCatalog` relaciona el catálogo con los medidores. En SQL, la licencia es un medidor aparte del cómputo.
+- La API admite unas diez consultas por minuto. Se agrupan por región y cada respuesta se guarda un día en disco. Sin conexión se usan los precios guardados, con su fecha.
+- Lo que no se sabe no suma y se dice: dato sin declarar, cantidad sin indicar, servicio aún sin estimar o dos medidores que encajan con precios distintos.
+- Las cantidades se guardan en `Node.Usage`, aparte de las propiedades: no describen el diseño ni cambian el veredicto.
+
 ### Requisitos de tráfico
 `Architecture.Requirements` dice qué debe llegar y qué no, esté o no dibujada la conexión. Los comprueban dos reglas críticas, `REQ-001` y `REQ-002`, con `TraceEngine.Check`. Sin requisitos no aplican: un diseño anterior mantiene su veredicto.
 

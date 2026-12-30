@@ -511,6 +511,25 @@ async (page) => {
     await page.getByLabel('Qué cae').selectOption('region:spaincentral'); await settle(); ok('si cae la región se cortan todos', await outage.locator('.outcomes .is-fail').count() === 2, await outage.innerText());
     await outage.scrollIntoViewIfNeeded(); await page.screenshot({ path: shots + '-caida.png' });
     await page.getByRole('button', { name: 'Terminar la simulación' }).click(); await settle(); ok('al terminar se quitan las marcas', await page.locator('.is-down').count() === 0);
+
+    // Coste. En la web se responde con precios fijos; en Windows, la app consulta la lista real.
+    const cost = page.getByRole('region', { name: 'Coste mensual' }); let asked = 0, sent = '';
+    if (!page.__name) await page.route('**/api/prices', route => {
+      asked++; sent = route.request().postData();
+      const p = (product, sku, meter, unit, amount) => ({ product, sku, meter, unit, from: 0, amount }), list = {
+        'Azure App Service': [p('Azure App Service Premium v4 Plan - Linux', 'P1v4', 'P1v4', '1 Hour', 0.2)], 'NAT Gateway': [p('NAT Gateway', 'Standard', 'Standard Gateway', '1 Hour', 0.04), p('NAT Gateway', 'Standard', 'Standard Data Processed', '1 GB', 0.05)] };
+      return route.fulfill({ json: JSON.parse(sent).map(query => ({ query, at: '2026-12-30T10:00:00Z', prices: list[query.service] || [] })) });
+    });
+    ok('no pide precios por su cuenta', asked === 0 && await cost.locator('.cost-total').count() === 0);
+    await cost.getByRole('button', { name: 'Estimar coste' }).click(); await cost.locator('.cost-total').waitFor({ timeout: 60000 });
+    const total = async () => Number((await cost.locator('.cost-total strong').innerText()).replace(/[^\d,]/g, '').replace(',', '.')), before = await total();
+    ok('estima el coste', page.__name ? before > 300 : before === 467.2, await cost.innerText());
+    if (!page.__name) ok('solo envía servicio, región y tamaño', !/web|sql-|10\.10/.test(sent) && sent.includes('spaincentral'), sent);
+    const nat = cost.locator('[data-cost="nat"]'); await nat.locator('summary').click(); ok('lo que falta no suma', (await nat.innerText()).includes('indica la cantidad'), await nat.innerText());
+    await nat.getByLabel('GB al mes').fill('1000'); await page.keyboard.press('Tab'); await settle(); ok('la cantidad entra en el total', await total() > before + 20, `${before} ${await total()}`);
+    ok('no vuelve a preguntar', page.__name || asked === 1); ok('dice qué parte está incluida', /De \d+ elementos con coste/.test(await cost.innerText()) && (await cost.innerText()).includes('precio de lista'));
+    await cost.scrollIntoViewIfNeeded(); await page.screenshot({ path: shots + '-coste.png' });
+    if (!page.__name) await page.unroute('**/api/prices');
   }
 
   // Comparar versiones
@@ -565,7 +584,7 @@ async (page) => {
         const d = new DOMParser().parseFromString(h, 'text/html'), i = new Image(); i.src = d.querySelector('img')?.src ?? ''; await i.decode().catch(() => {});
         return { width: i.naturalWidth, titles: d.querySelectorAll('h2').length, text: d.body.textContent };
       }, html);
-      ok('el documento lleva diagrama, secciones y decisión', shown.width > 500 && shown.titles === 11 && shown.text.includes('SQL en lugar de Cosmos DB') && shown.text.includes('snet-endpoints'), JSON.stringify({ ...shown, text: '' }));
+      ok('el documento lleva diagrama, secciones y decisión', shown.width > 500 && shown.titles === 12 && shown.text.includes('SQL en lugar de Cosmos DB') && shown.text.includes('snet-endpoints'), JSON.stringify({ ...shown, text: '' }));
     }
     ok('descarga el documento en Markdown', !!(await save('En Markdown (ZIP)'))?.suggestedFilename().endsWith('-diseno.zip'));
     await first.locator('summary').click(); await settle(); await first.getByRole('button', { name: 'Eliminar decisión' }).click(); await settle();

@@ -1,5 +1,6 @@
 using ArchSimulator.Ai;
 using ArchSimulator.Ai.Local;
+using ArchSimulator.Ai.Prices;
 using ArchSimulator.Core.Abstractions;
 using Microsoft.Extensions.Logging;
 
@@ -15,7 +16,9 @@ public static class MauiProgram
         builder.Services.AddMauiBlazorWebView();
 
         // Windows habla directamente con la IA. En móvil estas interfaces usarán el servidor web.
-        var store = new FileProjectStore(Environment.GetEnvironmentVariable("ARCHSIMULATOR_DATA") ?? FileProjectStore.DefaultRoot);
+        var root = Environment.GetEnvironmentVariable("ARCHSIMULATOR_DATA") ?? FileProjectStore.DefaultRoot;
+        var store = new FileProjectStore(root);
+        builder.Services.AddSingleton<ICostEstimator>(_ => new AzurePrices(FileProjectStore.PriceCache(root)));
         builder.Services.AddSingleton<IProjectStore>(store);
         builder.Services.AddSingleton<IAiSettingsStore>(store);
         builder.Services.AddSingleton(new AiHostOptions(true, LocalCredential.Get, "tu sesión de Entra ID"));
