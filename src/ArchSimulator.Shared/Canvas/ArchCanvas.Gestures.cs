@@ -315,6 +315,7 @@ public partial class ArchCanvas
             Geometry.FitAncestors(A, d);
             Geometry.SendBehindCovered(A, d);
         }
+        Geometry.TidyLinks(A, mode == Mode.Drag ? _moving : [n.Id]);
         State.Evaluate();
     }
 
@@ -553,6 +554,7 @@ public partial class ArchCanvas
             {
                 var roots = Alignment.Roots(a, State.Selection);
                 Geometry.Move(a, roots, dx, dy, roots.SelectMany(r => AnnotationGeometry.Inside(a, r)).Distinct().ToList());
+                Geometry.TidyLinks(a, [.. roots.SelectMany(r => Geometry.Descendants(a, r).Append(r)).Select(r => r.Id)]);
             });
         }
     }

@@ -223,6 +223,72 @@ public static class LinkPath
         return [.. Straighten(way).Skip(1).SkipLast(1).SkipWhile(p => Inside(from, p)).Reverse().SkipWhile(p => Inside(end, p)).Reverse()];
     }
 
+    /// <summary>¿Va en ángulos rectos con esquinas puestas a mano?</summary>
+    public static bool Squared(Link l) => l.Route is { Shape: LinkShape.Elbow, Bends.Count: > 0 };
+
+    /// <summary>Adapta las esquinas a un extremo que se ha movido: el tramo que sale de él lo acompaña y el resto se queda.</summary>
+    /// <param name="corners">Extremos y esquinas antes de moverlo.</param>
+    /// <param name="by">Lo que se ha desplazado cada extremo.</param>
+    public static LinkRoute Follow(Node from, Node end, LinkRoute r, IReadOnlyList<P> corners, (P Start, P End) by)
+    {
+        // Con todas las esquinas a la vista, la línea no cambia de lado al alejarse. Si no la reproducen, valen las que hay.
+        var bends = r.Bends.Select(b => (b.X, b.Y)).ToList();
+        List<P> way = corners.Count - 2 <= LinkRoute.MaxBends && corners.Count > 2 ? [.. corners.Skip(1).SkipLast(1)] : bends;
+        way = Pull(way, corners[0], corners[1], by.Start);
+        way.Reverse();
+        way = Pull(way, corners[^1], corners[^2], by.End);
+        way.Reverse();
+        return r with { Bends = [.. way.Select(p => new LinkBend(p.X, p.Y))] };
+    }
+
+    /// <param name="way">Esquinas, empezando por la más cercana al extremo.</param>
+    private static List<P> Pull(List<P> way, P end, P next, P by)
+    {
+        if (by == (0, 0))
+            return way;
+        var flat = Math.Abs(next.X - end.X) >= Math.Abs(next.Y - end.Y);
+        P Turn(P p) => flat ? p : (p.Y, p.X);
+        // En adelante, X es la dirección en la que sale la línea.
+        var (e, n, d) = (Turn(end), Turn(next), Turn(by));
+        double length = Math.Abs(n.X - e.X),
+            side = Math.Sign(n.X - e.X),
+            room = Math.Min(length, Stub),
+            x = length <= Stub + .5 ? n.X + d.X : n.X;
+        // Si el icono alcanza la esquina, la empuja: así la línea sale siempre hacia fuera.
+        if ((x - e.X - d.X) * side < room)
+            x = e.X + d.X + side * room;
+        var pts = way.Select(Turn).ToList();
+        int along = pts.TakeWhile(p => Math.Abs(p.Y - e.Y) < .5).Count(),
+            across = pts.TakeWhile(p => Math.Abs(p.X - n.X) < .5).Count();
+        return [.. pts.Select((p, i) => Turn((i < across ? x : p.X, i < along ? p.Y + d.Y : p.Y)))];
+    }
+
+    /// <summary>Quita los tramos que van y vuelven sobre sí mismos. Devuelve el mismo trazado si no hay ninguno.</summary>
+    public static LinkRoute Tidy(Node from, Node end, LinkRoute r)
+    {
+        var way = Corners(Legs(from, end, r));
+        var before = way.Count;
+        // Los extremos no se tocan: junto a ellos, dar la vuelta evita cruzar el icono.
+        for (var i = 2; i + 2 < way.Count; )
+            if (Back(way[i - 1], way[i], way[i + 1]))
+            {
+                way = Straighten(way.Where((_, k) => k != i));
+                i = 2;
+            }
+            else
+                i++;
+        if (way.Count == before)
+            return r;
+        var tidy = r with { Bends = [.. way.Skip(1).SkipLast(1).Select(p => new LinkBend(p.X, p.Y))] };
+        // Solo vale si dibuja lo mismo sin el pico.
+        var drawn = Corners(Legs(from, end, tidy));
+        return drawn.Count == way.Count && drawn.Zip(way).All(p => Distance(p.First, p.Second) < 1) ? tidy : r;
+
+        static bool Back(P a, P b, P c) =>
+            Math.Abs(a.X - b.X) < .5 && Math.Abs(b.X - c.X) < .5 && (b.Y - a.Y) * (c.Y - b.Y) < 0
+            || Math.Abs(a.Y - b.Y) < .5 && Math.Abs(b.Y - c.Y) < .5 && (b.X - a.X) * (c.X - b.X) < 0;
+    }
+
     private static double Distance(P a, P b) => Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y));
 
     public static List<P> Sample(IEnumerable<List<P>> legs)

@@ -104,6 +104,7 @@ Eliges origen, destino, protocolo y puerto. Para cada salto muestra la regla que
 ### Líneas de ángulos rectos (`LinkPath.Slide`)
 - El punto de un tramo mueve el tramo entero y los vecinos se estiran. Nunca se añade un pico.
 - Si el tramo queda alineado con el de al lado o con el centro del icono, el ángulo desaparece.
+- Al mover o redimensionar un icono, el tramo que sale de él lo acompaña (`LinkPath.Follow`) y el resto se queda donde lo pusiste. Al soltar se quitan los tramos que vuelven sobre sí mismos (`LinkPath.Tidy`).
 - Las formas «Recta» y «Curva» se siguen doblando por el punto que se arrastra.
 
 ### Buscador (`Shared/Editor/Finder`)

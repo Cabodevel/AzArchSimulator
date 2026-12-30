@@ -98,16 +98,54 @@ public static class Geometry
         foreach (var x in carried ?? [])
             x.Shift(dx, dy);
         var moved = roots.SelectMany(n => Descendants(a, n).Append(n)).ToList();
-        foreach (var c in moved)
-        {
-            c.X += dx;
-            c.Y += dy;
-        }
-        // Una línea con los dos extremos dentro de lo que se mueve conserva su forma.
         var ids = moved.Select(c => c.Id).ToHashSet();
+        WithLinks(a, a.Links.Where(l => ids.Contains(l.From) != ids.Contains(l.To)), () =>
+        {
+            foreach (var c in moved)
+            {
+                c.X += dx;
+                c.Y += dy;
+            }
+        });
+        // Una línea con los dos extremos dentro de lo que se mueve conserva su forma.
         foreach (var l in a.Links.Where(l => l.Route is { Bends.Count: > 0 } && ids.Contains(l.From) && ids.Contains(l.To)))
             l.Route = l.Route! with { Bends = [.. l.Route.Bends.Select(b => new LinkBend(b.X + dx, b.Y + dy))] };
     }
+
+    /// <summary>Cambia elementos de sitio o de tamaño y adapta las líneas de ángulos rectos hechas a mano que llegan a ellos.</summary>
+    public static void WithLinks(Architecture a, IEnumerable<Link> links, Action change)
+    {
+        var before = links
+            .Where(LinkPath.Squared)
+            .Select(l => (Link: l, From: a.Find(l.From), To: a.Find(l.To)))
+            .Where(x => x.From is not null && x.To is not null)
+            .Select(x =>
+                (x.Link, From: x.From!, To: x.To!, Way: LinkPath.Corners(LinkPath.Legs(x.From!, x.To!, x.Link.Route)), Old: Tips(x.Link, x.From!, x.To!))
+            )
+            .ToList();
+        change();
+        foreach (var x in before.Where(x => x.Way.Count > 1))
+        {
+            var now = Tips(x.Link, x.From, x.To);
+            (double, double) start = (now.Start.X - x.Old.Start.X, now.Start.Y - x.Old.Start.Y),
+                end = (now.End.X - x.Old.End.X, now.End.Y - x.Old.End.Y);
+            if (start != (0, 0) || end != (0, 0))
+                x.Link.Route = LinkPath.Follow(x.From, x.To, x.Link.Route!, x.Way, (start, end));
+        }
+
+        static ((double X, double Y) Start, (double X, double Y) End) Tips(Link l, Node from, Node to) =>
+            (l.Route!.Start is { } s ? LinkPath.Point(from, s) : Center(from), l.Route.End is { } e ? LinkPath.Point(to, e) : Center(to));
+    }
+
+    /// <summary>Al soltar: quita los picos de las líneas que llegan a estos elementos.</summary>
+    public static void TidyLinks(Architecture a, IReadOnlyCollection<string> ids)
+    {
+        foreach (var l in a.Links.Where(l => LinkPath.Squared(l) && (ids.Contains(l.From) || ids.Contains(l.To))))
+            if (a.Find(l.From) is { } from && a.Find(l.To) is { } to)
+                l.Route = LinkPath.Tidy(from, to, l.Route!);
+    }
+
+    private static IEnumerable<Link> LinksOf(Architecture a, Node n) => a.Links.Where(l => l.From == n.Id || l.To == n.Id);
 
     /// <summary>Servicio que se abre para ver lo que ejecuta: AKS y Container Apps.</summary>
     public static bool Expandable(Node n) => ServiceCatalog.Find(n.Service)?.Expandable == true;
@@ -213,7 +251,9 @@ public static class Geometry
     public static double PortY(double h, double text) => 8 + IconSize(h, text) / 2;
 
     /// <summary>Lleva la esquina inferior derecha hacia el punto. Los iconos mantienen la proporción.</summary>
-    public static void Resize(Architecture a, Node n, double x, double y)
+    public static void Resize(Architecture a, Node n, double x, double y) => WithLinks(a, LinksOf(a, n), () => SetSize(a, n, x, y));
+
+    private static void SetSize(Architecture a, Node n, double x, double y)
     {
         if (!AutoLayout.IsContainer(n))
         {
