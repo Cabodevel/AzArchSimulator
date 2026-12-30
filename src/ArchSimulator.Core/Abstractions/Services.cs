@@ -12,6 +12,12 @@ public interface IProjectStore
     Task SaveAsync(Architecture arch, CancellationToken ct = default);
     Task DeleteAsync(string id, CancellationToken ct = default);
 
+    /// <summary>Cambios sin guardar, aparte del proyecto con el mismo identificador.</summary>
+    Task<IReadOnlyList<ProjectInfo>> ListDraftsAsync(CancellationToken ct = default);
+    Task<Architecture?> LoadDraftAsync(string id, CancellationToken ct = default);
+    Task SaveDraftAsync(Architecture arch, CancellationToken ct = default);
+    Task DeleteDraftAsync(string id, CancellationToken ct = default);
+
     /// <summary>Reglas propias en YAML; vacío si no hay.</summary>
     Task<string> LoadRulesAsync(CancellationToken ct = default);
     Task SaveRulesAsync(string yaml, CancellationToken ct = default);

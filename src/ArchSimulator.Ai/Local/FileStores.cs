@@ -21,15 +21,32 @@ public sealed class FileProjectStore(string root) : IProjectStore, IAiSettingsSt
     /// <summary>Proveedores de Terraform ya descargados.</summary>
     public static string TerraformCache => Path.Join(DefaultRoot, "terraform");
     private readonly string _projects = Directory.CreateDirectory(Path.Join(root, "projects")).FullName;
+    private readonly string _drafts = Directory.CreateDirectory(Path.Join(root, "drafts")).FullName;
     private string RulesFile => Path.Join(root, "reglas.yaml");
     private string SettingsFile => Path.Join(root, "ia.json");
 
-    private string FileOf(string id) => Path.Join(_projects, ProjectIds.Check(id) + ".json");
+    private static string FileOf(string folder, string id) => Path.Join(folder, ProjectIds.Check(id) + ".json");
 
-    public async Task<IReadOnlyList<ProjectInfo>> ListAsync(CancellationToken ct = default)
+    public Task<IReadOnlyList<ProjectInfo>> ListAsync(CancellationToken ct = default) => List(_projects, ct);
+
+    public Task<Architecture?> LoadAsync(string id, CancellationToken ct = default) => Load(FileOf(_projects, id), ct);
+
+    public Task SaveAsync(Architecture arch, CancellationToken ct = default) => Write(FileOf(_projects, arch.Id), ArchJson.Serialize(arch), ct);
+
+    public Task DeleteAsync(string id, CancellationToken ct = default) => Delete(FileOf(_projects, id));
+
+    public Task<IReadOnlyList<ProjectInfo>> ListDraftsAsync(CancellationToken ct = default) => List(_drafts, ct);
+
+    public async Task<Architecture?> LoadDraftAsync(string id, CancellationToken ct = default) => await Load(FileOf(_drafts, id), ct);
+
+    public Task SaveDraftAsync(Architecture arch, CancellationToken ct = default) => Write(FileOf(_drafts, arch.Id), ArchJson.Serialize(arch), ct);
+
+    public Task DeleteDraftAsync(string id, CancellationToken ct = default) => Delete(FileOf(_drafts, id));
+
+    private static async Task<IReadOnlyList<ProjectInfo>> List(string folder, CancellationToken ct)
     {
         var list = new List<ProjectInfo>();
-        foreach (var f in new DirectoryInfo(_projects).EnumerateFiles("*.json"))
+        foreach (var f in new DirectoryInfo(folder).EnumerateFiles("*.json"))
         {
             try
             {
@@ -43,14 +60,19 @@ public sealed class FileProjectStore(string root) : IProjectStore, IAiSettingsSt
         return [.. list.OrderByDescending(p => p.Modified)];
     }
 
-    public async Task<Architecture?> LoadAsync(string id, CancellationToken ct = default) =>
-        File.Exists(FileOf(id)) ? ArchJson.Deserialize(await File.ReadAllTextAsync(FileOf(id), ct)) : null;
+    private static async Task<Architecture?> Load(string file, CancellationToken ct) =>
+        File.Exists(file) ? ArchJson.Deserialize(await File.ReadAllTextAsync(file, ct)) : null;
 
-    public Task SaveAsync(Architecture arch, CancellationToken ct = default) => Write(FileOf(arch.Id), ArchJson.Serialize(arch), ct);
-
-    public Task DeleteAsync(string id, CancellationToken ct = default)
+    private static Task Delete(string file)
     {
-        File.Delete(FileOf(id));
+        try
+        {
+            File.Delete(file);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            throw new UserFacingException("No se ha podido borrar el archivo.", e);
+        }
         return Task.CompletedTask;
     }
 
@@ -89,7 +111,8 @@ public sealed class FileProjectStore(string root) : IProjectStore, IAiSettingsSt
         }
         finally
         {
-            File.Delete(tmp);
+            if (File.Exists(tmp))
+                File.Delete(tmp);
         }
     }
 }

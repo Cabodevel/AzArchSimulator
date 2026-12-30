@@ -18,6 +18,8 @@ async (page) => {
   const drag = async (x1, y1, x2, y2) => { await page.mouse.move(x1, y1); await page.mouse.down(); await page.mouse.move((x1 + x2) / 2, (y1 + y2) / 2, { steps: 4 }); await page.mouse.move(x2, y2, { steps: 4 }); await page.mouse.up(); await settle(); };
 
   await page.getByText('Buscar servicio').or(page.getByPlaceholder('Buscar servicio')).first().waitFor({ timeout: 40000 });
+  // Una ejecución anterior puede haber dejado cambios sin guardar.
+  await page.waitForTimeout(800); const later = page.getByRole('button', { name: 'Decidir más tarde' }); if (await later.isVisible()) await later.click();
   await page.evaluate(() => { window.confirm = () => true; });
   await bar('Nueva').click(); await settle();
   await page.locator('.template', { hasText: 'Web zonal' }).click(); await settle();
@@ -247,7 +249,7 @@ async (page) => {
   await page.mouse.click(c.x + 5, c.y + 5); await tab('Propiedades'); await page.locator('#an').fill(noteName); await page.locator('#an').press('Tab'); await settle();
   await bar('Guardar').click(); await settle(); await bar('Nueva').click(); await settle(); await bar('Abrir').click(); await settle();
   await page.locator('.sheet[open] .linkish').filter({ hasText: new RegExp('^' + noteName + '$') }).first().click(); await settle(); await settle();
-  ok('reabrir conserva las anotaciones', await drawn() === art && await page.locator('.save-state').innerText() === '');
+  ok('reabrir conserva las anotaciones', await drawn() === art && await page.locator('.save-state').innerText() === 'Guardado');
 
   // Propuesta sobre un diseño vacío, con un modelo simulado (en Windows no hay peticiones que interceptar)
   if (!page.__name) {
@@ -419,6 +421,42 @@ async (page) => {
     t0 = Date.now(); one = await box('n70'); await drag(one.x + 20, one.y + 10, one.x + 60, one.y + 40); const dragged = Date.now() - t0;
     log.push(`INFO  150 iconos y ${big.links.length} líneas: abrir ${opened} ms, todas las líneas ${traced} ms, arrastrar y soltar ${dragged} ms`);
     await page.screenshot({ path: shots + '-grande.png' });
+  }
+
+  // No perder trabajo: borrador, recuperación y Ctrl+S
+  {
+    const state = () => page.locator('.save-state').innerText(), title = () => page.locator('.bar h1').innerText();
+    const asks = () => page.evaluate(() => !dispatchEvent(new Event('beforeunload', { cancelable: true })));
+    const written = () => page.waitForTimeout(3200), name = page.locator('#an');
+    const reopen = async () => {
+      // Un cierre inesperado no pregunta.
+      await page.evaluate(async () => (await import(new URL('_content/ArchSimulator.Shared/arch.js', document.baseURI).href)).guardClose(false));
+      await page.reload(); await page.getByPlaceholder('Buscar servicio').waitFor({ timeout: 40000 }); await page.waitForTimeout(1200);
+      await page.evaluate(() => { window.confirm = () => true; });
+    };
+    const pending = n => page.locator('dialog[open] li', { hasText: n });
+    const mine = `Borrador ${page.__name || 'web'} ${Date.now()}`;
+    await bar('Nueva').click(); await settle(); await page.locator('.template', { hasText: 'Web zonal' }).click(); await settle();
+    ok('una plantilla sin tocar no pregunta al cerrar', !await asks() && await state() === 'Sin guardar', await state());
+    await tab('Propiedades'); await name.fill(mine); await page.keyboard.press('Control+s'); await settle();
+    ok('Ctrl+S guarda también lo que estás escribiendo', await state() === 'Guardado' && await title() === mine, `${await state()} ${await title()}`);
+    await name.fill(mine + ' cambiado'); await name.press('Tab'); await settle();
+    ok('con cambios pregunta al cerrar', await asks() && await state() === 'Sin guardar', await state());
+    await written(); await reopen();
+    ok('al reabrir ofrece los cambios', await pending(mine + ' cambiado').count() === 1);
+    await page.screenshot({ path: shots + '-recuperar.png' });
+    await pending(mine + ' cambiado').getByRole('button', { name: 'Recuperar' }).click(); await settle();
+    ok('recupera los cambios sin guardarlos', await title() === mine + ' cambiado' && await state() === 'Sin guardar' && await page.locator('.node').count() > 5, `${await title()} ${await state()}`);
+    await bar('Abrir').click(); await settle();
+    ok('el proyecto guardado sigue igual', await page.locator('dialog[open] .linkish', { hasText: new RegExp(`^${mine}$`) }).count() > 0);
+    await page.locator('dialog[open]').getByRole('button', { name: 'Cerrar' }).click(); await settle();
+    await page.keyboard.press('Control+s'); await settle(); await reopen();
+    ok('tras guardar no queda nada pendiente', await pending(mine).count() === 0);
+    if (await later.isVisible()) await later.click();
+    await bar('Nueva').click(); await settle(); await page.locator('.template', { hasText: 'Web zonal' }).click(); await tab('Propiedades'); await name.fill(mine + ' tirar'); await name.press('Tab');
+    await written(); await reopen(); await pending(mine + ' tirar').getByRole('button', { name: 'Descartar' }).click(); await settle(); await reopen();
+    ok('lo descartado no vuelve', await pending(mine + ' tirar').count() === 0);
+    if (await later.isVisible()) await later.click();
   }
 
   ok('sin errores de página', errors.length === 0 && !(await page.locator('#blazor-error-ui').isVisible()), errors.join(' | '));

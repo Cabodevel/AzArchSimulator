@@ -88,9 +88,10 @@ En Windows, las dos versiones comparten los proyectos, guardados en `%LOCALAPPDA
 | Anotar | Primer grupo de la paleta. Doble clic para escribir. La punta de un globo o flecha sigue al icono donde la sueltes. |
 | Ordenar, copiar o eliminar | Botón derecho sobre el elemento: traer al frente, enviar al fondo, copiar, pegar y eliminar. |
 | Hacer otra versión | «Guardar como». La original no cambia. |
+| No perder cambios | Se guarda un borrador a los pocos segundos. Si la aplicación se cierra, al volver a abrirla puedes recuperarlo. El proyecto solo cambia cuando pulsas «Guardar» o `Ctrl+S`. |
 | Exportar | Imagen PNG, código Bicep o Terraform, o archivo JSON del proyecto. |
 
-Atajos sobre el lienzo: `Ctrl+Z` deshace, `Ctrl+Y` rehace, `Ctrl+C` y `Ctrl+V` copian y pegan un elemento con su contenido, `Ctrl+D` duplica una anotación, `Supr` elimina, las flechas mueven y `Esc` cancela.
+`Ctrl+S` guarda desde cualquier parte. Atajos sobre el lienzo: `Ctrl+Z` deshace, `Ctrl+Y` rehace, `Ctrl+C` y `Ctrl+V` copian y pegan un elemento con su contenido, `Ctrl+D` duplica una anotación, `Supr` elimina, las flechas mueven y `Esc` cancela.
 
 Al seleccionar un elemento, las líneas que no son suyas se atenúan.
 

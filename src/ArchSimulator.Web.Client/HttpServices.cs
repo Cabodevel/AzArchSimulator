@@ -8,15 +8,32 @@ namespace ArchSimulator.Web.Client;
 
 public sealed class HttpServices(HttpClient http) : IProjectStore, IAiGateway, IIacRunner
 {
-    public async Task<IReadOnlyList<ProjectInfo>> ListAsync(CancellationToken ct = default) => await Get<List<ProjectInfo>>("api/projects", ct);
+    private const string Projects = "api/projects",
+        Drafts = "api/drafts";
 
-    public async Task<Architecture?> LoadAsync(string id, CancellationToken ct = default) =>
-        await Send(HttpMethod.Get, $"api/projects/{Uri.EscapeDataString(id)}", null, ct, notFoundIsNull: true) is { } json ? ArchJson.Deserialize(json) : null;
+    public async Task<IReadOnlyList<ProjectInfo>> ListAsync(CancellationToken ct = default) => await Get<List<ProjectInfo>>(Projects, ct);
 
-    public Task SaveAsync(Architecture arch, CancellationToken ct = default) =>
-        Send(HttpMethod.Put, $"api/projects/{Uri.EscapeDataString(arch.Id)}", JsonContent.Create(arch, options: ArchJson.Options), ct);
+    public Task<Architecture?> LoadAsync(string id, CancellationToken ct = default) => Load(Projects, id, ct);
 
-    public Task DeleteAsync(string id, CancellationToken ct = default) => Send(HttpMethod.Delete, $"api/projects/{Uri.EscapeDataString(id)}", null, ct);
+    public Task SaveAsync(Architecture arch, CancellationToken ct = default) => Save(Projects, arch, ct);
+
+    public Task DeleteAsync(string id, CancellationToken ct = default) => Delete(Projects, id, ct);
+
+    public async Task<IReadOnlyList<ProjectInfo>> ListDraftsAsync(CancellationToken ct = default) => await Get<List<ProjectInfo>>(Drafts, ct);
+
+    public Task<Architecture?> LoadDraftAsync(string id, CancellationToken ct = default) => Load(Drafts, id, ct);
+
+    public Task SaveDraftAsync(Architecture arch, CancellationToken ct = default) => Save(Drafts, arch, ct);
+
+    public Task DeleteDraftAsync(string id, CancellationToken ct = default) => Delete(Drafts, id, ct);
+
+    private async Task<Architecture?> Load(string at, string id, CancellationToken ct) =>
+        await Send(HttpMethod.Get, $"{at}/{Uri.EscapeDataString(id)}", null, ct, notFoundIsNull: true) is { } json ? ArchJson.Deserialize(json) : null;
+
+    private async Task Save(string at, Architecture arch, CancellationToken ct) =>
+        await Send(HttpMethod.Put, $"{at}/{Uri.EscapeDataString(arch.Id)}", JsonContent.Create(arch, options: ArchJson.Options), ct);
+
+    private async Task Delete(string at, string id, CancellationToken ct) => await Send(HttpMethod.Delete, $"{at}/{Uri.EscapeDataString(id)}", null, ct);
 
     public async Task<string> LoadRulesAsync(CancellationToken ct = default) => await Get<string>("api/rules", ct);
 

@@ -158,13 +158,33 @@ public sealed class BlobProjectStore(BlobServiceClient blobs, IHttpContextAccess
 
     private string Root => Prefix(http.HttpContext?.User);
 
-    private BlobClient Project(string id) => _c.GetBlobClient($"{Root}p/{ProjectIds.Check(id)}.json");
+    // Carpetas dentro del prefijo del usuario.
+    private const string Projects = "p/",
+        Drafts = "d/";
+
+    private BlobClient At(string folder, string id) => _c.GetBlobClient($"{Root}{folder}{ProjectIds.Check(id)}.json");
 
     private BlobClient Rules => _c.GetBlobClient(Root + "reglas.yaml");
 
-    public async Task<IReadOnlyList<ProjectInfo>> ListAsync(CancellationToken ct = default)
+    public Task<IReadOnlyList<ProjectInfo>> ListAsync(CancellationToken ct = default) => List(Projects, ct);
+
+    public Task<Architecture?> LoadAsync(string id, CancellationToken ct = default) => Load(Projects, id, ct);
+
+    public Task SaveAsync(Architecture arch, CancellationToken ct = default) => Save(Projects, arch, ct);
+
+    public Task DeleteAsync(string id, CancellationToken ct = default) => At(Projects, id).DeleteIfExistsAsync(cancellationToken: ct);
+
+    public Task<IReadOnlyList<ProjectInfo>> ListDraftsAsync(CancellationToken ct = default) => List(Drafts, ct);
+
+    public Task<Architecture?> LoadDraftAsync(string id, CancellationToken ct = default) => Load(Drafts, id, ct);
+
+    public Task SaveDraftAsync(Architecture arch, CancellationToken ct = default) => Save(Drafts, arch, ct);
+
+    public Task DeleteDraftAsync(string id, CancellationToken ct = default) => At(Drafts, id).DeleteIfExistsAsync(cancellationToken: ct);
+
+    private async Task<IReadOnlyList<ProjectInfo>> List(string folder, CancellationToken ct)
     {
-        var prefix = Root + "p/";
+        var prefix = Root + folder;
         var list = new List<ProjectInfo>();
         await foreach (var b in _c.GetBlobsAsync(new GetBlobsOptions { Prefix = prefix, Traits = BlobTraits.Metadata }, ct))
         {
@@ -180,11 +200,11 @@ public sealed class BlobProjectStore(BlobServiceClient blobs, IHttpContextAccess
         return [.. list.OrderByDescending(p => p.Modified)];
     }
 
-    public async Task<Architecture?> LoadAsync(string id, CancellationToken ct = default) =>
-        await Text(Project(id), ct) is { } t ? ArchJson.Deserialize(t) : null;
+    private async Task<Architecture?> Load(string folder, string id, CancellationToken ct) =>
+        await Text(At(folder, id), ct) is { } t ? ArchJson.Deserialize(t) : null;
 
-    public Task SaveAsync(Architecture arch, CancellationToken ct = default) =>
-        Project(arch.Id)
+    private async Task Save(string folder, Architecture arch, CancellationToken ct) =>
+        await At(folder, arch.Id)
             .UploadAsync(
                 BinaryData.FromString(ArchJson.Serialize(arch)),
                 new BlobUploadOptions
@@ -196,8 +216,6 @@ public sealed class BlobProjectStore(BlobServiceClient blobs, IHttpContextAccess
                 },
                 ct
             );
-
-    public Task DeleteAsync(string id, CancellationToken ct = default) => Project(id).DeleteIfExistsAsync(cancellationToken: ct);
 
     public async Task<string> LoadRulesAsync(CancellationToken ct = default) => await Text(Rules, ct) ?? "";
 

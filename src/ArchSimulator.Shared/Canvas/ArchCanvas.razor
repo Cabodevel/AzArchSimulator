@@ -8,6 +8,8 @@
 @inject IJSRuntime Js
 @implements IAsyncDisposable
 
+@* Antes que el lienzo: aria-busy depende de si quedan líneas por calcular. *@
+@{ Trace(); }
 <div class="canvas-wrap @(State.IsArmed ? "is-armed" : "")">
     <svg @ref="_svg" class="canvas" tabindex="0" role="application" aria-busy="@(_tracing ? "true" : "false")" aria-label="Lienzo de la arquitectura"
          @onpointerdown="Down" @onpointermove="Move" @onpointerup="Up" @onpointercancel="Cancel" @ondblclick="DoubleClick" @oncontextmenu="OpenMenu" @oncontextmenu:preventDefault="true" @onkeydown="Key" @onwheel="Wheel" @onwheel:preventDefault="true">
@@ -16,7 +18,6 @@
             <marker id="tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L8 4L0 8z" class="tip" /></marker>
         </defs>
         <rect width="100%" height="100%" fill="url(#grid)" />
-        @{ Trace(); }
         <g transform="@View">
             @foreach (var n in Ordered.Where(AutoLayout.IsContainer)) { @Shape(n) }
             @foreach (var n in Notes.Where(n => n.Behind)) { @NoteShape(n) }
