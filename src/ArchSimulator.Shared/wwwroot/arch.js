@@ -38,7 +38,7 @@ const MAX_SIDE = 16000, MAX_PIXELS = 120e6; // por encima, el navegador devuelve
 /** Dibuja el diagrama completo y devuelve el lienzo. */
 async function paintDiagram(transparent, marks, scale, maxPixels = MAX_PIXELS) {
   const copy = document.querySelector("svg.canvas").cloneNode(true);
-  copy.querySelectorAll(".route, .port, .grip, .rubber, .drop, .flight, .guide, .marquee, #grid" + (marks ? "" : ", .badge")).forEach(e => e.remove());
+  copy.querySelectorAll(".route, .port, .edge, .grip, .rubber, .drop, .flight, .guide, .marquee, #grid" + (marks ? "" : ", .badge")).forEach(e => e.remove());
   copy.querySelector(":scope > rect").remove();
   const drop = marks ? /^is-(?!broken|unknown)/ : /^is-/;
   copy.querySelectorAll("[class]").forEach(e => [...e.classList].filter(c => drop.test(c)).forEach(c => e.classList.remove(c)));

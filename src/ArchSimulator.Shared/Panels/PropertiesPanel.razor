@@ -57,7 +57,7 @@ else if (State.SelectedNode is { } n)
     {
         <PropField @key="@(n.Id + p.Key)" Def="p" Options="Suggestions.For(State.Arch, n.Id, p)" Value="@n.Get(p.Key)" Changed="v => State.SetProp(n.Id, p.Key, v)" />
     }
-    <p class="hint">Arrastra el punto lateral del icono hasta otro elemento para conectarlos, o la esquina inferior para cambiar su tamaño. Con Mayús puedes arrastrar desde un contenedor.</p>
+    <p class="hint">Arrastra el punto lateral del icono hasta otro elemento para conectarlos, o cualquiera de sus bordes o esquinas para cambiar su tamaño. Con Mayús puedes arrastrar desde un contenedor.</p>
     <DecisionList @key="n.Id" Element="@n.Id" />
     <button type="button" class="danger" @onclick="State.DeleteSelected">Eliminar @n.Name</button>
 }

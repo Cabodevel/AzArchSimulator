@@ -72,6 +72,7 @@ main { grid-area: main; display: flex; flex-direction: column; min-width: 0; min
 .node-title { font-weight: 600; paint-order: stroke; stroke: #f3f7f6; stroke-width: 3px; }
 .badge { stroke: #fff; stroke-width: 1.5; } .level-1 { fill: #fff; stroke: var(--doubt); stroke-width: 2; stroke-dasharray: 3 2; } .level-2 { fill: #d27a1c; } .level-3 { fill: var(--fail); }
 .port { fill: var(--signal); stroke: #fff; stroke-width: 2; cursor: crosshair; } .grip { stroke: var(--signal); stroke-width: 2; cursor: nwse-resize; }
+.edge { fill: transparent; } .edge-ew { cursor: ew-resize; } .edge-ns { cursor: ns-resize; } .edge-nwse { cursor: nwse-resize; } .edge-nesw { cursor: nesw-resize; }
 .link path { fill: none; stroke: var(--c-net); stroke-width: 1.6; } .link text { fill: var(--c-traffic); font-size: 11px; paint-order: stroke; stroke: #f3f7f6; stroke-width: 3px; }
 .link-traffic path, .link-agenttool path { stroke: var(--c-traffic); stroke-width: 2.2; } .link-rbac path { stroke: var(--c-role); } .link-diagnostics path { stroke: var(--c-log); stroke-width: 1.1; } .link-peering path { stroke-width: 4; }
 .link.is-broken path { stroke: var(--fail); } .link.is-unknown path { stroke-dasharray: 6 5; } .link.is-selected path { stroke-width: 3.5; }

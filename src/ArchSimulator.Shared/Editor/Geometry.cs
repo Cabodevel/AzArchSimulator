@@ -3,6 +3,17 @@ using ArchSimulator.Core.Model;
 
 namespace ArchSimulator.Shared.Editor;
 
+/// <summary>Bordes que se arrastran para cambiar el tamaño. Una esquina son dos.</summary>
+[Flags]
+public enum Edge
+{
+    None = 0,
+    Left = 1,
+    Top = 2,
+    Right = 4,
+    Bottom = 8,
+}
+
 /// <summary>Posición, tamaño y contención de los elementos en el lienzo.</summary>
 public static class Geometry
 {
@@ -250,22 +261,96 @@ public static class Geometry
     /// <summary>Altura del centro del icono, donde está el punto de conexión.</summary>
     public static double PortY(double h, double text) => 8 + IconSize(h, text) / 2;
 
-    /// <summary>Lleva la esquina inferior derecha hacia el punto. Los iconos mantienen la proporción.</summary>
-    public static void Resize(Architecture a, Node n, double x, double y) => WithLinks(a, LinksOf(a, n), () => SetSize(a, n, x, y));
+    /// <summary>Lado de la zona visible de la esquina inferior derecha.</summary>
+    public const double GripSize = 18;
 
-    private static void SetSize(Architecture a, Node n, double x, double y)
+    /// <summary>Cuánto se separa el puntero de un borde y de una esquina. En elementos pequeños, menos: hay que poder moverlos.</summary>
+    /// <param name="unit">Lo que mide en el diagrama un píxel de la pantalla.</param>
+    public static (double Side, double Corner) EdgeReach(double w, double h, double unit)
     {
+        var small = Math.Min(w, h);
+        return (Math.Min(6 * unit, small / 6), Math.Min(10 * unit, small / 5));
+    }
+
+    /// <summary>Borde o esquina que hay en un punto.</summary>
+    public static Edge EdgeAt(Node n, double x, double y, double unit)
+    {
+        var (side, corner) = EdgeReach(n.W, n.H, unit);
+        double left = x - n.X,
+            top = y - n.Y,
+            right = left - n.W,
+            bottom = top - n.H;
+        if (right > -GripSize && bottom > -GripSize && right <= corner && bottom <= corner)
+            return Edge.Right | Edge.Bottom;
+        Edge Near(double reach) =>
+            (
+                Math.Abs(left) <= reach ? Edge.Left
+                : Math.Abs(right) <= reach ? Edge.Right
+                : Edge.None
+            )
+            | (
+                Math.Abs(top) <= reach ? Edge.Top
+                : Math.Abs(bottom) <= reach ? Edge.Bottom
+                : Edge.None
+            );
+        var at = Near(corner);
+        if ((at & (Edge.Left | Edge.Right)) != 0 && (at & (Edge.Top | Edge.Bottom)) != 0)
+            return at;
+        return left < -side || top < -side || right > side || bottom > side ? Edge.None : Near(side);
+    }
+
+    /// <summary>Lleva los bordes indicados hasta el punto; el opuesto no se mueve. Los iconos mantienen la proporción.</summary>
+    public static void Resize(Architecture a, Node n, double x, double y, Edge edge = Edge.Right | Edge.Bottom) =>
+        WithLinks(a, LinksOf(a, n), () => SetSize(a, n, x, y, edge));
+
+    private static void SetSize(Architecture a, Node n, double x, double y, Edge edge)
+    {
+        bool left = edge.HasFlag(Edge.Left),
+            top = edge.HasFlag(Edge.Top),
+            right = edge.HasFlag(Edge.Right),
+            bottom = edge.HasFlag(Edge.Bottom);
+        double x0 = n.X,
+            y0 = n.Y,
+            x1 = n.X + n.W,
+            y1 = n.Y + n.H;
         if (!AutoLayout.IsContainer(n))
         {
             var (w, h) = BaseSize(AutoLayout.TextSize(n));
-            var s = Math.Clamp(Math.Max((x - n.X) / w, (y - n.Y) / h), MinScale, MaxScale);
-            n.W = w * s;
-            n.H = h * s;
+            var across =
+                left ? (x1 - x) / w
+                : right ? (x - x0) / w
+                : double.MinValue;
+            var down =
+                top ? (y1 - y) / h
+                : bottom ? (y - y0) / h
+                : double.MinValue;
+            var s = Math.Clamp(Math.Max(across, down), MinScale, MaxScale);
+            (n.W, n.H) = (w * s, h * s);
+            // Desde un lado crece por igual hacia los dos del otro eje.
+            n.X =
+                left ? x1 - n.W
+                : right ? x0
+                : (x0 + x1 - n.W) / 2;
+            n.Y =
+                top ? y1 - n.H
+                : bottom ? y0
+                : (y0 + y1 - n.H) / 2;
             return;
         }
+        // El contenido no se mueve: marca hasta dónde se puede encoger.
+        const double MinW = 140,
+            MinH = 80,
+            Margin = 8;
         var kids = a.Nodes.Where(c => c.Parent == n.Id).ToList();
-        n.W = Math.Max(x - n.X, Math.Max(140, kids.Count == 0 ? 0 : kids.Max(c => c.X + c.W) + 8 - n.X));
-        n.H = Math.Max(y - n.Y, Math.Max(80, kids.Count == 0 ? 0 : kids.Max(c => c.Y + c.H) + 8 - n.Y));
+        if (left)
+            x0 = kids.Select(c => c.X - Margin).Append(x1 - MinW).Append(x).Min();
+        if (right)
+            x1 = kids.Select(c => c.X + c.W + Margin).Append(x0 + MinW).Append(x).Max();
+        if (top)
+            y0 = kids.Select(c => c.Y - AutoLayout.Header(n)).Append(y1 - MinH).Append(y).Min();
+        if (bottom)
+            y1 = kids.Select(c => c.Y + c.H + Margin).Append(y0 + MinH).Append(y).Max();
+        (n.X, n.Y, n.W, n.H) = (x0, y0, x1 - x0, y1 - y0);
     }
 
     /// <summary>Tamaño de un icono sin escalar. Con más texto se ensancha para que el nombre siga cabiendo.</summary>

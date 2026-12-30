@@ -95,6 +95,17 @@ async (page) => {
   await page.screenshot({ path: shots + '-tamano.png' });
   await bar('Deshacer').click(); await settle();
   ok('deshacer el tamaño', Math.abs((await hit()).width - h0.width) < 1);
+  // Desde los demás bordes y esquinas
+  await clickNode(vm); const h2 = await hit(); await drag(h2.x + 2, h2.y + 2, h2.x - 38, h2.y - 30); const h3 = await hit();
+  ok('redimensionar desde la esquina superior izquierda', h3.width > h2.width + 30 && Math.abs(h3.x + h3.width - h2.x - h2.width) < 2 && Math.abs(h3.y + h3.height - h2.y - h2.height) < 2, JSON.stringify([h2, h3]));
+  await bar('Deshacer').click(); await settle();
+  const netId = parents.find(p => p.startsWith('vnet')), edgeBox = () => page.locator(`[data-id="${netId}"] > .box-frame`).boundingBox(), pick = async () => { const f = await edgeBox(); await page.mouse.click(f.x + 60, f.y + 16); await settle(); };
+  await pick(); const f0 = await edgeBox(), v0 = await hit(); await drag(f0.x + 1, f0.y + f0.height / 2, f0.x - 59, f0.y + f0.height / 2); const f1 = await edgeBox();
+  ok('redimensionar la VNet por la izquierda', Math.abs(f1.x - f0.x + 60) < 2 && Math.abs(f1.x + f1.width - f0.x - f0.width) < 2 && Math.abs((await hit()).x - v0.x) < 1, JSON.stringify([f0, f1]));
+  await drag(f1.x + f1.width / 2, f1.y - 1, f1.x + f1.width / 2, f1.y - 41); const f2 = await edgeBox();
+  ok('y por arriba', Math.abs(f2.y - f1.y + 40) < 2 && Math.abs(f2.y + f2.height - f1.y - f1.height) < 2, JSON.stringify([f1, f2]));
+  await page.screenshot({ path: shots + '-bordes.png' });
+  await bar('Deshacer').click(); await bar('Deshacer').click(); await settle(); ok('deshacer los bordes', Math.abs((await edgeBox()).x - f0.x) < 1 && Math.abs((await edgeBox()).y - f0.y) < 1);
   b = await box(vm); await drag(b.x + b.width / 2, b.y + 25, b.x + b.width / 2 + 60, b.y + 330);
   ok('sacar la vm de la subnet', !(await inside()) || (await box(vm)).y > (await box(parents.find(p => p.startsWith('subnet')))).y + (await box(parents.find(p => p.startsWith('subnet')))).height);
   await tab('Validación'); await settle(); ok('la validación lo señala', await page.locator('.gap').count() > 3);
