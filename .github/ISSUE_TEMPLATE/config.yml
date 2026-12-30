@@ -1,5 +1,11 @@
 blank_issues_enabled: true
 contact_links:
+  - name: Pregunta o idea
+    url: https://github.com/Cabodevel/AzArchSimulator/discussions
+    about: Dudas de uso, propuestas y diseños que quieras enseñar.
   - name: Vulnerabilidad de seguridad
     url: https://github.com/Cabodevel/AzArchSimulator/security/advisories/new
     about: Comunícala en privado, no en una incidencia.
+  - name: Problema de conducta
+    url: https://github.com/Cabodevel/AzArchSimulator/security/advisories/new
+    about: Denúncialo en privado, con «Conducta» en el título.
