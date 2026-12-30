@@ -1,3 +1,4 @@
+using ArchSimulator.Core.Catalog;
 using ArchSimulator.Core.Cost;
 using ArchSimulator.Core.Model;
 using ArchSimulator.Core.Proposals;
@@ -68,6 +69,21 @@ public interface IAiGateway
 public interface ICostEstimator
 {
     Task<IReadOnlyList<PriceAnswer>> PricesAsync(IReadOnlyList<PriceQuery> queries, CancellationToken ct = default);
+}
+
+/// <summary>Trae de Microsoft los roles, los planes y los iconos que han cambiado desde que salió esta versión de la app.</summary>
+public interface ICatalogUpdater
+{
+    /// <summary>Lo aplicado la última vez. Nulo: aquí no se puede actualizar.</summary>
+    Task<CatalogData?> LoadAsync(CancellationToken ct = default);
+
+    /// <summary>Descarga y compara, sin aplicar nada.</summary>
+    /// <param name="region">Región del diseño. Sin ella no se consultan los tamaños de máquina.</param>
+    Task<CatalogCheck> CheckAsync(string? region, CancellationToken ct = default);
+    Task<CatalogData> ApplyAsync(string id, CancellationToken ct = default);
+
+    /// <summary>Vuelve a los datos de la app.</summary>
+    Task ResetAsync(CancellationToken ct = default);
 }
 
 /// <summary>Fallo que el usuario puede entender y corregir.</summary>

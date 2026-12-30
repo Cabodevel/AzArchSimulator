@@ -1,6 +1,7 @@
 using ArchSimulator.Ai;
 using ArchSimulator.Ai.Local;
 using ArchSimulator.Ai.Prices;
+using ArchSimulator.Ai.Updates;
 using ArchSimulator.Core.Abstractions;
 using Microsoft.Extensions.Logging;
 
@@ -23,7 +24,9 @@ public static class MauiProgram
         builder.Services.AddSingleton<IAiSettingsStore>(store);
         builder.Services.AddSingleton(new AiHostOptions(true, LocalCredential.Get, "tu sesión de Entra ID"));
         builder.Services.AddSingleton<IAiGateway, AiGateway>();
-        builder.Services.AddSingleton<IIacRunner>(new LocalIacRunner(IacToolPaths.Detect, FileProjectStore.TerraformCache));
+        var catalog = new AzureCatalog(FileProjectStore.CatalogFolder(root), AppIcon);
+        builder.Services.AddSingleton<ICatalogUpdater>(catalog);
+        builder.Services.AddSingleton<IIacRunner>(new LocalIacRunner(IacToolPaths.Detect, FileProjectStore.TerraformCache, catalog: catalog));
 
 #if DEBUG
         builder.Services.AddBlazorWebViewDeveloperTools();
@@ -31,5 +34,19 @@ public static class MauiProgram
 #endif
 
         return builder.Build();
+    }
+
+    private static async Task<string?> AppIcon(string service, CancellationToken ct)
+    {
+        try
+        {
+            await using var file = await FileSystem.OpenAppPackageFileAsync($"wwwroot/_content/ArchSimulator.Shared/icons/{service}.svg");
+            using var text = new StreamReader(file);
+            return await text.ReadToEndAsync(ct);
+        }
+        catch (IOException)
+        {
+            return null;
+        }
     }
 }

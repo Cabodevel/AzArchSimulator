@@ -48,6 +48,13 @@ public sealed partial class Home
         _drafts = new(Store, State, TimeSpan.FromSeconds(2));
         _drafts.Changed += Refresh;
         await Guard(async () => State.SetCustomRules(CustomRules.Parse(await Store.LoadRulesAsync()).Rules));
+        await Guard(async () =>
+        {
+            if (await Updater.LoadAsync() is not { } data)
+                return;
+            _updatable = true;
+            State.SetCatalog(data);
+        });
         await Guard(LoadLists);
         _ask = _unsaved.Count > 0;
         // El primer dibujo puede haber ocurrido durante la espera.
@@ -127,6 +134,11 @@ public sealed partial class Home
         _drafts.Dispose();
         _self?.Dispose();
     }
+
+    private CatalogUpdate? _update;
+    private bool _updatable;
+
+    private Task ShowUpdate() => _update?.Show() ?? Task.CompletedTask;
 
     private FinderDialog Finder { get; set; } = default!;
     private ElementReference _help;
@@ -215,6 +227,8 @@ public sealed partial class Home
             },
             words: "rejilla ajustar"
         );
+        if (_updatable)
+            yield return Item("Actualizar datos de Azure", ShowUpdate, words: "roles planes tamaños iconos novedades versión");
         yield return Item("Atajos de teclado", ShowHelp, "?", "ayuda teclas");
     }
 

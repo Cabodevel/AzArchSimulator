@@ -2,6 +2,7 @@ using System.Net;
 using ArchSimulator.Ai;
 using ArchSimulator.Ai.Local;
 using ArchSimulator.Ai.Prices;
+using ArchSimulator.Ai.Updates;
 using ArchSimulator.Core.Abstractions;
 using ArchSimulator.Web;
 using ArchSimulator.Web.Components;
@@ -27,7 +28,23 @@ else
     builder.Services.AddSingleton(new AiHostOptions(true, LocalCredential.Get, "tu sesión de Entra ID"));
     builder.Services.AddSingleton<IAiGateway, AiGateway>();
     // Lanza programas del equipo: solo existe en local.
-    builder.Services.AddSingleton<IIacRunner>(new LocalIacRunner(IacToolPaths.Detect, FileProjectStore.TerraformCache));
+    builder.Services.AddSingleton<IIacRunner>(s => new LocalIacRunner(
+        IacToolPaths.Detect,
+        FileProjectStore.TerraformCache,
+        catalog: s.GetRequiredService<ICatalogUpdater>()
+    ));
+    builder.Services.AddSingleton<ICatalogUpdater>(s =>
+    {
+        var files = s.GetRequiredService<IWebHostEnvironment>().WebRootFileProvider;
+        return new AzureCatalog(FileProjectStore.CatalogFolder(root), async (id, ct) =>
+        {
+            var icon = files.GetFileInfo($"_content/ArchSimulator.Shared/icons/{id}.svg");
+            if (!icon.Exists)
+                return null;
+            using var text = new StreamReader(icon.CreateReadStream());
+            return await text.ReadToEndAsync(ct);
+        });
+    });
 }
 
 var app = builder.Build();
@@ -59,7 +76,7 @@ app.Use(
 app.UseAntiforgery();
 
 var assets = app.MapStaticAssets();
-var api = app.MapArchApi(iac: !azure);
+var api = app.MapArchApi(local: !azure);
 var pages = app.MapRazorComponents<App>()
     .AddInteractiveWebAssemblyRenderMode()
     .AddAdditionalAssemblies(typeof(ArchSimulator.Shared._Imports).Assembly, typeof(ArchSimulator.Web.Client._Imports).Assembly);

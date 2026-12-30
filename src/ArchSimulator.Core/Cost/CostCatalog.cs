@@ -94,6 +94,8 @@ public static partial class CostCatalog
     [GeneratedRegex(@"\A(S|P)\d{1,2}\z", RegexOptions.IgnoreCase)]
     private static partial Regex Dtu();
 
+    public static bool IsRegion(string code) => RegionCode().IsMatch(code);
+
     /// <summary>Lo que se envía fuera se comprueba siempre, venga de donde venga.</summary>
     public static bool Valid(PriceQuery q) =>
         Services.Contains(q.Service)

@@ -144,6 +144,16 @@ Eliges origen, destino, protocolo y puerto. Para cada salto muestra la regla que
 - Lo que no se sabe no suma y se dice: dato sin declarar, cantidad sin indicar, servicio aún sin estimar o dos medidores que encajan con precios distintos.
 - Las cantidades se guardan en `Node.Usage`, aparte de las propiedades: no describen el diseño ni cambian el veredicto.
 
+### Actualizar datos de Azure (`Core/Catalog/CatalogData`, `Ai/Updates`)
+- Los roles salen de las páginas de Learn, los planes de la lista pública de precios y los iconos del ZIP oficial. No hace falta iniciar sesión.
+- **Actualizar nunca cambia un veredicto.** Los datos nuevos solo sirven para sugerir, dibujar y exportar; ninguna regla los lee. Por eso los roles de datos conservan en las listas el nombre que conocen las reglas, y al exportar sale el actual.
+- Un rol nuevo se asigna a un servicio por el proveedor de sus permisos. Si toca varios, no se adivina: se puede escribir a mano.
+- Los planes solo se añaden: que uno falte en los precios de una región no quiere decir que ya no exista. Los tamaños de máquina son los de la región principal.
+- Buscar no aplica nada. Cada fuente falla por separado y conserva lo anterior, y una respuesta sospechosa, como una con menos de 300 roles, se rechaza.
+- Solo se conecta por HTTPS a tres sitios fijos de Microsoft, sin seguir redirecciones, con topes de tamaño. Los SVG se muestran como imagen, donde no ejecutan código. Del diseño solo sale el código de región.
+- Lo descargado va con la huella de los datos de la app. Una versión que traiga otros lo descarta.
+- Solo existe en Windows y en la web local (`ICatalogUpdater.LoadAsync` devuelve nulo en Azure).
+
 ### Requisitos de tráfico
 `Architecture.Requirements` dice qué debe llegar y qué no, esté o no dibujada la conexión. Los comprueban dos reglas críticas, `REQ-001` y `REQ-002`, con `TraceEngine.Check`. Sin requisitos no aplican: un diseño anterior mantiene su veredicto.
 

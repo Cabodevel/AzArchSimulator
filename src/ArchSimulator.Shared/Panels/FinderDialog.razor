@@ -13,7 +13,7 @@
                 {
                     var n = i++;
                     <div id="finder-@n" role="option" class="finder-item" aria-selected="@(n == _at ? "true" : "false")" @onclick="() => Run(item)">
-                        @if (item.Icon is not null) { <img src="_content/ArchSimulator.Shared/icons/@(item.Icon).svg" alt="" width="20" height="20" /> }
+                        @if (item.Icon is not null) { <img src="@State.Icon(item.Icon)" alt="" width="20" height="20" /> }
                         <span>@item.Label</span><span class="hint">@item.Detail</span>
                     </div>
                 }

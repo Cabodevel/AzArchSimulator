@@ -96,6 +96,7 @@ export async function diagramPng() {
   return new Uint8Array(await (await toPng(await paintDiagram(false, false, 2, 24e6))).arrayBuffer());
 }
 async function dataUrl(url) {
+  if (url.startsWith("data:")) return url;
   const r = await fetch(url);
   if (!r.ok) throw new Error(`Icono no disponible: ${url}`);
   const text = await r.text();

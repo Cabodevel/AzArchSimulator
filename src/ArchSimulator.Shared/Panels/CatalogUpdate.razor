@@ -1,0 +1,90 @@
+@using ArchSimulator.Core.Cost
+@implements IDisposable
+@inject IJSRuntime Js
+@inject ICatalogUpdater Updater
+<dialog @ref="_dialog" class="sheet" aria-labelledby="update-title">
+    <h2 id="update-title">Actualizar datos de Azure</h2>
+    <p>Trae de Microsoft los roles, los planes y los iconos que han cambiado desde que salió esta versión. Tus diseños y su validación no cambian.</p>
+    <p class="hint">@(State.Catalog.At is { } at ? $"Usas datos actualizados el {at.LocalDateTime:g}." : "Usas los datos que trae la app.")</p>
+    @if (_busy) { <p role="status">Descargando de Microsoft. Puede tardar un minuto.</p> }
+    @if (_error is not null) { <p class="error" role="alert">@_error</p> }
+    @if (_done is not null) { <p role="status">@_done</p> }
+    @if (_check is not null)
+    {
+        @foreach (var p in _check.Problems) { <p class="error" role="alert">@p</p> }
+        @if (_check.Changes.Count == 0 && _check.Problems.Count == 0) { <p role="status">No hay cambios. Ya tienes lo último.</p> }
+        <div class="update-list">
+            @foreach (var g in _check.Changes.GroupBy(c => c.Group))
+            {
+                <h3>@g.Key</h3>
+                @foreach (var k in g.GroupBy(c => c.Kind).OrderBy(k => k.Key))
+                {
+                    <details open="@(k.Count() <= 12)"><summary>@Label(k.Key) (@k.Count())</summary><ul>@foreach (var c in k) { <li>@c.Text</li> }</ul></details>
+                }
+            }
+        </div>
+    }
+    <p class="hint">@(Region is { } r ? $"Los tamaños de máquina se consultan para {r}: es lo único de tu diseño que se envía." : "El diseño no tiene región principal, así que no se consultan los tamaños de máquina.")
+        Los planes de SQL, PostgreSQL, MySQL, Fabric, Data Explorer y AI Search, y los servicios nuevos, llegan con <a href="https://github.com/Cabodevel/AzArchSimulator/releases" target="_blank" rel="noopener">cada versión de la app</a>.</p>
+    <div class="actions">
+        @if (_check is { Id.Length: > 0 }) { <button type="button" class="primary" disabled="@_busy" @onclick="Apply">Aplicar</button> }
+        <button type="button" disabled="@_busy" @onclick="Check">Buscar cambios</button>
+        @if (State.Catalog.At is not null) { <button type="button" disabled="@_busy" @onclick="Reset">Volver a los de la app</button> }
+        <button type="button" class="quiet" @onclick="Close">Cerrar</button>
+    </div>
+</dialog>
+@code {
+    [CascadingParameter] public EditorState State { get; set; } = default!;
+    private ElementReference _dialog;
+    private IJSObjectReference? _mod;
+    private readonly CancellationTokenSource _gone = new();
+    private CatalogCheck? _check;
+    private string? _error, _done;
+    private bool _busy;
+
+    private string? Region => State.Arch.Meta.PrimaryRegion?.Replace(" ", "", StringComparison.Ordinal).ToLowerInvariant() is { } r && CostCatalog.IsRegion(r) ? r : null;
+
+    public async Task Show()
+    {
+        // Lo encontrado antes puede ser de otra región.
+        if (!_busy) (_check, _error, _done) = (null, null, null);
+        StateHasChanged();
+        _mod ??= await Js.InvokeAsync<IJSObjectReference>("import", "./_content/ArchSimulator.Shared/arch.js");
+        await _mod.InvokeVoidAsync("showDialog", _dialog);
+    }
+
+    private async Task Close() => await _mod!.InvokeVoidAsync("closeDialog", _dialog);
+
+    private Task Check() => Run(async () => _check = await Updater.CheckAsync(Region, _gone.Token));
+
+    private Task Apply() => Run(async () =>
+    {
+        State.SetCatalog(await Updater.ApplyAsync(_check!.Id, _gone.Token));
+        (_check, _done) = (null, "Datos actualizados.");
+    });
+
+    private Task Reset() => Run(async () =>
+    {
+        await Updater.ResetAsync(_gone.Token);
+        State.SetCatalog(CatalogData.Empty);
+        (_check, _done) = (null, "Vuelves a usar los datos de la app.");
+    });
+
+    private async Task Run(Func<Task> work)
+    {
+        (_busy, _error, _done) = (true, null, null);
+        try { await work(); }
+        catch (UserFacingException e) { _error = e.Message; }
+        catch (HttpRequestException) { _error = "No hay conexión con el servidor de la aplicación."; }
+        catch (OperationCanceledException) { _error = "La descarga se ha interrumpido. Vuelve a intentarlo."; }
+        finally { _busy = false; }
+    }
+
+    private static string Label(UpdateKind k) => k switch { UpdateKind.Added => "Nuevo", UpdateKind.Changed => "Cambiado", _ => "Retirado" };
+
+    public void Dispose()
+    {
+        _gone.Cancel();
+        _gone.Dispose();
+    }
+}

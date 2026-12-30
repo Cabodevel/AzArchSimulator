@@ -46,10 +46,10 @@ else
     [Parameter] public string? BoxFill { get; set; }
     [Parameter] public string? BoxStroke { get; set; }
 
-    private (string, string, string?, double, double, double, double, bool, bool, bool, double, int, string, TextStyle?, string?, string?) _last;
+    private (string, string, string, string?, double, double, double, double, bool, bool, bool, double, int, string, TextStyle?, string?, string?) _last;
     protected override bool ShouldRender()
     {
-        var now = (Id, Name, Detail, X, Y, W, H, Container, Selected, Handles, Unit, Level, Mark, Text, BoxFill, BoxStroke);
+        var now = (Id, Icon, Name, Detail, X, Y, W, H, Container, Selected, Handles, Unit, Level, Mark, Text, BoxFill, BoxStroke);
         if (now.Equals(_last)) return false;
         _last = now;
         return true;

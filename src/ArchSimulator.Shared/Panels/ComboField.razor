@@ -21,6 +21,7 @@
                     }
                 </div>
             }
+            @if (_more > 0) { <div class="combo-title">Hay @_more más. Escribe para encontrarlas.</div> }
         </div>
     }
 </div>
@@ -39,12 +40,17 @@
     /// <summary>Lo que se había escrito antes de elegir una opción con Intro.</summary>
     private string? _dropped;
     private bool _open, _scroll;
-    private int _at = -1;
+    private int _at = -1, _more;
+    /// <summary>Hay más de mil tamaños de máquina: dibujarlos todos tarda.</summary>
+    private const int MaxShown = 150;
     private string ListId => Id + "-list";
 
     private void Show(string filter)
     {
         _shown = [.. Groups.Select(g => g with { Values = [.. g.Values.Where(v => v.Contains(filter.Trim(), StringComparison.CurrentCultureIgnoreCase))] }).Where(g => g.Values.Count > 0)];
+        _more = Math.Max(0, _shown.Sum(g => g.Values.Count) - MaxShown);
+        var room = MaxShown;
+        _shown = [.. _shown.Select(g => { var v = g.Values.Take(room).ToList(); room -= v.Count; return g with { Values = v }; }).Where(g => g.Values.Count > 0)];
         (_open, _at, _scroll) = (true, -1, true);
     }
 
@@ -80,7 +86,7 @@
         {
             case "ArrowDown" when !_open:
                 Show("");
-                _at = Math.Max(0, Groups.SelectMany(g => g.Values).ToList().IndexOf(Value ?? ""));
+                _at = Math.Max(0, _shown.SelectMany(g => g.Values).ToList().IndexOf(Value ?? ""));
                 break;
             case "ArrowDown" when all.Count > 0:
                 (_at, _scroll) = ((_at + 1) % all.Count, true);

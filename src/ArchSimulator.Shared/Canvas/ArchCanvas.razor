@@ -156,7 +156,7 @@
         return @<AnnotationShape @key="n.Id" Id="@n.Id" Kind="n.Kind" Shape="AnnotationGeometry.Draw(A, n, lines.Length)" Lines="lines" Format="n.Format()" Fill="@n.Fill" Stroke="@n.Stroke" StrokeWidth="n.StrokeWidth" Dashed="n.Dashed" Heads="n.Heads" />;
     }
 
-    private RenderFragment Shape(Node n) => @<NodeShape @key="n.Id" Id="@n.Id" Service="@n.Service" Name="@n.Name" Detail="@Detail(n)" Icon="@($"_content/ArchSimulator.Shared/icons/{n.Service}.svg")"
+    private RenderFragment Shape(Node n) => @<NodeShape @key="n.Id" Id="@n.Id" Service="@n.Service" Name="@n.Name" Detail="@Detail(n)" Icon="@State.Icon(n.Service)"
         X="n.X" Y="n.Y" W="n.W" H="n.H" Container="AutoLayout.IsContainer(n)" Selected="Marks(n)" Handles="Resizable(n)" Unit="Resizable(n) ? 1 / _z : 1" Text="n.Text" BoxFill="@n.Fill" BoxStroke="@n.Stroke" Level="Level(n.Id)" Mark="@Mark(n.Id)" />;
 
 }

@@ -11,7 +11,7 @@ namespace ArchSimulator.Web;
 
 public static class Api
 {
-    public static RouteGroupBuilder MapArchApi(this IEndpointRouteBuilder app, bool iac)
+    public static RouteGroupBuilder MapArchApi(this IEndpointRouteBuilder app, bool local)
     {
         var api = app.MapGroup("/api").DisableAntiforgery();
         api.AddEndpointFilter(
@@ -97,8 +97,17 @@ public static class Api
         api.MapPost("/prices", async (HttpRequest rq, ICostEstimator c, CancellationToken ct) =>
             Json(await c.PricesAsync(Read<List<PriceQuery>>(await Text(rq, 100_000, ct)), ct))
         );
-        if (iac)
+        // Lanzar programas y guardar datos en el equipo solo tiene sentido en local.
+        if (local)
         {
+            api.MapGet("/catalog", async (ICatalogUpdater u, CancellationToken ct) => Json(await u.LoadAsync(ct)));
+            api.MapPost("/catalog/check", async (string? region, ICatalogUpdater u, CancellationToken ct) => Json(await u.CheckAsync(region, ct)));
+            api.MapPost("/catalog/apply", async (string id, ICatalogUpdater u, CancellationToken ct) => Json(await u.ApplyAsync(id, ct)));
+            api.MapPost("/catalog/reset", async (ICatalogUpdater u, CancellationToken ct) =>
+            {
+                await u.ResetAsync(ct);
+                return Results.NoContent();
+            });
             api.MapGet("/iac/tools", async (IIacRunner r, CancellationToken ct) => Json(await r.ToolsAsync(ct)));
             api.MapGet("/iac/target", async (string resourceGroup, IIacRunner r, CancellationToken ct) => Json(await r.TargetAsync(resourceGroup, ct)));
             api.MapPost("/iac/compile", async (HttpRequest rq, IIacRunner r, CancellationToken ct) =>

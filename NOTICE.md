@@ -20,7 +20,7 @@ La licencia de este proyecto no se aplica a lo siguiente, que conserva la suya:
 
 | Componente | Licencia |
 |---|---|
-| Iconos de Azure, de Microsoft. No están en el código: los descarga `scripts/Get-AzureIcons.ps1`. La descarga para Windows sí los incluye. | [Condiciones de Microsoft](https://learn.microsoft.com/azure/architecture/icons/): solo diagramas de arquitectura, formación y documentación |
+| Iconos de Azure, de Microsoft. No están en el código: los descarga `scripts/Get-AzureIcons.ps1`. La descarga para Windows sí los incluye, y «Actualizar datos de Azure» descarga en tu equipo los que hayan cambiado. | [Condiciones de Microsoft](https://learn.microsoft.com/azure/architecture/icons/): solo diagramas de arquitectura, formación y documentación |
 | .NET, ASP.NET Core, .NET MAUI, Microsoft.Extensions.AI, Microsoft.Identity.Web, Azure SDK, Open XML SDK | MIT |
 | YamlDotNet | MIT |
 | PdfPig | Apache-2.0 |
