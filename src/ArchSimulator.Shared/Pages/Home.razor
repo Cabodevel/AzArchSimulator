@@ -10,6 +10,7 @@
         <button type="button" class="icon" aria-label="Mostrar u ocultar servicios" title="Servicios" @onclick="() => _palette = !_palette">☰</button>
         <h1>@State.Arch.Name</h1>
         <span class="save-state @(_drafts.Failed ? "is-failed" : "")" role="status">@SaveState()</span>
+        <button type="button" class="find" title="Buscar elementos, servicios y acciones (Ctrl+K)" @onclick="() => _finder.Show()">Buscar <kbd>Ctrl+K</kbd></button>
         <nav aria-label="Archivo">
             <button type="button" @onclick="New">Nueva</button>
             <button type="button" @onclick="ShowOpen">Abrir</button>
@@ -39,7 +40,14 @@
         </div>
     </aside>
 </div>
+<FinderDialog @ref="_finder" Actions="Actions" />
 </CascadingValue>
+
+<dialog @ref="_help" class="sheet">
+    <h2>Atajos de teclado</h2>
+    <ShortcutsHelp />
+    <div class="actions"><button type="button" class="quiet" @onclick="CloseHelp">Cerrar</button></div>
+</dialog>
 
 <dialog @ref="_recover" class="sheet">
     <h2>Tienes cambios sin guardar</h2>

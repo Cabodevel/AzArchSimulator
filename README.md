@@ -77,6 +77,7 @@ En Windows, las dos versiones comparten los proyectos, guardados en `%LOCALAPPDA
 
 | Para | Haz esto |
 |---|---|
+| Encontrar algo | `Ctrl+K`: busca en el diagrama, en los servicios y en las acciones, sin importar tildes ni mayúsculas. |
 | Colocar un servicio | Elígelo en la paleta y haz clic en el lienzo. Arrástralo dentro o fuera de una VNet o subnet. |
 | Conectar | Selecciona un icono y arrastra su punto lateral hasta otro. Desde un contenedor, arrastra con Mayús. |
 | Ver qué ejecuta AKS o Container Apps | Suelta un pod o una container app encima, o usa «Añadir» en «Propiedades». Vacíos, se pueden mostrar como icono. |
@@ -98,7 +99,7 @@ En Windows, las dos versiones comparten los proyectos, guardados en `%LOCALAPPDA
 | Presentar el diseño | «Documento de diseño», en «Exportar»: diagrama, inventario, direcciones, flujos, requisitos, decisiones, riesgos y pendientes. En HTML, que se imprime a PDF, o en Markdown. |
 | Exportar | Imagen PNG, código Bicep o Terraform, o archivo JSON del proyecto. |
 
-`Ctrl+S` guarda desde cualquier parte. Atajos sobre el lienzo: `Ctrl+Z` deshace, `Ctrl+Y` rehace, `Ctrl+C` y `Ctrl+V` copian y pegan un elemento con su contenido, `Ctrl+D` duplica una anotación, `Supr` elimina, las flechas mueven y `Esc` cancela.
+`Ctrl+K` busca, `?` muestra todos los atajos y `Ctrl+S` guarda, desde cualquier parte. Atajos sobre el lienzo: `Ctrl+Z` deshace, `Ctrl+Y` rehace, `Ctrl+C` y `Ctrl+V` copian y pegan un elemento con su contenido, `Ctrl+D` duplica una anotación, `Supr` elimina, las flechas mueven y `Esc` cancela.
 
 Al seleccionar un elemento, las líneas que no son suyas se atenúan.
 

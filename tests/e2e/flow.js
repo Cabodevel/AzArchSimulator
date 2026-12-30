@@ -450,6 +450,52 @@ async (page) => {
     ok('sin datos pendientes desaparece el formulario', await missing.count() === 0);
   }
 
+  // Ángulos rectos: el punto de un tramo mueve el tramo entero
+  {
+    const c = await page.locator('.canvas').boundingBox(), dots = page.locator('.route-add'), mid = async i => { const b = await dots.nth(i).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+    // Esquinas del dibujo en píxeles de pantalla, sin los puntos intermedios de cada curva.
+    const corners = () => page.locator('.link path').first().evaluate(e => {
+      const n = e.getAttribute('d').match(/-?[\d.]+/g).map(Number), m = e.getScreenCTM(), pts = [];
+      for (let i = 0; i + 1 < n.length; i += 6) { const q = new DOMPoint(n[i], n[i + 1]).matrixTransform(m), l = pts.at(-1); if (!l || Math.hypot(l[0] - q.x, l[1] - q.y) > 1) pts.push([q.x, q.y]); }
+      return pts;
+    });
+    const spikes = pts => pts.filter((p, i) => i > 1 && (pts[i - 1][0] - pts[i - 2][0]) * (p[0] - pts[i - 1][0]) + (pts[i - 1][1] - pts[i - 2][1]) * (p[1] - pts[i - 1][1]) < -1).length;
+    await bar('Nueva').click(); await settle(); await place('Virtual Machine', c.x + 160, c.y + 300); await place('Storage', c.x + 620, c.y + 300);
+    const [a, b] = await page.evaluate(() => [...document.querySelectorAll('.node[data-id]')].map(e => e.dataset.id)), to = await box(b);
+    await clickNode(a); const port = await page.locator('.port').boundingBox(); await drag(port.x + 5, port.y + 5, to.x + to.width / 2, to.y + 30);
+    await page.locator('.chooser button', { hasText: 'Tráfico' }).first().click(); await settle(); await page.getByLabel('Forma').selectOption('Elbow'); await settle();
+    const g = await mid(0); await drag(...g, g[0], g[1] - 130); const up = await corners();
+    ok('arrastrar una línea recta la mueve entera', spikes(up) === 0 && up.some((p, i) => i && Math.abs(p[1] - g[1] + 130) < 3 && Math.abs(up[i - 1][1] - p[1]) < 1 && Math.abs(p[0] - up[i - 1][0]) > 250), JSON.stringify(up));
+    await page.screenshot({ path: shots + '-tramo.png' });
+    const n = await dots.count(), tops = []; for (let i = 0; i < n; i++) tops.push(await mid(i));
+    const top = tops.reduce((x, y) => y[1] < x[1] ? y : x); await drag(...top, top[0], g[1] + 3);
+    ok('al alinearla vuelve a ser recta', (await corners()).every(p => Math.abs(p[1] - g[1]) < 2) && await dots.count() === 1, JSON.stringify(await corners()));
+    await page.getByLabel('Forma').selectOption('Curve'); await page.getByRole('button', { name: 'Líneas limpias' }).click(); await settle();
+    const l = await mid(0); await drag(...l, l[0], l[1] + 110); const down = await corners();
+    ok('también con las líneas limpias', spikes(down) === 0 && down.some(p => Math.abs(p[1] - l[1] - 110) < 3), JSON.stringify(down));
+  }
+
+  // Buscador y atajos
+  {
+    const finder = page.locator('dialog.finder'), q = page.locator('#finder-q'), option = page.locator('.finder-item[aria-selected=true]');
+    const find = async text => { await page.keyboard.press('Control+k'); await finder.waitFor(); await q.fill(text); await settle(); };
+    await bar('Nueva').click(); await settle(); await page.locator('.template', { hasText: 'Web zonal' }).click(); await settle();
+    await find('SQL-WEB'); ok('encuentra un elemento', (await option.innerText()).includes('sql-web'), await finder.innerText());
+    await page.screenshot({ path: shots + '-buscador.png' });
+    await page.keyboard.press('Enter'); await settle(); const s = await box('sql'), v = await page.locator('.canvas').boundingBox();
+    ok('lo selecciona y lo centra', !await finder.isVisible() && await page.locator('[data-id="sql"].is-selected').count() === 1 && Math.abs(s.x + s.width / 2 - v.x - v.width / 2) < 4, JSON.stringify([s, v]));
+    await find('linea limp'); await page.keyboard.press('Enter'); await settle();
+    ok('ejecuta una acción sin escribir la tilde', await page.getByRole('button', { name: 'Líneas limpias' }).getAttribute('aria-pressed') === 'true');
+    const nodes = await page.locator('.node').count(); await find('storage'); const kind = await page.locator('.finder-title').allInnerTexts();
+    for (let i = 0; i < 10 && !(await option.innerText()).includes('Colocar'); i++) { await page.keyboard.press('ArrowDown'); await settle(); }
+    await page.keyboard.press('Enter'); await settle(); await page.keyboard.press('Enter'); await settle();
+    ok('coloca un servicio solo con el teclado', await page.locator('.node').count() === nodes + 1, kind.join());
+    await find('exportar'); await page.keyboard.press('Enter'); await settle(); ok('una acción puede abrir otra ventana', await page.locator('.sheet[open] h2').first().innerText() === 'Exportar'); await page.keyboard.press('Escape'); await settle();
+    await find('zzzz'); ok('dice que no hay resultados', (await finder.innerText()).includes('Nada coincide')); await page.keyboard.press('Escape'); await settle();
+    await page.locator('.canvas').focus(); await page.keyboard.press('?'); await settle(); ok('? enseña los atajos', (await page.locator('.sheet[open]').innerText()).includes('Ctrl+K')); await page.screenshot({ path: shots + '-atajos.png' }); await page.keyboard.press('Escape'); await settle();
+    const search = page.getByPlaceholder('Buscar servicio'); await search.click(); await page.keyboard.type('?'); await settle(); ok('al escribir, ? es solo un signo', await page.locator('dialog[open]').count() === 0 && await search.inputValue() === '?'); await search.fill('');
+  }
+
   // Comparar versiones
   {
     const panel = page.locator('.compare'), mark = id => page.locator(`[data-id="${id}"]`).getAttribute('class').catch(() => '');

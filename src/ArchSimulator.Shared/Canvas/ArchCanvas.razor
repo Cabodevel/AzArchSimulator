@@ -128,9 +128,9 @@
         </div>
     }
     @if (_note is not null) { <p class="canvas-note" role="status">@_note</p> }
-    @if (State.Armed is { } armed) { <p class="canvas-note" role="status">Haz clic donde quieras colocar @ServiceCatalog.Get(armed).Name. Esc cancela.</p> }
+    @if (State.Armed is { } armed) { <p class="canvas-note" role="status">Haz clic donde quieras colocar @ServiceCatalog.Get(armed).Name. Intro lo pone en el centro y Esc cancela.</p> }
 
-    @if (State.ArmedAnnotation is { } ak) { <p class="canvas-note" role="status">Haz clic donde quieras colocar: @AnnotationGeometry.Name(ak). Esc cancela.</p> }
+    @if (State.ArmedAnnotation is { } ak) { <p class="canvas-note" role="status">Haz clic donde quieras colocar: @AnnotationGeometry.Name(ak). Intro lo pone en el centro y Esc cancela.</p> }
 
     <div class="canvas-tools">
         <button type="button" title="Alejar" aria-label="Alejar" @onclick="() => Zoom(1 / 1.2)">−</button>

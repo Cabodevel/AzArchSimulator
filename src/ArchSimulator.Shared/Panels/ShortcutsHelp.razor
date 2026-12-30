@@ -1,0 +1,21 @@
+@foreach (var (title, keys) in Groups)
+{
+    <h3>@title</h3>
+    <dl class="shortcuts">@foreach (var (key, what) in keys) { <div><dt><kbd>@key</kbd></dt><dd>@what</dd></div> }</dl>
+}
+@code {
+    private static readonly (string, (string, string)[])[] Groups =
+    [
+        ("En cualquier parte", [("Ctrl+K", "Buscar elementos, servicios y acciones"), ("Ctrl+S", "Guardar"), ("?", "Ver estos atajos")]),
+        ("Sobre el lienzo",
+        [
+            ("Ctrl+Z", "Deshacer"), ("Ctrl+Y", "Rehacer"), ("Ctrl+C, Ctrl+V", "Copiar y pegar un elemento con su contenido"), ("Ctrl+D", "Duplicar una anotación"), ("Supr", "Eliminar lo seleccionado"),
+            ("Flechas", "Mover lo seleccionado"), ("Intro", "Colocar en el centro el servicio elegido"), ("Esc", "Cancelar"),
+        ]),
+        ("Con el ratón",
+        [
+            ("Ctrl+clic", "Añadir o quitar de la selección"), ("Ctrl+arrastrar", "Seleccionar con un recuadro"), ("Mayús+arrastrar", "Conectar desde un contenedor"), ("Alt+arrastrar", "Mover sin ajustar"),
+            ("Rueda", "Acercar y alejar"), ("Doble clic", "Escribir en una anotación o quitar una curva"),
+        ]),
+    ];
+}

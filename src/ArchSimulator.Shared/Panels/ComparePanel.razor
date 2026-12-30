@@ -27,7 +27,7 @@
                 {
                     <li class="@Css(x.Kind)">
                         <span class="change-name">@Verb(x.Kind) <strong>@x.Name</strong></span>
-                        @if (x.Id is { } id) { <button type="button" class="quiet" aria-pressed="@(State.SelectedId == id ? "true" : "false")" @onclick="() => State.ShowChange(id)">Ver</button> }
+                        @if (x.Id is { } id) { <button type="button" class="quiet" aria-pressed="@(State.SelectedId == id ? "true" : "false")" @onclick="() => State.Reveal(id)">Ver</button> }
                         @foreach (var f in x.Fields) { <span class="change-field">@f.Label: @Short(f.Before) → @Short(f.After)</span> }
                     </li>
                 }

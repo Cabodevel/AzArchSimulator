@@ -198,6 +198,31 @@ public sealed partial class EditorState
         Notify();
     }
 
+    /// <summary>Elemento que hay que llevar a la vista.</summary>
+    /// <param name="Center">Falso: el lienzo solo se mueve si no se ve bien.</param>
+    /// <param name="Turn">Cambia con cada petición, aunque el elemento sea el mismo.</param>
+    public readonly record struct RevealRequest(string? Id, bool Center, int Turn);
+
+    public RevealRequest Revealed { get; private set; }
+
+    /// <summary>Selecciona un elemento y lo lleva a la vista. Si está en una capa oculta, la muestra.</summary>
+    public void Reveal(string id, bool center = false)
+    {
+        if (Shown.Links.FirstOrDefault(l => l.Id == id) is { } link)
+            Hidden.Remove(link.Kind);
+        else if (Shown.Annotations.Any(n => n.Id == id))
+            HideAnnotations = false;
+        Revealed = new(id, center, Revealed.Turn + 1);
+        Select(id);
+    }
+
+    /// <summary>Encaja el diagrama entero en la ventana.</summary>
+    public void FitView()
+    {
+        DocumentVersion++;
+        Notify();
+    }
+
     public void Arm(string? service)
     {
         Armed = service;
