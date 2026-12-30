@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using ArchSimulator.Ai;
 using ArchSimulator.Ai.Local;
+using ArchSimulator.Ai.Prices;
 using ArchSimulator.Core.Abstractions;
 using ArchSimulator.Core.Model;
 using Azure;
@@ -78,6 +79,8 @@ public static class AzureMode
                 }
             )
         );
+        // Precios públicos, iguales para todos los usuarios: basta el disco temporal del contenedor.
+        b.Services.AddSingleton<ICostEstimator>(_ => new AzurePrices(Path.Join(Path.GetTempPath(), "archsimulator-precios")));
         b.Services.AddSingleton(blobs);
         b.Services.AddScoped<IProjectStore, BlobProjectStore>();
         b.Services.AddScoped<IAiGateway>(s =>

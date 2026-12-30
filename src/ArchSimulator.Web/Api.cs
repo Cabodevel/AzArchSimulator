@@ -3,6 +3,7 @@ using ArchSimulator.Ai;
 using ArchSimulator.Ai.Documents;
 using ArchSimulator.Ai.Local;
 using ArchSimulator.Core.Abstractions;
+using ArchSimulator.Core.Cost;
 using ArchSimulator.Core.Model;
 using ArchSimulator.Core.Rules;
 
@@ -92,6 +93,9 @@ public static class Api
         );
         api.MapPost("/ai/advise", async (HttpRequest rq, IAiGateway ai, CancellationToken ct) =>
             Json(await ai.AdviseAsync(Read<AdviceRequest>(await Text(rq, 10_000_000, ct)), ct))
+        );
+        api.MapPost("/prices", async (HttpRequest rq, ICostEstimator c, CancellationToken ct) =>
+            Json(await c.PricesAsync(Read<List<PriceQuery>>(await Text(rq, 100_000, ct)), ct))
         );
         if (iac)
         {

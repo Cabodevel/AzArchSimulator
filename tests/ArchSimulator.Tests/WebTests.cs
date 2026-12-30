@@ -79,6 +79,18 @@ public sealed class WebTests : IDisposable
     }
 
     [Fact]
+    public async Task Los_precios_exigen_login_y_consultas_validas()
+    {
+        const string bad = """[{"service":"Otro","region":"spaincentral"}]""";
+        static StringContent Body() => new(bad, System.Text.Encoding.UTF8, "application/json");
+        using var azure = Azure();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Client(azure).PostAsync("/api/prices", Body())).StatusCode);
+        using var local = new App(b => b.UseSetting("DataDir", _dir.FullName));
+        Assert.Equal(HttpStatusCode.Forbidden, (await Client(local, false).PostAsync("/api/prices", Body())).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Client(local).PostAsync("/api/prices", Body())).StatusCode);
+    }
+
+    [Fact]
     public async Task Desplegada_lleva_al_login_y_no_registra_modelos_locales()
     {
         using var f = Azure();

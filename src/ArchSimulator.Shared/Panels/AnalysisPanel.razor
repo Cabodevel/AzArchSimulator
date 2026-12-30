@@ -1,5 +1,5 @@
 @using ArchSimulator.Core.Availability
-<header class="panel-head"><div><h2>Análisis</h2><p>Qué disponibilidad puede dar el diseño y qué pasa si algo cae.</p></div></header>
+<header class="panel-head"><div><h2>Análisis</h2><p>Qué disponibilidad puede dar el diseño, qué pasa si algo cae y cuánto cuesta.</p></div></header>
 @if (State.Preview is not null) { <ProposalCard /> }
 else
 {
@@ -64,6 +64,8 @@ else
         }
         else { <p class="hint">Marca en el diagrama lo que cae y dice qué flujos se cortan y cuáles siguen por la redundancia declarada.</p> }
     </section>
+
+    <CostSection />
 }
 @code {
     [CascadingParameter] public EditorState State { get; set; } = default!;

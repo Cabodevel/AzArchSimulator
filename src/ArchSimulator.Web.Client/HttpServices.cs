@@ -2,11 +2,12 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using ArchSimulator.Core.Abstractions;
+using ArchSimulator.Core.Cost;
 using ArchSimulator.Core.Model;
 
 namespace ArchSimulator.Web.Client;
 
-public sealed class HttpServices(HttpClient http) : IProjectStore, IAiGateway, IIacRunner
+public sealed class HttpServices(HttpClient http) : IProjectStore, IAiGateway, IIacRunner, ICostEstimator
 {
     private const string Projects = "api/projects",
         Drafts = "api/drafts";
@@ -69,6 +70,9 @@ public sealed class HttpServices(HttpClient http) : IProjectStore, IAiGateway, I
 
     public Task<IacRun> PreviewAsync(IacPreviewRequest request, CancellationToken ct = default) =>
         Post<IacRun>("api/iac/preview", JsonContent.Create(request, options: ArchJson.Options), ct);
+
+    public async Task<IReadOnlyList<PriceAnswer>> PricesAsync(IReadOnlyList<PriceQuery> queries, CancellationToken ct = default) =>
+        await Post<List<PriceAnswer>>("api/prices", JsonContent.Create(queries, options: ArchJson.Options), ct);
 
     private async Task<T> Get<T>(string url, CancellationToken ct) =>
         JsonSerializer.Deserialize<T>((await Send(HttpMethod.Get, url, null, ct))!, ArchJson.Options)!;

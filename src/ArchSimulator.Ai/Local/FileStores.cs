@@ -20,6 +20,10 @@ public sealed class FileProjectStore(string root) : IProjectStore, IAiSettingsSt
 
     /// <summary>Proveedores de Terraform ya descargados.</summary>
     public static string TerraformCache => Path.Join(DefaultRoot, "terraform");
+
+    /// <summary>Precios públicos de Azure consultados hace poco.</summary>
+    public static string PriceCache(string root) => Path.Join(root, "precios");
+
     private readonly string _projects = Directory.CreateDirectory(Path.Join(root, "projects")).FullName;
     private readonly string _drafts = Directory.CreateDirectory(Path.Join(root, "drafts")).FullName;
     private string RulesFile => Path.Join(root, "reglas.yaml");

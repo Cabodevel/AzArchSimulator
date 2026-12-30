@@ -4,6 +4,7 @@ using System.Net;
 using System.Text;
 using ArchSimulator.Core.Availability;
 using ArchSimulator.Core.Catalog;
+using ArchSimulator.Core.Cost;
 using ArchSimulator.Core.Model;
 using ArchSimulator.Core.Rules;
 using ArchSimulator.Core.Trace;
@@ -48,7 +49,7 @@ public static class DesignDocument
             _ => "Propuesta",
         };
 
-    private static List<Section> Build(Architecture a, Report r, DateOnly today)
+    private static List<Section> Build(Architecture a, Report r, DateOnly today, CostReport? cost)
     {
         var ix = new ArchIndex(a);
         return
@@ -60,6 +61,7 @@ public static class DesignDocument
             new("Matriz de flujos", Flows(ix, r)),
             new("Requisitos de tráfico", Requirements(a, r)),
             new("Disponibilidad", Uptime(ix)),
+            new("Coste mensual", Costs(cost)),
             new("Decisiones", Decisions(a)),
             new("Riesgos aceptados", Risks(a, today)),
             new("Gaps", Gaps(r)),
@@ -299,6 +301,31 @@ public static class DesignDocument
         return b;
     }
 
+    private static List<Block> Costs(CostReport? cost)
+    {
+        if (cost is null)
+            return [new Text("No se ha estimado. Pulsa «Estimar coste», en la pestaña «Análisis», antes de crear el documento.", true)];
+        if (cost.Nodes.Count == 0)
+            return [new Text("El diseño no tiene elementos cuyo coste se sepa estimar.", true)];
+        List<Block> b =
+        [
+            new Text($"{CostReport.Euros(cost.Total)} al mes, de lo que se puede estimar. {cost.Coverage}"),
+            new Table(
+                ["Elemento", "Parte", "Al mes", "Detalle"],
+                [
+                    .. cost.Nodes.SelectMany(n =>
+                        n.Lines.Select(l => new[] { n.Node.Name, l.Label, l.Amount is { } v ? CostReport.Euros(v) : "Sin incluir", l.Note })
+                    ),
+                ]
+            ),
+        ];
+        if (cost.Pending.Count > 0)
+            b.Add(new Text($"Aún no se estiman: {string.Join(", ", cost.Pending.Select(n => n.Name))}.", true));
+        b.Add(new Text((cost.At is { } at ? $"Precios del {at.ToLocalTime():yyyy-MM-dd}. " : "") + CostReport.Caution, true));
+        b.Add(new More(CostReport.Url));
+        return b;
+    }
+
     private static List<Block> Decisions(Architecture a)
     {
         if (a.Decisions.Count == 0)
@@ -379,10 +406,10 @@ public static class DesignDocument
 
     /// <summary>Página autónoma: sin archivos aparte ni código. Se imprime a PDF desde el navegador.</summary>
     /// <param name="image">El diagrama en PNG. Nulo si no se ha podido crear.</param>
-    public static string Html(Architecture a, Report r, DateOnly today, byte[]? image)
+    public static string Html(Architecture a, Report r, DateOnly today, byte[]? image, CostReport? cost = null)
     {
         static string H(string v) => WebUtility.HtmlEncode(v);
-        var sections = Build(a, r, today);
+        var sections = Build(a, r, today, cost);
         var s = new StringBuilder();
         s.Append(
             Inv,
@@ -434,10 +461,10 @@ public static class DesignDocument
     private const string NoImage = "No se ha podido crear la imagen del diagrama.";
 
     // ---- Markdown
-    public static string Markdown(Architecture a, Report r, DateOnly today, bool image)
+    public static string Markdown(Architecture a, Report r, DateOnly today, bool image, CostReport? cost = null)
     {
         var s = new StringBuilder().Append(Inv, $"# {Md(a.Name)}\n\nDocumento de diseño. {today:yyyy-MM-dd}.\n");
-        foreach (var (x, i) in Build(a, r, today).Select((x, i) => (x, i + 1)))
+        foreach (var (x, i) in Build(a, r, today, cost).Select((x, i) => (x, i + 1)))
         {
             s.Append(Inv, $"\n## {i}. {x.Name}\n");
             foreach (var b in x.Blocks)
@@ -479,13 +506,13 @@ public static class DesignDocument
     }
 
     /// <summary>El Markdown y su imagen: un visor no muestra imágenes incrustadas.</summary>
-    public static byte[] MarkdownZip(Architecture a, Report r, DateOnly today, byte[]? image)
+    public static byte[] MarkdownZip(Architecture a, Report r, DateOnly today, byte[]? image, CostReport? cost = null)
     {
         using var ms = new MemoryStream();
         using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true))
         {
             using (var md = zip.CreateEntry("diseno.md").Open())
-                md.Write(Encoding.UTF8.GetBytes(Markdown(a, r, today, image is not null)));
+                md.Write(Encoding.UTF8.GetBytes(Markdown(a, r, today, image is not null, cost)));
             if (image is not null)
                 using (var png = zip.CreateEntry(ImageFile, CompressionLevel.NoCompression).Open())
                     png.Write(image);

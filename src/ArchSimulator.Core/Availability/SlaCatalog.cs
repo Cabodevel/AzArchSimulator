@@ -72,6 +72,7 @@ public static class SlaCatalog
         ["redis"] = (99.99, 99.9, "Con alta disponibilidad."),
     };
 
+    /// <summary>El SLA de un elemento tal como está declarado.</summary>
     /// <param name="n">El recurso. Lo que se ejecuta en un clúster o en un entorno usa el SLA de este.</param>
     public static Sla Of(ArchIndex ix, Node n)
     {

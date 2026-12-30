@@ -112,6 +112,9 @@ public sealed class Node
     /// <summary>Ámbito de gobierno (resource group o suscripción) cuando no coincide con el contenedor visual.</summary>
     public string? Scope { get; set; }
     public Dictionary<string, string> Props { get; set; } = [];
+
+    /// <summary>Consumo que indica el usuario para estimar el coste, como los GB al mes. No describe el diseño ni se valida.</summary>
+    public Dictionary<string, double>? Usage { get; set; }
     public double X { get; set; }
     public double Y { get; set; }
     public double W { get; set; }
