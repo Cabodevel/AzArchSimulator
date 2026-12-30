@@ -450,6 +450,33 @@ async (page) => {
     ok('sin datos pendientes desaparece el formulario', await missing.count() === 0);
   }
 
+  // Comparar versiones
+  {
+    const panel = page.locator('.compare'), mark = id => page.locator(`[data-id="${id}"]`).getAttribute('class').catch(() => '');
+    await bar('Nueva').click(); await settle(); await page.locator('.template', { hasText: 'Web zonal' }).click(); await settle(); await bar('Guardar').click(); await settle();
+    await clickNode('sql'); await tab('Propiedades'); await page.getByLabel('Acceso público', { exact: true }).selectOption('enabled'); await settle();
+    const u = await box('users'); await drag(u.x + u.width / 2, u.y + 20, u.x + u.width / 2, u.y + 90);
+    await clickNode('kv'); await page.locator('.canvas').press('Delete'); await settle();
+    await bar('Comparar').click(); await page.locator('.sheet[open]').getByRole('button', { name: 'Lo último que guardaste' }).click(); await panel.waitFor();
+    const said = await panel.innerText();
+    ok('compara con lo guardado', said.includes('De «Apta» a «No apta»') && said.includes('Acceso público: disabled → enabled') && said.includes('Se quita kv-web'), said);
+    ok('mover un icono no cuenta como cambio', said.includes('Solo en el dibujo') && !said.includes('Cambia Usuarios'), said);
+    ok('el lienzo marca lo cambiado y lo quitado', (await mark('sql')).includes('is-changed') && (await mark('kv')).includes('is-removed'));
+    await page.screenshot({ path: shots + '-comparar.png' });
+    await page.locator('.canvas').press('Control+z'); await settle(); ok('comparar es de solo lectura', await panel.innerText() === said && await bar('Exportar').isDisabled());
+    await panel.locator('li', { hasText: 'Se quita kv-web' }).getByRole('button', { name: 'Ver' }).click(); await settle(); ok('señala el cambio en el lienzo', (await mark('kv')).includes('is-selected'));
+    await panel.getByRole('button', { name: 'Invertir' }).click(); await settle();
+    ok('invertir la comparación', (await panel.innerText()).includes('Se añade kv-web') && (await mark('kv')).includes('is-added'));
+    await panel.getByRole('button', { name: 'Cerrar comparación' }).click(); await settle();
+    ok('al cerrarla vuelve el diseño', await page.locator('[data-id="kv"]').count() === 0 && await page.locator('.is-changed, .is-removed, .is-added').count() === 0 && await chip() === 'No apta');
+    const file = text => page.locator('.sheet[open]').getByLabel('Archivo con el que comparar').setInputFiles({ name: 'otro.json', mimeType: 'application/json', buffer: Buffer.from(text) });
+    await bar('Comparar').click(); await settle(); await file('{ roto'); await settle();
+    ok('un archivo roto se explica', (await page.locator('.sheet[open] .error').innerText()).includes('no es una arquitectura válida'));
+    await file(JSON.stringify({ name: 'Otro', nodes: [{ id: 'x', service: 'vm', name: 'suelta', x: 0, y: 0, w: 104, h: 84 }] })); await panel.waitFor();
+    ok('avisa si no son versiones del mismo diseño', (await panel.innerText()).includes('No comparten ningún elemento') && (await panel.innerText()).includes('De «otro.json»'));
+    await panel.getByRole('button', { name: 'Cerrar comparación' }).click(); await settle(); await bar('Guardar').click(); await settle();
+  }
+
   // Decisiones y documento de diseño
   {
     const rows = page.locator('.decision'), first = rows.first();

@@ -63,8 +63,8 @@ public sealed partial class EditorState
     /// <summary>Servicio o conexión seleccionados: lo que se puede validar.</summary>
     public string? SelectedElement => SelectedAnnotation is null ? SelectedId : null;
     public Link? SelectedLink => Arch.Links.FirstOrDefault(l => l.Id == SelectedId);
-    public bool CanUndo => _undo.Count > 0;
-    public bool CanRedo => _redo.Count > 0;
+    public bool CanUndo => _undo.Count > 0 && Preview is null;
+    public bool CanRedo => _redo.Count > 0 && Preview is null;
     public AnnotationKind? ArmedAnnotation { get; private set; }
     public bool IsArmed => Armed is not null || ArmedAnnotation is not null;
     public bool HideAnnotations { get; set; }
@@ -100,6 +100,7 @@ public sealed partial class EditorState
         ArmedAnnotation = null;
         Trace = [];
         Preview = null;
+        Comparison = null;
         Pending = null;
         TraceFrom = TraceTo = "";
         DocumentVersion++;
@@ -639,6 +640,7 @@ public sealed partial class EditorState
     // ---- propuestas
     public void ShowProposal(Proposal p)
     {
+        Comparison = null;
         Pending = p;
         Preview = ProposalApplier.Apply(Arch, p);
         PreviewImpact = Impact.Between(Report, _evaluator.Evaluate(Preview.Result, Today));

@@ -15,25 +15,27 @@
             <button type="button" @onclick="ShowOpen">Abrir</button>
             <button type="button" @onclick="Save" disabled="@(State.IsEmpty)" title="Guardar (Ctrl+S)">Guardar</button>
             <button type="button" @onclick="ShowSaveAs" disabled="@(State.IsEmpty || State.Preview is not null)">Guardar como</button>
+            <button type="button" @onclick="ShowCompare" disabled="@(State.IsEmpty || State.Preview is not null)">Comparar</button>
             <button type="button" @onclick="ShowExport" disabled="@(State.IsEmpty || State.Preview is not null)">Exportar</button>
             <button type="button" @onclick="State.Undo" disabled="@(!State.CanUndo)">Deshacer</button>
             <button type="button" @onclick="State.Redo" disabled="@(!State.CanRedo)">Rehacer</button>
         </nav>
-        <button type="button" class="send" @onclick="ToggleTrace" aria-pressed="@(State.Tracing ? "true" : "false")">Trazar tráfico</button>
-        <button type="button" class="verdict-chip verdict-@State.Report.Verdict.ToString().ToLowerInvariant()" @onclick="() => Show(SidePanel.Validation)">@ReportWriter.Label(State.Report.Verdict)</button>
+        <button type="button" class="send" disabled="@(State.Comparison is not null)" @onclick="ToggleTrace" aria-pressed="@(State.Tracing ? "true" : "false")">Trazar tráfico</button>
+        <button type="button" class="verdict-chip verdict-@State.Report.Verdict.ToString().ToLowerInvariant()" disabled="@(State.Comparison is not null)" @onclick="() => Show(SidePanel.Validation)">@ReportWriter.Label(State.Report.Verdict)</button>
         <button type="button" class="icon" aria-label="Mostrar u ocultar el panel lateral" title="Panel lateral" @onclick="() => _side = !_side">◨</button>
     </header>
     @if (_message is not null) { <p class="toast" role="status">@_message <button type="button" class="quiet" @onclick="() => _message = null">Cerrar</button></p> }
     <Palette />
     <main><ArchCanvas />@if (State.Tracing) { <TraceStrip /> }</main>
     <aside class="side">
-        <div class="tabs" role="tablist">
+        <div class="tabs" role="tablist" hidden="@(State.Comparison is not null)">
             @foreach (var (p, label) in Tabs) { <button type="button" role="tab" aria-selected="@(State.Panel == p ? "true" : "false")" @onclick="() => Show(p)">@label</button> }
         </div>
         <div class="side-body">
             @* El asistente conserva su estado al cambiar de pestaña. *@
-            <div hidden="@(State.Panel != SidePanel.Assistant)"><AssistantPanel /></div>
-            @switch (State.Panel) { case SidePanel.Properties: <PropertiesPanel /> break; case SidePanel.Validation: <ValidationPanel /> break; case SidePanel.Network: <NetworkPanel /> break; case SidePanel.Rules: <RulesPanel /> break; }
+            <div hidden="@(State.Panel != SidePanel.Assistant || State.Comparison is not null)"><AssistantPanel /></div>
+            @if (State.Comparison is not null) { <ComparePanel /> }
+            else { @switch (State.Panel) { case SidePanel.Properties: <PropertiesPanel /> break; case SidePanel.Validation: <ValidationPanel /> break; case SidePanel.Network: <NetworkPanel /> break; case SidePanel.Rules: <RulesPanel /> break; } }
         </div>
     </aside>
 </div>
@@ -82,6 +84,20 @@
     <h3>Archivo del proyecto</h3>
     <p>Para abrir el diseño en otro equipo y seguir editándolo.</p>
     <div class="actions"><button type="button" @onclick="ExportFile">Descargar archivo JSON</button><button type="button" class="quiet" @onclick="CloseExport">Cerrar</button></div>
+</dialog>
+
+<dialog @ref="_compare" class="sheet">
+    <h2>Comparar</h2>
+    <p>Elige el otro diseño. Verás qué se añade, qué se quita y qué cambia hasta llegar a «@State.Arch.Name». No se modifica ninguno de los dos.</p>
+    @if (_compareError is not null) { <p class="error" role="alert">@_compareError</p> }
+    <ul class="projects">
+        @if (_projects.FirstOrDefault(p => p.Id == State.Arch.Id) is { } own) { <li><button type="button" class="linkish" @onclick="() => CompareWith(own.Id)">Lo último que guardaste</button><span class="hint">@own.Modified.LocalDateTime.ToString("g")</span></li> }
+        @foreach (var p in _projects.Where(p => p.Id != State.Arch.Id)) { <li><button type="button" class="linkish" @onclick="() => CompareWith(p.Id)">@p.Name</button><span class="hint">@p.Modified.LocalDateTime.ToString("g")</span></li> }
+    </ul>
+    @if (_projects.Count == 0) { <p class="hint">Aún no has guardado ningún diseño.</p> }
+    <h3>Desde un archivo</h3>
+    <InputFile OnChange="CompareFile" accept=".json" aria-label="Archivo con el que comparar" />
+    <div class="actions"><button type="button" class="quiet" @onclick="CloseCompare">Cancelar</button></div>
 </dialog>
 
 <dialog @ref="_saveAs" class="sheet">

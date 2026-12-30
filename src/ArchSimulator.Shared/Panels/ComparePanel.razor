@@ -1,0 +1,68 @@
+@using ArchSimulator.Core.Reports
+@if (State.Comparison is { } c)
+{
+    var d = c.Diff;
+    <section class="compare" aria-label="Comparación">
+        <header class="panel-head"><div><h2>Comparación</h2><p>De «@c.BeforeName» a «@c.AfterName».</p></div></header>
+        <div class="actions"><button type="button" class="primary" @onclick="State.CloseComparison">Cerrar comparación</button><button type="button" @onclick="State.SwapComparison">Invertir</button></div>
+        @if (!d.Related) { <p class="warn" role="status">No comparten ningún elemento. Seguramente no son versiones del mismo diseño.</p> }
+        @if (d.IsSame) { <p role="status">La arquitectura es la misma.</p> }
+        else
+        {
+            <ul class="diff legend"><li>Añadido</li><li class="chg">Cambiado</li><li class="del">Quitado, en trazo discontinuo</li></ul>
+        }
+
+        <h3>Validación</h3>
+        <p><strong>@(c.Impact.Before == c.Impact.After ? $"Las dos: «{ReportWriter.Label(c.Impact.After)}»." : $"De «{ReportWriter.Label(c.Impact.Before)}» a «{ReportWriter.Label(c.Impact.After)}».")</strong></p>
+        @if (c.Impact.Scores.Count > 0) { <p>@string.Join(", ", c.Impact.Scores.Select(s => $"{ReportWriter.Label(s.Pillar)} {s.Before} → {s.After}")).</p> }
+        @Gaps("Gaps que aparecen", c.Impact.Opened)
+        @Gaps("Gaps que desaparecen", c.Closed)
+        @if (c.Impact.Opened.Count + c.Closed.Count == 0) { <p class="hint">Los gaps son los mismos.</p> }
+
+        @foreach (var area in d.Changes.GroupBy(x => x.Area))
+        {
+            <h3>@Titles[area.Key] <span class="hint">@area.Count()</span></h3>
+            <ul class="diff">
+                @foreach (var x in area)
+                {
+                    <li class="@Css(x.Kind)">
+                        <span class="change-name">@Verb(x.Kind) <strong>@x.Name</strong></span>
+                        @if (x.Id is { } id) { <button type="button" class="quiet" aria-pressed="@(State.SelectedId == id ? "true" : "false")" @onclick="() => State.ShowChange(id)">Ver</button> }
+                        @foreach (var f in x.Fields) { <span class="change-field">@f.Label: @Short(f.Before) → @Short(f.After)</span> }
+                    </li>
+                }
+            </ul>
+        }
+
+        @if (d.Redrawn.Count > 0 || d.Annotations > 0)
+        {
+            <h3>Solo en el dibujo</h3>
+            <p class="hint">No cambian la arquitectura.</p>
+            @if (d.Redrawn.Count > 0) { <details><summary>@(d.Redrawn.Count == 1 ? "Un elemento cambia" : $"{d.Redrawn.Count} elementos cambian") de sitio, tamaño o formato</summary><p>@string.Join(", ", d.Redrawn)</p></details> }
+            @if (d.Annotations > 0) { <p>@(d.Annotations == 1 ? "Una anotación distinta." : $"{d.Annotations} anotaciones distintas.")</p> }
+        }
+    </section>
+}
+@code {
+    [CascadingParameter] public EditorState State { get; set; } = default!;
+    private const int Max = 120;
+
+    private static readonly Dictionary<ChangeArea, string> Titles = new()
+    {
+        [ChangeArea.Elements] = "Elementos",
+        [ChangeArea.Links] = "Conexiones",
+        [ChangeArea.Data] = "Datos generales",
+        [ChangeArea.Requirements] = "Requisitos de tráfico",
+        [ChangeArea.Decisions] = "Decisiones",
+        [ChangeArea.Exemptions] = "Excepciones",
+    };
+
+    private static string Css(ChangeKind k) => k switch { ChangeKind.Added => "", ChangeKind.Removed => "del", _ => "chg" };
+    private static string Verb(ChangeKind k) => k switch { ChangeKind.Added => "Se añade", ChangeKind.Removed => "Se quita", _ => "Cambia" };
+    private static string Short(string? v) => v is null ? "sin declarar" : v.Length > Max ? v[..Max] + "…" : v;
+
+    private RenderFragment Gaps(string title, IReadOnlyList<Finding> list) => @<text>@if (list.Count > 0)
+    {
+        <details open="@(list.Count <= 5)"><summary>@title: @list.Count</summary><ul class="plain">@foreach (var f in list) { <li>@ReportWriter.Label(f.Rule.Severity). @f.Check.Message</li> }</ul></details>
+    }</text>;
+}

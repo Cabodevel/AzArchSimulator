@@ -92,6 +92,7 @@ En Windows, las dos versiones comparten los proyectos, guardados en `%LOCALAPPDA
 | Completar el diseño | «Rellenar datos», en «Validación»: reúne lo que las reglas necesitan y no has declarado. |
 | Exigir o prohibir tráfico | «Requisitos», en la pestaña «Red», o los botones «Exigir…» de una traza. Lo prohibido se comprueba solo con la red: que falte un rol no aísla. |
 | Hacer otra versión | «Guardar como». La original no cambia. |
+| Ver qué ha cambiado | «Comparar», con otro diseño guardado, con lo último que guardaste o con un archivo. Marca en el lienzo lo añadido, lo cambiado y lo quitado, y dice cómo afecta a la validación. |
 | No perder cambios | Se guarda un borrador a los pocos segundos. Si la aplicación se cierra, al volver a abrirla puedes recuperarlo. El proyecto solo cambia cuando pulsas «Guardar» o `Ctrl+S`. |
 | Registrar una decisión | «Nueva decisión», en «Propiedades»: contexto, alternativas, decisión y consecuencias. Con un elemento seleccionado, queda ligada a él. |
 | Presentar el diseño | «Documento de diseño», en «Exportar»: diagrama, inventario, direcciones, flujos, requisitos, decisiones, riesgos y pendientes. En HTML, que se imprime a PDF, o en Markdown. |
