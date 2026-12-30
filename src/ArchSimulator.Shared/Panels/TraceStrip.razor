@@ -12,7 +12,16 @@
     else
     {
         var o = State.Trace[^1].Outcome;
-        <p class="trace-result @o.ToString().ToLowerInvariant()" role="status">@(o switch { TraceOutcome.Allowed => "El paquete llega.", TraceOutcome.Blocked => "El paquete no llega.", _ => "No se puede saber: falta un dato." })</p>
+        <p class="trace-result @Tone(o)" role="status">@(o switch { TraceOutcome.Allowed => "El paquete llega.", TraceOutcome.Blocked => "El paquete no llega.", _ => "No se puede saber: falta un dato." })</p>
+        <div class="gap-actions trace-require">
+            @if (State.TracedRequirement is { } t) { <span class="hint">Requisito: @(t.Kind == RequirementKind.MustReach ? "debe llegar" : "no debe llegar").</span> }
+            else
+            {
+                <button type="button" @onclick="() => Require(RequirementKind.MustReach)">Exigir que llegue</button>
+                <button type="button" @onclick="() => Require(RequirementKind.MustNotReach)">Exigir que no llegue</button>
+            }
+            <span class="hint" role="status">@_said</span>
+        </div>
         <ol class="hops">
             @foreach (var (leg, i) in State.Trace.Select((t, i) => (t, i)))
             {
@@ -31,13 +40,29 @@
 </section>
 @code {
     [CascadingParameter] public EditorState State { get; set; } = default!;
-    private IEnumerable<Node> Endpoints => State.Arch.Nodes.Where(n => ServiceCatalog.Find(n.Service) is { } d && (d.Placement != Placement.None && n.Service is not ("privateEndpoint" or "policy" or "defender" or "sentinel" or "monitor") || n.Service is "onPremises" or "agentService" or "foundryModel")).OrderBy(n => n.Name);
-    private IEnumerable<Node> Sources => Endpoints;
-    private IEnumerable<Node> Targets => Endpoints;
+    private IEnumerable<Node> Sources => State.Endpoints;
+    private IEnumerable<Node> Targets => State.Endpoints;
     private string Name(string id) => State.Arch.Find(id)?.Name ?? id;
     private bool Exists(string id) => State.Arch.Find(id) is not null || State.Arch.Links.Any(l => l.Id == id);
     private static string Word(HopStatus s) => s switch { HopStatus.Pass => "correcto", HopStatus.Fail => "falla", HopStatus.Unknown => "falta un dato", _ => "aviso" };
-    private void Reset() { State.TracePort = null; State.RunTrace(); }
-    private void Run() => State.RunTrace();
+    private string? _said;
+    private void Require(RequirementKind kind)
+    {
+        // Lo exigido fija el puerto trazado; lo prohibido, sin puerto escrito, vale para todos los del destino.
+        var last = State.Trace[^1].Request;
+        var must = kind == RequirementKind.MustReach;
+        var r = new Requirement { Kind = kind, From = State.TraceFrom, To = State.TraceTo, Protocol = must ? last.Protocol : State.TraceProtocol, Port = must ? State.TracePort ?? (last.To == State.TraceTo ? last.Port : null) : State.TracePort };
+        if (State.Require(r)) { State.StartTrace(r); _said = "Añadido. Está en la pestaña «Red»."; }
+        else _said = "Ese requisito ya existe.";
+    }
+    /// <summary>En lo prohibido, llegar es lo malo.</summary>
+    private string Tone(TraceOutcome o) => (o, State.TracedRequirement?.Kind) switch
+    {
+        (TraceOutcome.Allowed, RequirementKind.MustNotReach) => "blocked",
+        (TraceOutcome.Blocked, RequirementKind.MustNotReach) => "allowed",
+        _ => o.ToString().ToLowerInvariant(),
+    };
+    private void Reset() { _said = null; State.TracePort = null; State.RunTrace(); }
+    private void Run() { _said = null; State.RunTrace(); }
     private void Swap() { (State.TraceFrom, State.TraceTo) = (State.TraceTo, State.TraceFrom); Reset(); }
 }

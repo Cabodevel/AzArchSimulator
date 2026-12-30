@@ -70,7 +70,8 @@ En Windows, las dos versiones comparten los proyectos, guardados en `%LOCALAPPDA
 2. Pulsa **Trazar tráfico** y elige origen y destino. Desmarca «Comprobar identidad» para ver solo la red.
 3. Abre **Validación** para ver los gaps. Cada uno explica qué hacer y enlaza la documentación.
 4. Abre **Red** para ver el estado de cada conexión y el patrón de red que recomienda Microsoft para cada servicio. «Ver propuesta» enseña los cambios antes de aplicarlos.
-5. Cambia algo, como permitir el acceso público de la base de datos, y observa el veredicto.
+5. En la misma pestaña, añade **requisitos**: qué tráfico debe llegar y cuál no, como «Internet no debe llegar a la base de datos». Se comprueban con cada cambio.
+6. Cambia algo, como permitir el acceso público de la base de datos, y observa el veredicto.
 
 ### Editar
 
@@ -87,6 +88,7 @@ En Windows, las dos versiones comparten los proyectos, guardados en `%LOCALAPPDA
 | Dar formato al texto | En «Propiedades», para iconos, contenedores y líneas. Puedes copiarlo a todos los de su clase. |
 | Anotar | Primer grupo de la paleta. Doble clic para escribir. La punta de un globo o flecha sigue al icono donde la sueltes. |
 | Ordenar, copiar o eliminar | Botón derecho sobre el elemento: traer al frente, enviar al fondo, copiar, pegar y eliminar. |
+| Exigir o prohibir tráfico | «Requisitos», en la pestaña «Red», o los botones «Exigir…» de una traza. Lo prohibido se comprueba solo con la red: que falte un rol no aísla. |
 | Hacer otra versión | «Guardar como». La original no cambia. |
 | No perder cambios | Se guarda un borrador a los pocos segundos. Si la aplicación se cierra, al volver a abrirla puedes recuperarlo. El proyecto solo cambia cuando pulsas «Guardar» o `Ctrl+S`. |
 | Exportar | Imagen PNG, código Bicep o Terraform, o archivo JSON del proyecto. |

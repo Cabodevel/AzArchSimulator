@@ -26,10 +26,11 @@
                 @foreach (var f in g)
                 {
                     <li class="@(f.Check.Status == RuleStatus.Unknown ? "is-unknown" : "is-fail")">
-                        <button type="button" class="linkish" disabled="@(f.Check.Elements.Length == 0)" @onclick="() => State.Select(f.Check.Elements[0])">@f.Check.Message</button>
+                        <button type="button" class="linkish" disabled="@(!f.Check.Elements.Any(Drawn))" @onclick="() => State.Select(f.Check.Elements.First(Drawn))">@f.Check.Message</button>
                         <span class="gap-actions">
                             @if (f.Check.Fix is { } fix) { <button type="button" title="@($"{Label(fix)} = {fix.Value}")" @onclick="() => State.Fix(fix)">@(f.Check.Status == RuleStatus.Unknown ? "Declarar que cumple" : "Aplicar arreglo")</button> }
-                            @if (g.Key.Id == "TRC-001") { <button type="button" @onclick="() => State.StartTrace(f.Check.Elements[1], f.Check.Elements[2])">Ver traza</button> }
+                            @if (Required(f) is { } req) { <button type="button" @onclick="() => State.StartTrace(req)">Ver traza</button> }
+                            else if (g.Key.Id == "TRC-001") { <button type="button" @onclick="() => State.StartTrace(f.Check.Elements[1], f.Check.Elements[2])">Ver traza</button> }
                             <button type="button" class="quiet" @onclick="() => Exempt(f)">Aceptar excepción</button>
                         </span>
                     </li>
@@ -48,7 +49,7 @@
         <ul class="plain">
             @foreach (var e in State.Arch.Exemptions)
             {
-                <li><strong>@e.RuleId</strong> @(State.Arch.Find(e.ElementId)?.Name): @e.Justification <span class="hint">@e.Owner, hasta @e.Expires.ToString("yyyy-MM-dd")@(e.Expires < DateOnly.FromDateTime(DateTime.Now) ? " (caducada)" : "")</span>
+                <li><strong>@e.RuleId</strong> @Name(e.ElementId): @e.Justification <span class="hint">@e.Owner, hasta @e.Expires.ToString("yyyy-MM-dd")@(e.Expires < DateOnly.FromDateTime(DateTime.Now) ? " (caducada)" : "")</span>
                     <button type="button" class="quiet" @onclick="() => State.Mutate(a => a.Exemptions.RemoveAll(x => x.RuleId == e.RuleId && x.ElementId == e.ElementId))">Retirar</button></li>
             }
         </ul>
@@ -86,6 +87,11 @@
         .Where(f => _sev == "" || f.Rule.Severity.ToString() == _sev)
         .Where(f => _status == "" || f.Check.Status.ToString() == _status)
         .Where(f => !_only || State.SelectedElement is not { } id || f.Check.Elements.Contains(id));
+
+    private bool Drawn(string id) => State.Arch.Find(id) is not null || State.Arch.Links.Any(l => l.Id == id);
+    private Requirement? Required(Finding f) => State.Arch.Requirements.FirstOrDefault(r => f.Check.Elements.Contains(r.Id));
+    private string? Name(string? id) => State.Arch.Requirements.FirstOrDefault(r => r.Id == id) is { } r
+        ? $"{State.Arch.Find(r.From)?.Name} → {State.Arch.Find(r.To)?.Name}" : State.Arch.Find(id)?.Name;
 
     private static string Explain(Report r)
     {

@@ -99,6 +99,14 @@ Eliges origen, destino, protocolo y puerto. Para cada salto muestra la regla que
 - Private endpoints: respeta la ruta /32 y las network policies, causa habitual de que el tráfico evite el firewall.
 - Si falta un dato, la traza termina en "indeterminado" e indica cuál.
 
+### Requisitos de tráfico
+`Architecture.Requirements` dice qué debe llegar y qué no, esté o no dibujada la conexión. Los comprueban dos reglas críticas, `REQ-001` y `REQ-002`, con `TraceEngine.Check`. Sin requisitos no aplican: un diseño anterior mantiene su veredicto.
+
+- **Lo exigido** necesita un camino que funcione, con identidad. **Lo prohibido** exige descartarlos todos: conexión directa, proxies dibujados y dirección de cada private endpoint, en todos los puertos del servicio.
+- **Lo prohibido se evalúa solo con la red.** No aíslan la falta de un rol, un DNS sin configurar ni que nadie escuche en el puerto.
+- **Un fallo no siempre es aislamiento.** `Hop.Uncertain` marca los defectos del diseño (una VM sin subnet) y las suposiciones (una NVA de reglas desconocidas): el requisito queda "sin declarar".
+- `AllowProxy` admite que llegue por un proxy, para exigir que Front Door sea la única entrada.
+
 ### IA (`ArchSimulator.Ai`)
 Todos los proveedores implementan `IChatClient` de `Microsoft.Extensions.AI`. No hace falta Agent Framework: son llamadas con salida estructurada, no agentes autónomos.
 

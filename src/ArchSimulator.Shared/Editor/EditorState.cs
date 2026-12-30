@@ -435,10 +435,28 @@ public sealed partial class EditorState
     // ---- traza
     public void RunTrace(bool notify = true)
     {
-        Trace = Arch.Find(TraceFrom) is null || Arch.Find(TraceTo) is null || TraceFrom == TraceTo ? [] : new TraceEngine(Arch).TraceChain(TraceRequest());
+        if (Arch.Find(TraceFrom) is null || Arch.Find(TraceTo) is null || TraceFrom == TraceTo)
+            Trace = [];
+        else if (TracedRequirement is { } r && new TraceEngine(Arch).Check(r).Legs is { Count: > 0 } legs)
+            Trace = legs;
+        else
+            Trace = new TraceEngine(Arch).TraceChain(TraceRequest());
         if (notify)
             Notify();
     }
+
+    private string? _traced;
+
+    /// <summary>El requisito cuya traza se ve, mientras no se cambien los datos del formulario.</summary>
+    public Requirement? TracedRequirement =>
+        Arch.Requirements.FirstOrDefault(r =>
+            r.Id == _traced
+            && r.From == TraceFrom
+            && r.To == TraceTo
+            && r.Port == TracePort
+            && (r.Port is null || r.Protocol == TraceProtocol)
+            && TraceIdentity == (r.Kind == RequirementKind.MustReach)
+        );
 
     public string TraceProtocol { get; set; } = "Tcp";
     public int? TracePort { get; set; }
@@ -465,7 +483,66 @@ public sealed partial class EditorState
         TraceFrom = from;
         TraceTo = to;
         TracePort = null;
+        _traced = null;
         RunTrace();
+    }
+
+    /// <summary>Enseña el camino que demuestra el estado del requisito.</summary>
+    public void StartTrace(Requirement r)
+    {
+        if (!Tracing)
+            DocumentVersion++;
+        Tracing = true;
+        (TraceFrom, TraceTo, TraceProtocol, TracePort) = (r.From, r.To, r.Protocol, r.Port);
+        TraceIdentity = r.Kind == RequirementKind.MustReach;
+        _traced = r.Id;
+        RunTrace();
+    }
+
+    /// <summary>Elementos entre los que se puede trazar.</summary>
+    public IEnumerable<Node> Endpoints =>
+        Arch
+            .Nodes.Where(n =>
+                ServiceCatalog.Find(n.Service) is { } d
+                && (
+                    d.Placement != Placement.None && n.Service is not ("privateEndpoint" or "policy" or "defender" or "sentinel" or "monitor")
+                    || n.Service is "onPremises" or "agentService" or "foundryModel"
+                )
+            )
+            .OrderBy(n => n.Name);
+
+    // ---- requisitos de tráfico
+    /// <summary>Falso si ya existe, si los extremos no valen o si no caben más.</summary>
+    public bool Require(Requirement r)
+    {
+        if (Preview is not null || r.From == r.To || Arch.Find(r.From) is null || Arch.Find(r.To) is null)
+            return false;
+        if (Arch.Requirements.Count >= Requirement.MaxCount || Arch.Requirements.Any(r.Same))
+            return false;
+        Mutate(a => a.Requirements.Add(r));
+        return true;
+    }
+
+    /// <summary>Servicios de datos sin el requisito de que Internet no llegue a ellos.</summary>
+    public IEnumerable<Requirement> UnprotectedData =>
+        from net in Arch.Nodes
+        where net.Service == "internet"
+        from n in Arch.Nodes
+        where ServiceCatalog.Find(n.Service) is { Category: Category.Datos, IsGroup: false, Ports.Length: > 0 }
+        where !Arch.Requirements.Any(r => r.Kind == RequirementKind.MustNotReach && r.Port is null && r.From == net.Id && r.To == n.Id)
+        select new Requirement
+        {
+            Kind = RequirementKind.MustNotReach,
+            From = net.Id,
+            To = n.Id,
+            Reason = "Los datos no se exponen a Internet.",
+        };
+
+    public void ProtectData()
+    {
+        var add = UnprotectedData.Take(Requirement.MaxCount - Arch.Requirements.Count).ToList();
+        if (add.Count > 0)
+            Mutate(a => a.Requirements.AddRange(add));
     }
 
     public void OpenTrace()

@@ -15,6 +15,9 @@ public sealed class Architecture
     public List<Link> Links { get; set; } = [];
     public List<Exemption> Exemptions { get; set; } = [];
 
+    /// <summary>Qué tráfico debe llegar y cuál no. Se omite en el archivo si está vacío.</summary>
+    public List<Requirement> Requirements { get; set; } = [];
+
     /// <summary>Notas y dibujos explicativos. Aparte de los nodos: no se validan.</summary>
     public List<Annotation> Annotations { get; set; } = [];
 
@@ -48,6 +51,8 @@ public sealed class Architecture
             }
             Nodes.Remove(node);
             Links.RemoveAll(l => l.From == id || l.To == id);
+            foreach (var r in Requirements.Where(r => r.From == id || r.To == id).ToList())
+                RemoveRequirement(r.Id);
             foreach (var n in Annotations)
             {
                 if (n.Start is { } start && start.Target == id)
@@ -58,6 +63,13 @@ public sealed class Architecture
         }
         Links.RemoveAll(l => l.Id == id);
         Annotations.RemoveAll(n => n.Id == id);
+    }
+
+    /// <summary>Quita el requisito y las excepciones que solo existían por él.</summary>
+    public void RemoveRequirement(string id)
+    {
+        if (Requirements.RemoveAll(r => r.Id == id) > 0)
+            Exemptions.RemoveAll(e => e.ElementId == id);
     }
 }
 

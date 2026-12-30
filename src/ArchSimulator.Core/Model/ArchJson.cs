@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 using ArchSimulator.Core.Catalog;
 
 namespace ArchSimulator.Core.Model;
@@ -10,8 +11,15 @@ public static class ArchJson
     {
         WriteIndented = true,
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+        TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { OmitEmpty } },
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
     };
+
+    private static void OmitEmpty(JsonTypeInfo t)
+    {
+        foreach (var p in t.Properties.Where(p => p.PropertyType == typeof(List<Requirement>)))
+            p.ShouldSerialize = (_, v) => v is List<Requirement> { Count: > 0 };
+    }
 
     public static string Serialize(Architecture a) => JsonSerializer.Serialize(a, Options);
 
@@ -38,6 +46,10 @@ public static class ArchJson
             n.Id = Guid.NewGuid().ToString("n");
             used.Add(n.Id);
         }
+        var reqs = new HashSet<string>();
+        a.Requirements = [.. (a.Requirements ?? []).Where(r => r is not null && r.Clean(ids.ContainsKey)).Take(Requirement.MaxCount)];
+        foreach (var r in a.Requirements.Where(r => string.IsNullOrEmpty(r.Id) || used.Contains(r.Id) || !reqs.Add(r.Id)))
+            r.Id = Guid.NewGuid().ToString("n");
         foreach (var n in a.Nodes)
         {
             n.Text = n.Text?.Clean();

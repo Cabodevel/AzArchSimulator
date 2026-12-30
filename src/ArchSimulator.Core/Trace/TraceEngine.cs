@@ -38,6 +38,7 @@ public sealed partial class TraceEngine(ArchIndex ix)
         if (ix.Node(req.From) is not { } from || ix.Node(req.To) is not { } to)
         {
             Add("Inicio", HopStatus.Fail, "Origen o destino inexistente", "Elige dos elementos del diagrama.");
+            Uncertain();
             return _r;
         }
         Visit(from);
@@ -109,6 +110,8 @@ public sealed partial class TraceEngine(ArchIndex ix)
                     : "Conéctalo con los servicios entre los que reparte.",
                 to.Id
             );
+            if (!any)
+                Uncertain();
             Visit(to);
             return;
         }
@@ -134,6 +137,8 @@ public sealed partial class TraceEngine(ArchIndex ix)
             );
             if (hybrid)
                 Visit(dst);
+            else
+                Uncertain();
             return;
         }
         if (!ResolveDestination(src, dst, out var ip, out var pe))
@@ -151,6 +156,8 @@ public sealed partial class TraceEngine(ArchIndex ix)
             if (pe.Get("approval") is "pending" or "rejected")
             {
                 Add("Private endpoint", HopStatus.Fail, "Conexión no aprobada", $"{pe.Name} está en estado '{pe.Get("approval")}'.", pe.Id);
+                if (pe.Get("approval") == "pending")
+                    Uncertain();
                 return;
             }
             Add(
@@ -202,6 +209,8 @@ public sealed partial class TraceEngine(ArchIndex ix)
                 : $"El tráfico no sale del clúster. Las network policies ({policy}) no están en el diagrama: se supone que lo permiten.",
             host.Id
         );
+        if (aks && policy is not (null or "none"))
+            Uncertain();
         Visit(host);
         Visit(to);
         if (CheckPort(ix.Def(to)?.Prop("listenPorts") is not null ? to : host))
@@ -255,6 +264,8 @@ public sealed partial class TraceEngine(ArchIndex ix)
         );
         if (lb is not null)
             Visit(lb);
+        else
+            Uncertain();
         return lb is not null;
     }
 
@@ -294,6 +305,7 @@ public sealed partial class TraceEngine(ArchIndex ix)
                     "Este servicio solo existe dentro de una subnet. Colócalo en una.",
                     from.Id
                 );
+                Uncertain();
                 return null;
             }
             Add(
@@ -394,6 +406,7 @@ public sealed partial class TraceEngine(ArchIndex ix)
             Add(stage, HopStatus.Unknown, $"Falta un dato: {ix.Def(n)?.Prop("sku")?.Label ?? "plan"}", why, [n.Id], $"{n.Id}.sku");
         else
             Add(stage, HopStatus.Fail, a.Allowed.Length > 0 ? $"El plan de {n.Name} no lo admite" : $"{n.Name} no lo admite", why, n.Id, other.Id);
+        Uncertain();
         return false;
     }
 
@@ -407,6 +420,8 @@ public sealed partial class TraceEngine(ArchIndex ix)
 
     private void Add(string stage, HopStatus s, string title, string detail, string[] elements, string? missing) =>
         _r.Hops.Add(new(stage, s, title, detail, elements, missing));
+
+    private void Uncertain() => _r.Hops[^1] = _r.Hops[^1] with { Uncertain = true };
 
     private bool Missing(string stage, Node n, string prop, string detail)
     {

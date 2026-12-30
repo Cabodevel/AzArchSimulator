@@ -1,0 +1,60 @@
+<section class="requirements" aria-label="Requisitos de tráfico">
+    <h3>Requisitos</h3>
+    @if (State.Arch.Requirements.Count == 0) { <p class="hint">Di qué tráfico debe llegar y cuál no. Se comprueba con cada cambio, esté o no dibujada la conexión.</p> }
+    @foreach (var r in State.Arch.Requirements.Where(r => Only is null || Only == r.From || Only == r.To))
+    {
+        var f = State.Report.Findings.FirstOrDefault(x => x.Check.Elements.FirstOrDefault() == r.Id);
+        var status = f?.Check.Status ?? RuleStatus.Unknown;
+        <details class="gap net-row is-@status.ToString().ToLowerInvariant()" @key="r.Id" data-requirement="@r.Id">
+            <summary><span class="gap-sev">@(f?.Exemption is not null ? "Excepción" : ReportWriter.Label(status))</span><span class="gap-title">@Name(r.From) → @Name(r.To)</span><span class="gap-count">@(r.Kind == RequirementKind.MustReach ? "Debe llegar" : "No debe llegar")</span></summary>
+            <p>@f?.Check.Message</p>
+            <p class="hint">@Scope(r) @r.Reason</p>
+            <div class="gap-actions">
+                <button type="button" @onclick="() => State.StartTrace(r)">Ver traza</button>
+                <button type="button" class="quiet" @onclick="() => State.Mutate(a => a.RemoveRequirement(r.Id))">Quitar requisito</button>
+            </div>
+        </details>
+    }
+    @if (State.UnprotectedData.ToList() is { Count: > 0 } data)
+    {
+        <p class="suggest">Sugerencia: Internet no debe llegar a @string.Join(", ", data.Select(d => Name(d.To)).Distinct()). <button type="button" @onclick="State.ProtectData">Exigirlo</button></p>
+    }
+    <details class="add-requirement">
+        <summary>Añadir requisito</summary>
+        <form @onsubmit="Add">
+            <div class="field"><label for="rq-kind">El tráfico</label><select id="rq-kind" @bind="_kind"><option value="@RequirementKind.MustNotReach">No debe llegar</option><option value="@RequirementKind.MustReach">Debe llegar</option></select></div>
+            <div class="field"><label for="rq-from">Desde</label><select id="rq-from" required @bind="_from"><option value="">Elige origen</option>@foreach (var n in State.Endpoints) { <option value="@n.Id">@n.Name</option> }</select></div>
+            <div class="field"><label for="rq-to">Hasta</label><select id="rq-to" required @bind="_to"><option value="">Elige destino</option>@foreach (var n in State.Endpoints) { <option value="@n.Id">@n.Name</option> }</select></div>
+            <div class="field"><label for="rq-port">Puerto</label><input id="rq-port" type="number" min="1" max="65535" placeholder="@(_kind == RequirementKind.MustReach ? "El del servicio" : "Todos los del servicio")" @bind="_port" /></div>
+            @if (_port is not null) { <div class="field"><label for="rq-proto">Protocolo</label><select id="rq-proto" @bind="_proto"><option>Tcp</option><option>Udp</option></select></div> }
+            @if (_kind == RequirementKind.MustNotReach) { <label class="check"><input type="checkbox" @bind="_proxy" /> Admitir que llegue a través de Front Door, Application Gateway u otro proxy</label> }
+            <div class="field"><label for="rq-why">Motivo</label><input id="rq-why" maxlength="@Requirement.MaxReason" placeholder="Opcional" @bind="_why" /></div>
+            <div class="actions"><button type="submit" class="primary">Añadir</button></div>
+            <p class="hint" role="status">@_said</p>
+        </form>
+    </details>
+</section>
+@code {
+    [CascadingParameter] public EditorState State { get; set; } = default!;
+
+    /// <summary>Solo los requisitos de este elemento.</summary>
+    [Parameter] public string? Only { get; set; }
+    private RequirementKind _kind = RequirementKind.MustNotReach;
+    private string _from = "", _to = "", _proto = "Tcp", _why = "";
+    private int? _port;
+    private bool _proxy;
+    private string? _said;
+
+    private string? Name(string id) => State.Arch.Find(id)?.Name;
+    private static string Scope(Requirement r) =>
+        (r.Port is { } p ? $"{r.Protocol}/{p}." : r.Kind == RequirementKind.MustReach ? "Puerto del servicio." : "Todos los puertos del servicio.") + (r.AllowProxy ? " Se admite a través de un proxy." : "");
+
+    private void Add()
+    {
+        var r = new Requirement { Kind = _kind, From = _from, To = _to, Port = _port, Protocol = _proto, Reason = string.IsNullOrWhiteSpace(_why) ? null : _why.Trim(), AllowProxy = _proxy && _kind == RequirementKind.MustNotReach };
+        if (_from == _to) _said = "Elige un origen y un destino distintos.";
+        else if (_port is < 1 or > 65535) _said = "El puerto va de 1 a 65535.";
+        else if (State.Require(r)) { _said = null; _to = _why = ""; _port = null; _proxy = false; }
+        else _said = "Ese requisito ya existe.";
+    }
+}

@@ -42,6 +42,22 @@ public static partial class BuiltInRules
                     });
             }
         );
+        yield return Requirement(
+            "REQ-001",
+            "El tráfico exigido llega",
+            RequirementKind.MustReach,
+            Fiabilidad,
+            "Abre la traza del requisito para ver el salto que falla y corrígelo.",
+            "network-watcher/connection-troubleshoot-overview"
+        );
+        yield return Requirement(
+            "REQ-002",
+            "El tráfico prohibido no llega",
+            RequirementKind.MustNotReach,
+            Seguridad,
+            "Cierra el camino con un NSG, un firewall o el acceso público del servicio. Un rol o un DNS sin configurar no aíslan.",
+            "security/fundamentals/network-best-practices"
+        );
         yield return new Rule(
             "NET-001",
             "VNets con espacio de direcciones válido",
