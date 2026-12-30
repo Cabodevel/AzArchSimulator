@@ -39,6 +39,9 @@ public sealed record PropDef(string Key, string Label, PropType Type, string[]? 
     /// <summary>Nombres de las opciones, en el mismo orden, si no se entienden por sí solas.</summary>
     public string[]? Names { get; init; }
 
+    /// <summary>Valores habituales de un texto libre. No obligan: se admite cualquier otro.</summary>
+    public string[] Suggestions { get; init; } = [];
+
     /// <summary>El valor como se lee en pantalla. Nulo si no está declarado.</summary>
     public string? Show(string? value) =>
         value is null ? null

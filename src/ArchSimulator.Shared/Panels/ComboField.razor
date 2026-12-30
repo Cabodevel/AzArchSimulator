@@ -1,0 +1,128 @@
+@inject IJSRuntime Js
+@* Cuadro de texto con sugerencias: se elige una o se escribe otra cosa. *@
+<div class="combo">
+    <input id="@Id" type="text" role="combobox" autocomplete="off" spellcheck="false" placeholder="Sin declarar" value="@(_typed ?? Value)"
+           aria-expanded="@(_open ? "true" : "false")" aria-controls="@ListId" aria-autocomplete="list" aria-activedescendant="@(_open && _at >= 0 ? $"{ListId}-{_at}" : null)"
+           @oninput="Type" @onchange="Leave" @onkeydown="Key" @onblur="Close" @ref="_input" />
+    <button type="button" class="combo-open" tabindex="-1" aria-label="Ver opciones de @Label" @onmousedown:preventDefault="true" @onclick="Toggle">▾</button>
+    @if (_open && _shown.Count > 0)
+    {
+        var i = -1;
+        <div class="combo-list" id="@ListId" @ref="_list" role="listbox" aria-label="@Label" @onmousedown:preventDefault="true">
+            @foreach (var g in _shown)
+            {
+                <div role="group" aria-label="@(g.Title.Length > 0 ? g.Title : Label)">
+                    @if (g.Title.Length > 0) { <div class="combo-title">@g.Title</div> }
+                    @foreach (var o in g.Values)
+                    {
+                        i++;
+                        var n = i;
+                        <div id="@($"{ListId}-{n}")" role="option" class="combo-option @(n == _at ? "is-at" : "")" aria-selected="@(o == Value ? "true" : "false")" @onclick="() => Pick(o)">@o</div>
+                    }
+                </div>
+            }
+        </div>
+    }
+</div>
+@code {
+    [Parameter, EditorRequired] public string Id { get; set; } = "";
+    [Parameter] public string Label { get; set; } = "";
+    [Parameter] public string? Value { get; set; }
+    [Parameter] public IReadOnlyList<OptionGroup> Groups { get; set; } = [];
+    [Parameter] public EventCallback<string?> Changed { get; set; }
+
+    private ElementReference _input, _list;
+    private IJSObjectReference? _mod;
+    private List<OptionGroup> _shown = [];
+    /// <summary>Lo escrito que aún no se ha confirmado.</summary>
+    private string? _typed;
+    /// <summary>Lo que se había escrito antes de elegir una opción con Intro.</summary>
+    private string? _dropped;
+    private bool _open, _scroll;
+    private int _at = -1;
+    private string ListId => Id + "-list";
+
+    private void Show(string filter)
+    {
+        _shown = [.. Groups.Select(g => g with { Values = [.. g.Values.Where(v => v.Contains(filter.Trim(), StringComparison.CurrentCultureIgnoreCase))] }).Where(g => g.Values.Count > 0)];
+        (_open, _at, _scroll) = (true, -1, true);
+    }
+
+    private void Type(ChangeEventArgs e)
+    {
+        _dropped = null;
+        _typed = e.Value?.ToString() ?? "";
+        Show(_typed);
+    }
+
+    // Todas, aunque ya haya un valor: se abre para cambiarlo.
+    private async Task Toggle()
+    {
+        if (_open)
+        {
+            Close();
+            return;
+        }
+        Show("");
+        // Con el foco en el cuadro, al pulsar fuera se cierra la lista.
+        await _input.FocusAsync();
+    }
+
+    private void Close()
+    {
+        (_open, _at) = (false, -1);
+    }
+
+    private async Task Key(KeyboardEventArgs e)
+    {
+        var all = _shown.SelectMany(g => g.Values).ToList();
+        switch (e.Key)
+        {
+            case "ArrowDown" when !_open:
+                Show("");
+                _at = Math.Max(0, Groups.SelectMany(g => g.Values).ToList().IndexOf(Value ?? ""));
+                break;
+            case "ArrowDown" when all.Count > 0:
+                (_at, _scroll) = ((_at + 1) % all.Count, true);
+                break;
+            case "ArrowUp" when _open && all.Count > 0:
+                (_at, _scroll) = ((_at <= 0 ? all.Count : _at) - 1, true);
+                break;
+            case "Enter" when _open && _at >= 0 && _at < all.Count:
+                // Intro también hace que el navegador confirme lo escrito, y ese aviso llega después.
+                _dropped = _typed;
+                await Pick(all[_at]);
+                break;
+            case "Escape" when _open:
+                Close();
+                break;
+        }
+    }
+
+    private async Task Pick(string value)
+    {
+        Close();
+        _typed = null;
+        if (value == Value) return;
+        Value = value;
+        await Changed.InvokeAsync(value);
+    }
+
+    private async Task Leave(ChangeEventArgs e)
+    {
+        _typed = null;
+        var v = e.Value?.ToString();
+        var stale = _dropped is not null && v == _dropped;
+        _dropped = null;
+        if (stale) return;
+        if (v != Value) await Changed.InvokeAsync(v);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool first)
+    {
+        if (!_scroll || !_open || _shown.Count == 0) return;
+        _scroll = false;
+        _mod ??= await Js.InvokeAsync<IJSObjectReference>("import", "./_content/ArchSimulator.Shared/arch.js");
+        await _mod.InvokeVoidAsync("showOptions", _list);
+    }
+}

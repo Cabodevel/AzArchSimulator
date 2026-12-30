@@ -13,9 +13,213 @@ public static class ServiceCatalog
 
     private static PropDef T(string k, string l, string? h = null) => new(k, l, PropType.Text, null, h);
 
+    /// <summary>Texto libre con sugerencias.</summary>
+    private static PropDef S(string k, string l, string h, params string[] o) => new(k, l, PropType.Text, null, h) { Suggestions = o };
+
     private static PropDef I(string k, string l, string? h = null) => new(k, l, PropType.Int, null, h);
 
     private static PropDef Lines(string k, string l, string h) => new(k, l, PropType.Lines, null, h);
+
+    // Planes y tamaños que se sugieren, contrastados con Microsoft Learn y la lista de precios en diciembre de 2026.
+    private static readonly string[] MachineSizes =
+    [
+        "Standard_B2als_v2",
+        "Standard_B2s_v2",
+        "Standard_B4s_v2",
+        "Standard_D2s_v5",
+        "Standard_D4s_v5",
+        "Standard_D8s_v5",
+        "Standard_D16s_v5",
+        "Standard_D2as_v5",
+        "Standard_D4as_v5",
+        "Standard_D8as_v5",
+        "Standard_D2ds_v5",
+        "Standard_D4ds_v5",
+        "Standard_D8ds_v5",
+        "Standard_D2s_v6",
+        "Standard_D4s_v6",
+        "Standard_D8s_v6",
+        "Standard_D16s_v6",
+        "Standard_D4ds_v6",
+        "Standard_D8ds_v6",
+        "Standard_E2s_v5",
+        "Standard_E4s_v5",
+        "Standard_E8s_v5",
+        "Standard_E4as_v5",
+        "Standard_E8as_v5",
+        "Standard_E4s_v6",
+        "Standard_E8s_v6",
+        "Standard_F2s_v2",
+        "Standard_F4s_v2",
+        "Standard_F8s_v2",
+        "Standard_F4as_v6",
+        "Standard_F8as_v6",
+    ];
+
+    private static readonly string[] AppPlans =
+    [
+        "F1",
+        "B1",
+        "B2",
+        "B3",
+        "S1",
+        "S2",
+        "S3",
+        "P0v3",
+        "P1v3",
+        "P2v3",
+        "P3v3",
+        "P0v4",
+        "P1v4",
+        "P2v4",
+        "P3v4",
+        "I1v2",
+        "I2v2",
+        "I3v2",
+        "I4v2",
+        "I5v2",
+        "I6v2",
+    ];
+
+    private static readonly string[] SqlLevels =
+    [
+        "Basic",
+        "S0",
+        "S1",
+        "S2",
+        "S3",
+        "S4",
+        "S6",
+        "S7",
+        "S9",
+        "S12",
+        "P1",
+        "P2",
+        "P4",
+        "P6",
+        "P11",
+        "P15",
+        "GP_S_Gen5_1",
+        "GP_S_Gen5_2",
+        "GP_S_Gen5_4",
+        "GP_S_Gen5_8",
+        "GP_Gen5_2",
+        "GP_Gen5_4",
+        "GP_Gen5_8",
+        "GP_Gen5_16",
+        "GP_Gen5_32",
+        "GP_Gen5_40",
+        "GP_Gen5_80",
+        "BC_Gen5_2",
+        "BC_Gen5_4",
+        "BC_Gen5_8",
+        "BC_Gen5_16",
+        "BC_Gen5_32",
+        "BC_Gen5_40",
+        "BC_Gen5_80",
+        "HS_Gen5_2",
+        "HS_Gen5_4",
+        "HS_Gen5_8",
+        "HS_Gen5_16",
+        "HS_Gen5_32",
+        "HS_Gen5_40",
+        "HS_Gen5_80",
+    ];
+
+    private static readonly string[] PostgresSizes =
+    [
+        "B_Standard_B1ms",
+        "B_Standard_B2s",
+        "B_Standard_B2ms",
+        "GP_Standard_D2ds_v5",
+        "GP_Standard_D4ds_v5",
+        "GP_Standard_D8ds_v5",
+        "GP_Standard_D16ds_v5",
+        "GP_Standard_D32ds_v5",
+        "GP_Standard_D48ds_v5",
+        "GP_Standard_D64ds_v5",
+        "GP_Standard_D2ads_v5",
+        "GP_Standard_D4ads_v5",
+        "GP_Standard_D8ads_v5",
+        "GP_Standard_D16ads_v5",
+        "MO_Standard_E2ds_v5",
+        "MO_Standard_E4ds_v5",
+        "MO_Standard_E8ds_v5",
+        "MO_Standard_E16ds_v5",
+        "MO_Standard_E32ds_v5",
+        "MO_Standard_E48ds_v5",
+        "MO_Standard_E64ds_v5",
+    ];
+
+    private static readonly string[] MySqlSizes =
+    [
+        "B_Standard_B1ms",
+        "B_Standard_B2s",
+        "B_Standard_B2ms",
+        "GP_Standard_D2ads_v5",
+        "GP_Standard_D4ads_v5",
+        "GP_Standard_D8ads_v5",
+        "GP_Standard_D16ads_v5",
+        "GP_Standard_D32ads_v5",
+        "GP_Standard_D48ads_v5",
+        "GP_Standard_D64ads_v5",
+        "MO_Standard_E2ds_v4",
+        "MO_Standard_E4ds_v4",
+        "MO_Standard_E8ds_v4",
+        "MO_Standard_E16ds_v4",
+        "MO_Standard_E32ds_v4",
+        "MO_Standard_E48ds_v4",
+        "MO_Standard_E64ds_v4",
+        "MO_Standard_E2ads_v5",
+        "MO_Standard_E4ads_v5",
+        "MO_Standard_E8ads_v5",
+        "MO_Standard_E16ads_v5",
+    ];
+
+    private static readonly string[] RedisSizes =
+    [
+        "Balanced_B0",
+        "Balanced_B1",
+        "Balanced_B3",
+        "Balanced_B5",
+        "Balanced_B10",
+        "Balanced_B20",
+        "Balanced_B50",
+        "Balanced_B100",
+        "Balanced_B150",
+        "Balanced_B250",
+        "MemoryOptimized_M10",
+        "MemoryOptimized_M20",
+        "MemoryOptimized_M50",
+        "MemoryOptimized_M100",
+        "MemoryOptimized_M150",
+        "MemoryOptimized_M250",
+        "ComputeOptimized_X1",
+        "ComputeOptimized_X3",
+        "ComputeOptimized_X5",
+        "ComputeOptimized_X10",
+        "ComputeOptimized_X20",
+        "ComputeOptimized_X50",
+        "ComputeOptimized_X100",
+    ];
+
+    private static readonly string[] FabricSizes = ["F2", "F4", "F8", "F16", "F32", "F64", "F128", "F256", "F512", "F1024", "F2048"];
+
+    private static readonly string[] KustoSizes =
+    [
+        "Dev(No SLA)_Standard_E2a_v4",
+        "Standard_E2ads_v5",
+        "Standard_E4ads_v5",
+        "Standard_E8ads_v5",
+        "Standard_E16ads_v5",
+        "Standard_E2d_v5",
+        "Standard_E4d_v5",
+        "Standard_E8d_v5",
+        "Standard_E16d_v5",
+        "Standard_L8as_v3",
+        "Standard_L16as_v3",
+        "Standard_L32as_v3",
+    ];
 
     private static readonly PropDef Os = E("os", "Sistema operativo", "linux", "windows");
     private static readonly PropDef Zr = B("zoneRedundant", "Redundancia de zona");
@@ -245,7 +449,13 @@ public static class ServiceCatalog
             Icon = "10063",
             Parents = ["subnet", "virtualHub"],
             SubnetName = "GatewaySubnet",
-            Props = [T("sku", "SKU", "Ejemplo: VpnGw2AZ"), Zr, B("activeActive", "Activo-activo"), Ip],
+            Props =
+            [
+                S("sku", "SKU", "Ejemplo: VpnGw2AZ", "VpnGw1AZ", "VpnGw2AZ", "VpnGw3AZ", "VpnGw4AZ", "VpnGw5AZ"),
+                Zr,
+                B("activeActive", "Activo-activo"),
+                Ip,
+            ],
             LearnUrl = L + "vpn-gateway/vpn-gateway-about-vpngateways",
         },
         new("expressRouteGateway", "ExpressRoute Gateway", Red, Injected)
@@ -253,7 +463,13 @@ public static class ServiceCatalog
             Icon = "10079",
             Parents = ["subnet", "virtualHub"],
             SubnetName = "GatewaySubnet",
-            Props = [T("sku", "SKU", "Ejemplo: ErGw1AZ"), Zr, I("circuits", "Circuitos en ubicaciones distintas"), Ip],
+            Props =
+            [
+                S("sku", "SKU", "Ejemplo: ErGw1AZ", "ErGw1AZ", "ErGw2AZ", "ErGw3AZ", "ErGwScale"),
+                Zr,
+                I("circuits", "Circuitos en ubicaciones distintas"),
+                Ip,
+            ],
             LearnUrl = L + "expressroute/expressroute-about-virtual-network-gateways",
         },
         new("natGateway", "NAT Gateway", Red, None)
@@ -305,7 +521,7 @@ public static class ServiceCatalog
             Props =
             [
                 Os,
-                T("sku", "Tamaño"),
+                S("sku", "Tamaño", "Ejemplo: Standard_D4s_v5", MachineSizes),
                 I("zones", "Número de zonas usadas"),
                 Instances,
                 PublicIp,
@@ -328,7 +544,7 @@ public static class ServiceCatalog
             Props =
             [
                 Os,
-                T("sku", "Tamaño"),
+                S("sku", "Tamaño", "Ejemplo: Standard_D4s_v5", MachineSizes),
                 I("zones", "Número de zonas usadas"),
                 Instances,
                 B("autoscale", "Autoescalado"),
@@ -353,7 +569,7 @@ public static class ServiceCatalog
             Props =
             [
                 E("sku", "Nivel", "Premium", "Standard", "Free"),
-                T("nodeSize", "Tamaño de los nodos", "Ejemplo: Standard_D4ds_v5"),
+                S("nodeSize", "Tamaño de los nodos", "Ejemplo: Standard_D4ds_v5", MachineSizes),
                 I("zones", "Número de zonas usadas"),
                 Instances,
                 B("autoscale", "Autoescalado"),
@@ -399,7 +615,7 @@ public static class ServiceCatalog
             Props =
             [
                 Os,
-                T("sku", "Plan", "Ejemplo: P1v4"),
+                S("sku", "Plan", "Ejemplo: P1v4", AppPlans),
                 Zr,
                 Instances,
                 B("autoscale", "Autoescalado"),
@@ -541,7 +757,7 @@ public static class ServiceCatalog
             DataRoles = ["db_datareader", "db_datawriter", "db_owner"],
             Props =
             [
-                T("sku", "Nivel", "Ejemplo: BusinessCritical"),
+                S("sku", "Nivel", "Ejemplo: BC_Gen5_4", SqlLevels),
                 Zr,
                 Pub,
                 Nets,
@@ -565,7 +781,7 @@ public static class ServiceCatalog
             DataRoles = ["db_datareader", "db_datawriter", "db_owner"],
             Props =
             [
-                T("sku", "Nivel", "Ejemplo: GP_Gen5 o BC_Gen5"),
+                S("sku", "Nivel", "Ejemplo: GP_Gen5 o BC_Gen5", "GP_Gen5", "BC_Gen5"),
                 I("vcores", "Núcleos virtuales"),
                 I("storageGb", "Almacenamiento (GB)"),
                 Zr,
@@ -589,7 +805,19 @@ public static class ServiceCatalog
             PrivateDnsZones = ["privatelink.postgres.database.azure.com"],
             PublicSuffix = "postgres.database.azure.com",
             DataRoles = ["readonly", "readwrite", "azure_pg_admin"],
-            Props = [T("sku", "Nivel"), Zr, Pub, Nets, Local, Tls, B("backup", "Retención de copias definida"), Geo, Cmk, Ip],
+            Props =
+            [
+                S("sku", "Nivel", "Ejemplo: GP_Standard_D4ds_v5", PostgresSizes),
+                Zr,
+                Pub,
+                Nets,
+                Local,
+                Tls,
+                B("backup", "Retención de copias definida"),
+                Geo,
+                Cmk,
+                Ip,
+            ],
             LearnUrl = L + "postgresql/flexible-server/overview",
         },
         new("mysql", "MySQL flexible server", Datos, Paas)
@@ -599,7 +827,19 @@ public static class ServiceCatalog
             PrivateDnsZones = ["privatelink.mysql.database.azure.com"],
             PublicSuffix = "mysql.database.azure.com",
             DataRoles = ["readonly", "readwrite", "admin"],
-            Props = [T("sku", "Nivel", "Ejemplo: GP_Standard_D4ads_v5"), Zr, Pub, Nets, Local, Tls, B("backup", "Retención de copias definida"), Geo, Cmk, Ip],
+            Props =
+            [
+                S("sku", "Nivel", "Ejemplo: GP_Standard_D4ads_v5", MySqlSizes),
+                Zr,
+                Pub,
+                Nets,
+                Local,
+                Tls,
+                B("backup", "Retención de copias definida"),
+                Geo,
+                Cmk,
+                Ip,
+            ],
             LearnUrl = L + "mysql/flexible-server/overview",
         },
         new("cosmosDb", "Azure Cosmos DB", Datos, Paas)
@@ -632,7 +872,7 @@ public static class ServiceCatalog
             DataRoles = ["Storage Blob Data Reader", "Storage Blob Data Contributor", "Storage Blob Data Owner"],
             Props =
             [
-                E("sku", "Redundancia", "ZRS", "GZRS", "RA-GZRS", "GRS", "LRS"),
+                E("sku", "Redundancia", "ZRS", "GZRS", "RA-GZRS", "GRS", "RA-GRS", "LRS"),
                 Pub,
                 Nets,
                 Local,
@@ -702,7 +942,7 @@ public static class ServiceCatalog
             Ports = [("Tcp", 443), ("Tcp", 1433)],
             PrivateDnsZones = ["privatelink.fabric.microsoft.com"],
             PublicSuffix = "fabric.microsoft.com",
-            Props = [T("sku", "Capacidad", "Ejemplo: F64"), Pub, ManagedEndpoints],
+            Props = [S("sku", "Capacidad", "Ejemplo: F64", FabricSizes), Pub, ManagedEndpoints],
             LearnUrl = "https://learn.microsoft.com/fabric/fundamentals/microsoft-fabric-overview",
         },
         new("dataExplorer", "Azure Data Explorer", Analitica, Paas)
@@ -715,7 +955,7 @@ public static class ServiceCatalog
             DataRoles = ["AllDatabasesViewer", "AllDatabasesAdmin"],
             Props =
             [
-                T("sku", "Tamaño", "Ejemplo: Standard_E8ads_v5"),
+                S("sku", "Tamaño", "Ejemplo: Standard_E8ads_v5", KustoSizes),
                 I("zones", "Número de zonas usadas"),
                 Instances,
                 B("autoscale", "Autoescalado"),
@@ -734,7 +974,7 @@ public static class ServiceCatalog
             PrivateDnsZones = ["privatelink.redis.azure.net"],
             PublicSuffix = "redis.azure.net",
             DataRoles = ["Data Contributor"],
-            Props = [T("sku", "SKU"), Zr, Pub, Local, Tls, Geo],
+            Props = [S("sku", "SKU", "Ejemplo: Balanced_B5", RedisSizes), Zr, Pub, Local, Tls, Geo],
             LearnUrl = L + "redis/overview",
         },
         // ---- Integración
@@ -934,7 +1174,7 @@ public static class ServiceCatalog
             DataRoles = ["Search Index Data Reader", "Search Index Data Contributor", "Search Service Contributor"],
             Props =
             [
-                T("sku", "Nivel", "Ejemplo: S1"),
+                S("sku", "Nivel", "Ejemplo: S1", "Free", "Basic", "S1", "S2", "S3", "L1", "L2"),
                 I("instances", "Réplicas"),
                 Pub,
                 Nets,

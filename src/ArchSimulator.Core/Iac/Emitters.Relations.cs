@@ -1,3 +1,4 @@
+using ArchSimulator.Core.Catalog;
 using ArchSimulator.Core.Model;
 using static ArchSimulator.Core.Iac.V;
 
@@ -395,72 +396,6 @@ internal static partial class Emitters
             );
     }
 
-    // https://learn.microsoft.com/azure/role-based-access-control/built-in-roles
-    private static readonly Dictionary<string, string> Roles = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ["Owner"] = "8e3af657-a8ff-443c-a75c-2fe8c4bcb635",
-        ["Contributor"] = "b24988ac-6180-42a0-ab88-20f7382dd24c",
-        ["Reader"] = "acdd72a7-3385-48ef-bd42-f606fba81ae7",
-        ["User Access Administrator"] = "18d7d88d-d35e-4fb5-a5c3-7773c20a72d9",
-        ["Network Contributor"] = "4d97b98b-1d4f-4787-a291-c67834d212e7",
-        ["Virtual Machine Contributor"] = "9980e02c-c2be-4d73-94e8-173b1dc7cf3c",
-        ["Managed Identity Operator"] = "f1a07417-d97a-45cb-824c-7a7467783830",
-        ["AcrPull"] = "7f951dda-4ed3-4680-a7ca-43fe172d538d",
-        ["AcrPush"] = "8311e382-0749-4cb8-b61a-304f252e45ec",
-        ["Storage Blob Data Reader"] = "2a2b9908-6ea1-4ae2-8e65-a410df84e7d1",
-        ["Storage Blob Data Contributor"] = "ba92f5b4-2d11-453d-a403-e96b0029c9fe",
-        ["Storage Blob Data Owner"] = "b7e6dc6d-f1e8-4753-8033-0f276bb0955b",
-        ["Storage File Data SMB Share Reader"] = "aba4ae5f-2193-4029-9191-0cb91df5e314",
-        ["Storage File Data SMB Share Contributor"] = "0c867c2a-1d8c-454a-a3db-ab2ea1bdc8bb",
-        ["Storage File Data SMB Share Elevated Contributor"] = "a7264617-510b-434b-a828-9731dc254ea7",
-        ["Azure Batch Job Submitter"] = "48e5e92e-a480-4e71-aa9c-2778f4c13781",
-        ["Azure Batch Data Contributor"] = "6aaa78f1-f7de-44ca-8722-c64a23943cae",
-        ["SignalR App Server"] = "420fcaa2-552c-430f-98ca-3264be4806c7",
-        ["SignalR REST API Owner"] = "fd53cd77-2268-407a-8f46-7e7863d0f521",
-        ["SignalR Service Owner"] = "7e4f1700-ea5a-4f59-8f37-079cfe29dce3",
-        ["Web PubSub Service Owner"] = "12cf5a90-567b-43ae-8102-96cf46c7d9b4",
-        ["Web PubSub Service Reader"] = "bfb1c7d2-fb1a-466b-b2ba-aee63b92deaf",
-        ["IoT Hub Data Contributor"] = "4fc6c259-987e-4a07-842e-c321cc9d413f",
-        ["IoT Hub Data Reader"] = "b447c946-2db7-41ec-983d-d8bf3b1c77e3",
-        ["Storage Queue Data Contributor"] = "974c5e8b-45b9-4653-ba55-5f855dd0fb88",
-        ["Storage Table Data Contributor"] = "0a9a7e1f-b9d0-4cc4-a60d-0319b160aaa3",
-        ["Azure Service Bus Data Receiver"] = "4f6d3b9b-027b-4f4c-9142-0e5a2a2247e0",
-        ["Azure Service Bus Data Sender"] = "69a216fc-b8fb-44d8-bc22-1f3c2cd27a39",
-        ["Azure Service Bus Data Owner"] = "090c5cfd-751d-490a-894a-3ce6f1109419",
-        ["EventGrid Data Sender"] = "d5a91429-5739-47e2-a06b-3470a27159e7",
-        ["Azure Event Hubs Data Receiver"] = "a638d3c7-ab3a-418d-83e6-5f17a39d4fde",
-        ["Azure Event Hubs Data Sender"] = "2b629674-e913-4c01-ae53-ef4638d8f975",
-        ["Azure Event Hubs Data Owner"] = "f526a384-b230-433a-b45c-95f59c4a2dec",
-        ["App Configuration Data Reader"] = "516239f1-63e1-4d78-a4de-a74fb236a071",
-        ["App Configuration Data Owner"] = "5ae67dd6-50cb-40e7-96ff-dc2bfa4b606b",
-        ["Cognitive Services OpenAI User"] = "5e0bd9bd-7b93-4f28-af87-19fc36ad61bd",
-        ["Cognitive Services OpenAI Contributor"] = "a001fd3d-188f-4b5d-821b-7da978bf7442",
-        ["Cognitive Services User"] = "a97b65f3-24c7-4388-baec-2e87135dc908",
-        ["Cognitive Services Contributor"] = "25fbc0a9-bd7c-42a3-aa1a-3b75d497ee68",
-        ["Foundry User"] = "53ca6127-db72-4b80-b1b0-d745d6d5456d",
-        ["Foundry Project Manager"] = "eadc314b-1a2d-4efa-be10-5d325db5065e",
-        ["Search Index Data Reader"] = "1407120a-92aa-4202-b7e9-c0e197c71c8f",
-        ["Search Index Data Contributor"] = "8ebe5a00-799e-43f5-93ac-243d3dce84a7",
-        ["Search Service Contributor"] = "7ca78c08-252a-4471-8644-bb5ff32d4ba0",
-        ["Key Vault Secrets User"] = "4633458b-17de-408a-b874-0445c86b69e6",
-        ["Key Vault Crypto User"] = "12338af0-0e69-4776-bea7-57ae8d297424",
-        ["Key Vault Secrets Officer"] = "b86a8fe4-44ce-4948-aee5-eccb2c155cd7",
-        ["Key Vault Administrator"] = "00482a5a-887f-4fb3-b363-3b7fe8e74483",
-        ["Key Vault Reader"] = "21090545-7ca7-4776-b22c-e363652d74d2",
-        ["Key Vault Crypto Service Encryption User"] = "e147488a-f6f5-4113-8e2d-b22465e65bf6",
-        ["Key Vault Certificate User"] = "db79e9a7-68ee-4b58-9aeb-b90e7c24fcba",
-        ["Monitoring Metrics Publisher"] = "3913510d-42f4-4e42-8a64-420c390055eb",
-        ["Log Analytics Reader"] = "73c42c96-874c-492b-b04d-ab87d138a893",
-        ["Log Analytics Contributor"] = "92aaf0da-9dab-42b6-94a3-d43ce8d16293",
-    };
-
-    /// <summary>Roles que Microsoft ha cambiado de nombre: Terraform los busca por el actual.</summary>
-    private static readonly Dictionary<string, string> Renamed = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ["Azure AI User"] = "Foundry User",
-        ["Azure AI Project Manager"] = "Foundry Project Manager",
-    };
-
     private static void Role(IacContext c, Link l, Node from, Node to)
     {
         var name = l.Get("role");
@@ -494,7 +429,7 @@ internal static partial class Emitters
             No("Falta indicar el rol.");
             return;
         }
-        if (to.Service is "sqlDatabase" or "sqlManagedInstance" or "postgres" or "mysql" or "redis" or "dataExplorer")
+        if (RoleCatalog.Inner.Contains(to.Service))
         {
             No("Los permisos sobre los datos se dan dentro del propio servicio, no con roles de Azure.");
             return;
@@ -522,7 +457,7 @@ internal static partial class Emitters
         }
         c.Done(l);
         var symbol = c.LinkSym(l, "rol");
-        if (to.Service == "cosmosDb" && name.StartsWith("Cosmos DB Built-in Data", StringComparison.OrdinalIgnoreCase))
+        if (to.Service == "cosmosDb" && name.StartsWith(RoleCatalog.CosmosPrefix, StringComparison.OrdinalIgnoreCase))
         {
             var role = name.EndsWith("Reader", StringComparison.OrdinalIgnoreCase)
                 ? "00000000-0000-0000-0000-000000000001"
@@ -557,7 +492,7 @@ internal static partial class Emitters
                 );
             return;
         }
-        if (Renamed.TryGetValue(name, out var current))
+        if (RoleCatalog.Current(name) is var current && current != name)
         {
             c.Note(IacNoteKind.Changed, from, $"El rol «{name}» se llama ahora «{current}» en Azure.");
             name = current;
@@ -579,7 +514,7 @@ internal static partial class Emitters
             );
             return;
         }
-        object guid = Roles.TryGetValue(name, out var known)
+        object guid = RoleCatalog.Ids.TryGetValue(name, out var known)
             ? known
             : c.NodeParam(from, $"role_{c.Sym(to)}", $"identificador (GUID) del rol «{name}» en «{to.Name}».");
         var body = O(

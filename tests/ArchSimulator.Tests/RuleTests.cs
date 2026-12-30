@@ -47,6 +47,7 @@ public class RuleTests
         REL-002|vm|zones|3|1
         REL-003|apim|sku|Premium|Developer
         REL-003|vpnGateway|sku|VpnGw2AZ|VpnGw2
+        REL-003|expressRouteGateway|sku|ErGwScale|Standard
         REL-004|appService|instances|3|1
         REL-005|postgres|backup|true|false
         REL-008|sqlDatabase|geoReplication|true|false|crit

@@ -134,6 +134,7 @@ export function guardClose(on) { (on ? addEventListener : removeEventListener)("
 export function showDialog(el) { if (!el.open) el.showModal(); }
 export function closeDialog(el) { el.close(); }
 export function focusCanvas() { document.querySelector("svg.canvas")?.focus({ preventScroll: true }); }
+export function showOptions(el) { el?.scrollIntoView?.({ block: "nearest" }); el?.querySelector?.(".is-at")?.scrollIntoView({ block: "nearest" }); }
 export function scrollToOption(el) { el.querySelector("[aria-selected=true]")?.scrollIntoView({ block: "nearest" }); }
 // Las flechas eligen en la lista: no deben mover el cursor dentro del texto.
 addEventListener("keydown", e => { if (e.target.id === "finder-q" && (e.key === "ArrowUp" || e.key === "ArrowDown")) e.preventDefault(); });

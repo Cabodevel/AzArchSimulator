@@ -545,6 +545,31 @@ async (page) => {
     if (!page.__name) await page.unroute('**/api/prices');
   }
 
+  // Listas de roles y planes: se elige una opción o se escribe otra cosa
+  {
+    const c = await page.locator('.canvas').boundingBox(), list = page.locator('.combo-list'), option = t => list.getByRole('option', { name: t, exact: true });
+    const field = name => page.locator('.side-body').getByRole('combobox', { name, exact: true }), open = name => page.locator('.side-body').getByRole('button', { name: 'Ver opciones de ' + name, exact: true }).click();
+    await bar('Nueva').click(); await settle(); await place('App Service', c.x + 160, c.y + 300); await place('Virtual Machine', c.x + 620, c.y + 300);
+    const [a, b] = await page.evaluate(() => [...document.querySelectorAll('.node[data-id]')].map(e => e.dataset.id)), to = await box(b);
+    await clickNode(a); const port = await page.locator('.port').boundingBox(); await drag(port.x + 5, port.y + 5, to.x + to.width / 2, to.y + 30);
+    await page.locator('.chooser button', { hasText: 'rol' }).first().click(); await settle(); await tab('Propiedades');
+    await open('Rol'); await settle();
+    ok('una VM ofrece roles propios y generales', await option('Virtual Machine Contributor').isVisible() && await option('Reader').count() === 1, await list.innerText().catch(() => 'sin lista'));
+    await page.screenshot({ path: shots + '-roles.png' });
+    await option('Virtual Machine Contributor').click(); await settle();
+    ok('elegir un rol', await field('Rol').inputValue() === 'Virtual Machine Contributor' && await list.count() === 0, await field('Rol').inputValue());
+    await open('Rol'); await settle(); ok('con un rol puesto se ven todos', await list.getByRole('option').count() > 5); await field('Rol').press('Escape');
+    await field('Rol').fill('user acc'); await settle(); ok('filtra al escribir', await list.getByRole('option').count() === 1);
+    await field('Rol').press('ArrowDown'); await field('Rol').press('Enter'); await settle(); await field('Rol').press('Tab'); await settle();
+    ok('elegir con el teclado', await field('Rol').inputValue() === 'User Access Administrator', await field('Rol').inputValue());
+    await field('Rol').fill('Mi rol propio'); await field('Rol').press('Tab'); await settle();
+    ok('admite un rol escrito a mano', await field('Rol').inputValue() === 'Mi rol propio' && await list.count() === 0, await field('Rol').inputValue());
+    await bar('Deshacer').click(); await settle(); ok('deshacer el rol', await field('Rol').inputValue() === 'User Access Administrator', await field('Rol').inputValue());
+    await clickNode(a); await tab('Propiedades'); await open('Plan'); await option('P1v3').click(); await settle();
+    ok('elegir un plan', await field('Plan').inputValue() === 'P1v3', await field('Plan').inputValue());
+    await open('Plan'); await page.locator('.bar h1').click(); await settle(); ok('pulsar fuera cierra la lista', await list.count() === 0);
+  }
+
   // Comparar versiones
   {
     const panel = page.locator('.compare'), mark = id => page.locator(`[data-id="${id}"]`).getAttribute('class').catch(() => '');

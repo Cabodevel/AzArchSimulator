@@ -61,6 +61,8 @@ tests/
 - Contención real: tenant > management group > suscripción > resource group; y región > VNet > subnet. Un recurso puede estar en un RG y en una subnet a la vez.
 - Las conexiones tienen tipo: tráfico (protocolo, puerto, autenticación), peering, integración VNet, private endpoint, enlace DNS, asignación RBAC, diagnóstico y llamada de agente/herramienta.
 - Cada servicio se declara una sola vez (propiedades, puertos, subnet exigida, private DNS zone, roles, SLA). De ahí salen el formulario, la validación y el esquema para la IA.
+- Los planes y tamaños que no son una lista cerrada llevan sugerencias (`PropDef.Suggestions`), que no obligan: se admite cualquier valor.
+- `RoleCatalog` ofrece los roles según el destino de la asignación: acceso a los datos, gestión del servicio y generales. Solo sugiere. Las reglas y el trazador siguen usando `DataRoles`, así que ampliar la lista no cambia un veredicto.
 - Unos 60 servicios iniciales:
   - **Red:** VNet, subnet, NSG, UDR, Firewall, App Gateway/WAF, Front Door, Bastion, VPN/ExpressRoute, NAT, Private DNS, DNS Resolver, DDoS.
   - **Cómputo:** VM/VMSS, AKS, App Service, Functions, Container Apps, ACR.

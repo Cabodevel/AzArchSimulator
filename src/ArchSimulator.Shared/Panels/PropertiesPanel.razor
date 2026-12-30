@@ -55,7 +55,7 @@ else if (State.SelectedNode is { } n)
     }
     @foreach (var p in (def?.Props ?? []).Where(p => ArchIndex.Applies(n, p.Key, State.Arch.Nodes)))
     {
-        <PropField @key="@(n.Id + p.Key)" Def="p" Value="@n.Get(p.Key)" Changed="v => State.SetProp(n.Id, p.Key, v)" />
+        <PropField @key="@(n.Id + p.Key)" Def="p" Options="Suggestions.For(State.Arch, n.Id, p)" Value="@n.Get(p.Key)" Changed="v => State.SetProp(n.Id, p.Key, v)" />
     }
     <p class="hint">Arrastra el punto lateral del icono hasta otro elemento para conectarlos, o la esquina inferior para cambiar su tamaño. Con Mayús puedes arrastrar desde un contenedor.</p>
     <DecisionList @key="n.Id" Element="@n.Id" />
@@ -75,12 +75,7 @@ else if (State.SelectedLink is { } l && State.Arch.Find(l.From) is { } f && Stat
     }
     @foreach (var p in ServiceCatalog.Links[l.Kind].Props)
     {
-        @if (p.Key == "role" && ServiceCatalog.Find(t.Service)?.DataRoles is { Length: > 0 } roles)
-        {
-            <div class="field"><label for="role">Rol</label><input id="role" list="roles" value="@l.Get("role")" placeholder="Sin declarar" @onchange="e => State.SetProp(l.Id, p.Key, e.Value?.ToString())" />
-                <datalist id="roles">@foreach (var r in roles) { <option value="@r"></option> }</datalist></div>
-        }
-        else { <PropField @key="@(l.Id + p.Key)" Def="p" Value="@l.Get(p.Key)" Changed="v => State.SetProp(l.Id, p.Key, v)" /> }
+        <PropField @key="@(l.Id + p.Key)" Def="p" Options="Suggestions.For(State.Arch, l.Id, p)" Value="@l.Get(p.Key)" Changed="v => State.SetProp(l.Id, p.Key, v)" />
     }
     @if (l.Kind == LinkKind.Traffic) { <button type="button" @onclick="() => State.StartTrace(l.From, l.To)">Trazar esta conexión</button> }
     <DecisionList @key="l.Id" Element="@l.Id" />
