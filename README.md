@@ -84,7 +84,7 @@ En Windows, las dos versiones comparten los proyectos, guardados en `%LOCALAPPDA
 | Limpiar las líneas | «Líneas limpias», bajo el lienzo: van en ángulos rectos y rodean los iconos. Las que hayas trazado a mano no cambian. |
 | Seleccionar varios | `Ctrl`+clic, o arrastra con `Ctrl` para dibujar un recuadro. En «Propiedades» puedes alinearlos, repartirlos e igualar su tamaño. |
 | Alinear al mover | Al arrastrar, un elemento encaja con los que tiene cerca. «Cuadrícula» la muestra y ajusta a ella. Con `Alt` no se ajusta. |
-| Modificar una línea | Selecciónala y arrastra sus extremos o los puntos pequeños para curvarla. Doble clic quita una curva. |
+| Modificar una línea | Selecciónala y arrastra sus extremos o los puntos pequeños para curvarla. Doble clic quita una curva. Si va en ángulos rectos, el punto mueve el tramo entero. |
 | Dar formato al texto | En «Propiedades», para iconos, contenedores y líneas. Puedes copiarlo a todos los de su clase. |
 | Anotar | Primer grupo de la paleta. Doble clic para escribir. La punta de un globo o flecha sigue al icono donde la sueltes. |
 | Ordenar, copiar o eliminar | Botón derecho sobre el elemento: traer al frente, enviar al fondo, copiar, pegar y eliminar. |

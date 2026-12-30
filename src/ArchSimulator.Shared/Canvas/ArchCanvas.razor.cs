@@ -57,6 +57,9 @@ public sealed partial class ArchCanvas
         _snapped,
         _newBend;
     private int _bend;
+
+    /// <summary>Las esquinas al empezar a arrastrar un tramo. Nulo: se arrastra un punto de curva.</summary>
+    private List<(double X, double Y)>? _corners;
     private double[] _rect = [0, 0, 1000, 600];
     private Node? _drop;
     private readonly AnnotationDrag _anno = new();

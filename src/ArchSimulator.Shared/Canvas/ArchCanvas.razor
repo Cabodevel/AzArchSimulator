@@ -50,8 +50,15 @@
             {
                 var legs = Legs(sl);
                 <g class="route">
-                    @foreach (var leg in legs) { var m = LinkPath.Middle([leg]); <circle class="route-add" cx="@N(m.X)" cy="@N(m.Y)" r="@N(4.5 / _z)" /> }
-                    @foreach (var b in sl.Route?.Bends ?? []) { <circle class="route-bend" cx="@N(b.X)" cy="@N(b.Y)" r="@N(6.5 / _z)" /> }
+                    @if (Corners(sl) is { } corners)
+                    {
+                        @foreach (var s in Segments(corners)) { <circle class="route-add @(s.Flat ? "is-flat" : "is-tall")" cx="@N(s.At.X)" cy="@N(s.At.Y)" r="@N(5.5 / _z)" /> }
+                    }
+                    else
+                    {
+                        @foreach (var leg in legs) { var m = LinkPath.Middle([leg]); <circle class="route-add" cx="@N(m.X)" cy="@N(m.Y)" r="@N(4.5 / _z)" /> }
+                        @foreach (var b in sl.Route?.Bends ?? []) { <circle class="route-bend" cx="@N(b.X)" cy="@N(b.Y)" r="@N(6.5 / _z)" /> }
+                    }
                     <circle class="route-end" data-end="start" cx="@N(legs[0][0].X)" cy="@N(legs[0][0].Y)" r="@N(7 / _z)" />
                     <circle class="route-end" data-end="end" cx="@N(legs[^1][^1].X)" cy="@N(legs[^1][^1].Y)" r="@N(7 / _z)" />
                 </g>

@@ -8,11 +8,11 @@
         <div class="field"><label for="lf-start">Sale por</label>@Side("lf-start", R.Start, a => R with { Start = a })</div>
         <div class="field"><label for="lf-end">Llega por</label>@Side("lf-end", R.End, a => R with { End = a })</div>
     </div>
-    <p class="hint">En el diagrama, arrastra un extremo para moverlo por el borde o llevarlo a otro elemento. Arrastra un punto pequeño de la línea para curvarla; doble clic en un punto de curva lo quita.</p>
+    <p class="hint">En el diagrama, arrastra un extremo para moverlo por el borde o llevarlo a otro elemento. @(Square ? "Arrastra el punto de un tramo para mover el tramo entero. Si lo alineas con el de al lado, el ángulo desaparece." : "Arrastra un punto pequeño de la línea para curvarla; doble clic en un punto de curva lo quita.")</p>
     @if (Link.Route is not null)
     {
         <div class="format-row">
-            @if (R.Bends.Count > 0) { <button type="button" class="quiet" @onclick="() => Set(R with { Bends = [] })">Quitar puntos de curva</button> }
+            @if (R.Bends.Count > 0) { <button type="button" class="quiet" @onclick="() => Set(R with { Bends = [] })">@(Square ? "Quitar los ángulos hechos a mano" : "Quitar puntos de curva")</button> }
             <button type="button" class="quiet" @onclick="() => Set(null)">Restablecer trazado</button>
         </div>
     }
@@ -22,6 +22,7 @@
     [Parameter, EditorRequired] public Link Link { get; set; } = default!;
     private static readonly (string Id, string Label, LinkAnchor At)[] Sides = [("top", "Arriba", new(.5, 0)), ("right", "Derecha", new(1, .5)), ("bottom", "Abajo", new(.5, 1)), ("left", "Izquierda", new(0, .5))];
     private LinkRoute R => Link.Route ?? LinkRoute.Default;
+    private bool Square => R.Shape == LinkShape.Elbow || State.Arch.CleanLines && LinkRouter.IsAutomatic(Link);
     private void Set(LinkRoute? r) => State.SetRoute(Link.Id, r);
 
     private RenderFragment Side(string id, LinkAnchor? at, Func<LinkAnchor?, LinkRoute> with) => __builder =>

@@ -159,6 +159,65 @@ public static class LinkPath
         return c;
     }
 
+    /// <summary>Extremos y esquinas de una línea de ángulos rectos.</summary>
+    public static List<P> Corners(IEnumerable<List<P>> legs) => Straighten(legs.SelectMany(l => l.Where((_, i) => i % 3 == 0)));
+
+    /// <summary>Quita los puntos repetidos y los que quedan en medio de un tramo recto.</summary>
+    private static List<P> Straighten(IEnumerable<P> points)
+    {
+        List<P> way = [];
+        foreach (var p in points)
+        {
+            if (way.Count > 0 && Distance(way[^1], p) < .5)
+                continue;
+            if (way.Count > 1 && Between(way[^2], way[^1], p))
+                way.RemoveAt(way.Count - 1);
+            way.Add(p);
+        }
+        return way;
+
+        static bool Between(P a, P b, P c) =>
+            Math.Abs(a.X - b.X) < .5 && Math.Abs(b.X - c.X) < .5 && (b.Y - a.Y) * (c.Y - b.Y) > 0
+            || Math.Abs(a.Y - b.Y) < .5 && Math.Abs(b.Y - c.Y) < .5 && (b.X - a.X) * (c.X - b.X) > 0;
+    }
+
+    /// <summary>
+    /// Mueve un tramo entero, en perpendicular a sí mismo, hasta la altura de un punto. Los tramos vecinos se estiran y los extremos no se mueven.
+    /// Devuelve las esquinas que quedan entre los dos extremos.
+    /// </summary>
+    /// <param name="corners">Extremos y esquinas antes de moverlo.</param>
+    /// <param name="snap">Distancia a la que se alinea con los tramos de al lado, y así desaparece el ángulo.</param>
+    public static List<P> Slide(IReadOnlyList<P> corners, int segment, P to, double snap)
+    {
+        var (u, v) = (corners[segment], corners[segment + 1]);
+        var flat = Math.Abs(u.X - v.X) >= Math.Abs(u.Y - v.Y);
+        double Across(P p) => flat ? p.Y : p.X;
+        var at = Across(to);
+        List<P> near = [corners[0], corners[^1]];
+        if (segment > 0)
+            near.Add(corners[segment - 1]);
+        if (segment + 2 < corners.Count)
+            near.Add(corners[segment + 2]);
+        var line = Across(near.MinBy(p => Math.Abs(Across(p) - at)));
+        if (Math.Abs(line - at) < snap)
+            at = line;
+        P Moved(P p) => flat ? (p.X, at) : (at, p.Y);
+        // El extremo sigue pegado a su icono: sale un poco y desde ahí gira.
+        P Beside(P end, P other)
+        {
+            var k = Math.Min(Stub / Distance(end, other), 1 / 3d);
+            return (end.X + (other.X - end.X) * k, end.Y + (other.Y - end.Y) * k);
+        }
+        List<P> way =
+        [
+            .. corners.Take(segment),
+            .. segment == 0 ? [u, Moved(Beside(u, v))] : new[] { Moved(u) },
+            .. segment + 2 == corners.Count ? [Moved(Beside(v, u)), v] : new[] { Moved(v) },
+            .. corners.Skip(segment + 2),
+        ];
+        return [.. Straighten(way).Skip(1).SkipLast(1)];
+    }
+
     private static double Distance(P a, P b) => Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y));
 
     public static List<P> Sample(IEnumerable<List<P>> legs)
