@@ -55,17 +55,16 @@ public sealed class RouteNames
     public string? ReadTarget(string? text)
     {
         var t = text?.Trim() ?? "";
-        return _targets.FirstOrDefault(x => x.Label.Equals(t, StringComparison.CurrentCultureIgnoreCase)).Prefix
+        return _targets.FirstOrDefault(x => x.Label.Equals(t, StringComparison.OrdinalIgnoreCase)).Prefix
             ?? (Cidr.TryParse(t, out var c) ? c.ToString() : null);
     }
 
     public (string Hop, string? Ip)? ReadHop(string? text)
     {
         var t = text?.Trim() ?? "";
-        if (Fixed.FirstOrDefault(f => f.Label.Equals(t, StringComparison.CurrentCultureIgnoreCase)) is { Hop: { } hop })
+        if (Fixed.FirstOrDefault(f => f.Label.Equals(t, StringComparison.OrdinalIgnoreCase)) is { Hop: { } hop })
             return (hop, null);
-        var ip = _devices.FirstOrDefault(d => d.Label.Equals(t, StringComparison.CurrentCultureIgnoreCase)).Ip
-            ?? (Cidr.TryIp(t, out var v) ? Cidr.Ip(v) : null);
+        var ip = _devices.FirstOrDefault(d => d.Label.Equals(t, StringComparison.OrdinalIgnoreCase)).Ip ?? (Cidr.TryIp(t, out var v) ? Cidr.Ip(v) : null);
         return ip is null ? null : ("VirtualAppliance", ip);
     }
 }

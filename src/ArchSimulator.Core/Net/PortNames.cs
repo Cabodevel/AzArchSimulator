@@ -37,10 +37,10 @@ public static class PortNames
     public static (string? Protocol, string Ports)? Read(string? text)
     {
         var t = text?.Trim() ?? "";
-        if (t == "*" || t.Equals(Any, StringComparison.CurrentCultureIgnoreCase))
+        if (t == "*" || t.Equals(Any, StringComparison.OrdinalIgnoreCase))
             return (null, "*");
         foreach (var k in Known)
-            if (t.Equals(Label(k), StringComparison.CurrentCultureIgnoreCase) || t.Equals(k.Name, StringComparison.CurrentCultureIgnoreCase))
+            if (t.Equals(Label(k), StringComparison.OrdinalIgnoreCase) || t.Equals(k.Name, StringComparison.OrdinalIgnoreCase))
                 return (k.Protocol, k.Ports);
         t = string.Concat(t.Where(c => !char.IsWhiteSpace(c)));
         return RuleText.ValidPorts(t) && Ranges(t).All(r => r.From <= r.To) ? (null, t) : null;

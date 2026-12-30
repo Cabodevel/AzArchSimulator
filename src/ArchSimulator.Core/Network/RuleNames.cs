@@ -52,7 +52,7 @@ public sealed partial class RuleNames(ArchIndex ix)
     public static bool IsFqdn(string token) => !Cidr.TryParse(token, out _) && FqdnShape().IsMatch(token);
 
     private string Label(Node n) =>
-        Places.Any(o => o != n && o.Name.Equals(n.Name, StringComparison.CurrentCultureIgnoreCase)) || Tags.Contains(n.Name) ? $"{n.Name} ({n.Id})" : n.Name;
+        Places.Any(o => o != n && o.Name.Equals(n.Name, StringComparison.OrdinalIgnoreCase)) || Tags.Contains(n.Name) ? $"{n.Name} ({n.Id})" : n.Name;
 
     private string? Fqdn(Node n) =>
         n.Get("fqdn") ?? (ix.Def(n)?.PublicSuffix is { } s && !n.Name.Contains(' ', StringComparison.Ordinal) ? $"{n.Name}.{s}".ToLowerInvariant() : null);
@@ -99,11 +99,11 @@ public sealed partial class RuleNames(ArchIndex ix)
     private string? ReadOne(string t, bool fqdn)
     {
         if (
-            Special.FirstOrDefault(s => s.Label.Equals(t, StringComparison.CurrentCultureIgnoreCase) || s.Tag.Equals(t, StringComparison.OrdinalIgnoreCase)) is
+            Special.FirstOrDefault(s => s.Label.Equals(t, StringComparison.OrdinalIgnoreCase) || s.Tag.Equals(t, StringComparison.OrdinalIgnoreCase)) is
             { Tag: not null } s
         )
             return s.Tag;
-        if (Places.FirstOrDefault(n => Label(n).Equals(t, StringComparison.CurrentCultureIgnoreCase)) is { } n)
+        if (Places.FirstOrDefault(n => Label(n).Equals(t, StringComparison.OrdinalIgnoreCase)) is { } n)
             return n.Id;
         return t.Length > 0 && Knows(t, fqdn) ? Place(t)?.Id ?? t : null;
     }

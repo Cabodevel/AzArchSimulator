@@ -240,4 +240,24 @@ public class RuleSheetTests
             "# subnet-1\n100 Allow Inbound Tcp subnet-7,10.0.0.0/8 subnet-2 443",
             RuleNames.Rename("# subnet-1\n100 Allow Inbound Tcp subnet-1,10.0.0.0/8 subnet-2 443", new Dictionary<string, string> { ["subnet-1"] = "subnet-7" })
         );
+
+    // ---- rutas
+    [Fact]
+    public void Las_rutas_se_eligen_y_se_leen_por_su_nombre()
+    {
+        var a = Net();
+        a.Find("vm-1")!.Props["ipForwarding"] = "true";
+        var r = new RouteNames(new ArchIndex(a));
+        foreach (var target in r.Targets.SelectMany(g => g.Values))
+            Assert.True(Cidr.TryParse(r.ReadTarget(target), out _), target);
+        foreach (var hop in r.Hops.SelectMany(g => g.Values))
+        {
+            var read = r.ReadHop(hop);
+            Assert.NotNull(read);
+            Assert.Empty(RuleText.Routes(RuleSheet.PutRoute(null, "0.0.0.0/0", read.Value.Hop, read.Value.Ip)).Errors);
+        }
+        Assert.Equal(("VirtualAppliance", "10.0.1.10"), r.ReadHop("10.0.1.10"));
+        Assert.Null(r.ReadTarget("ninguna parte"));
+        Assert.Null(r.ReadHop("ninguna parte"));
+    }
 }
