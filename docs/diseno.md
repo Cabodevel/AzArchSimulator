@@ -98,6 +98,8 @@ Una tabla dice qué modos de red admite cada servicio (dentro de una subnet, int
 - **Reglas a partir del diagrama** (`Core/Proposals/RuleAdvisor`): traza lo dibujado y lo exigido como si el resto estuviera cerrado, y añade los permisos que faltan. Cada salto que corta un NSG o un firewall lleva la regla que lo abriría (`Hop.Needs`). No borra ni reordena nada, y una denegación propia manda.
 - **Antes de cerrar un NSG** conserva la entrada que Azure necesita (`Core/Catalog/InboundNeeds`, con sus enlaces a Learn). Si no se sabe qué necesita un servicio, no se cierra y se explica. La salida no se toca.
 - **Un Load Balancer o un gateway conserva la dirección del cliente**, así que la regla abre a quien envía, no al balanceador.
+- **Al conectar o colocar** (`Core/Proposals/ConnectAdvisor`) se completa solo lo que tiene una única respuesta: la zona DNS de un endpoint con su registro y su enlace, el rango libre de una VNet o subnet nueva y la delegación de una subnet vacía. `Obvious` es esa frontera. Lo que cuesta dinero, cierra accesos o admite varias opciones se ofrece como pista.
+- **No se cambia ningún valor ya declarado**, no se mueve nada de lo dibujado y todo entra en el mismo paso de deshacer.
 - Fuera de alcance: App Service Environment como recurso propio y los entornos de Container Apps "solo consumo".
 
 ### Trazador (`Core/Trace`)

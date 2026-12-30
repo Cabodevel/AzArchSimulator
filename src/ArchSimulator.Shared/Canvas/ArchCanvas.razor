@@ -106,7 +106,7 @@
             <p>Tipo de conexión</p>
             @foreach (var k in _choices)
             {
-                <button type="button" role="menuitem" @onclick="() => Choose(k)">@ServiceCatalog.Links[k].Label</button>
+                <button type="button" role="menuitem" @onclick="() => Choose(k)">@ChoiceText(k)</button>
             }
             <button type="button" class="quiet" @onclick="() => _choices = null">Cancelar</button>
         </div>
@@ -128,6 +128,7 @@
         </div>
     }
     @if (_note is not null) { <p class="canvas-note" role="status">@_note</p> }
+    else if (State.Notice.Length > 0) { <p class="canvas-note" role="status">@State.Notice <button type="button" class="linkish" @onclick="State.Undo">Deshacer</button></p> }
     @if (State.Armed is { } armed) { <p class="canvas-note" role="status">Haz clic donde quieras colocar @ServiceCatalog.Get(armed).Name. Intro lo pone en el centro y Esc cancela.</p> }
 
     @if (State.ArmedAnnotation is { } ak) { <p class="canvas-note" role="status">Haz clic donde quieras colocar: @AnnotationGeometry.Name(ak). Intro lo pone en el centro y Esc cancela.</p> }

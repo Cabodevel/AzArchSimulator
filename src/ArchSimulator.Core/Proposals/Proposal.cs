@@ -201,7 +201,7 @@ public static class ProposalApplier
             added.Add(link.Id);
         }
 
-        AssignAddresses(a, changed, added);
+        AddressPlanner.Assign(a, added);
         if (added.Any(i => a.Find(i) is not null) || removed.Count > 0)
             AutoLayout.Arrange(a);
         return new(a, errors, added, changed, removed);
@@ -321,35 +321,5 @@ public static class ProposalApplier
         return ok
             ? null
             : $"'{value}' no es válido para '{key}'{(def.Options is null ? def.Help is null ? "." : $" ({def.Help})." : $". Opciones: {string.Join(", ", def.Options)}.")}";
-    }
-
-    /// <summary>El código, no el modelo, reparte direcciones a VNets y subnets que no las tengan.</summary>
-    private static void AssignAddresses(Architecture a, HashSet<string> changed, HashSet<string> added)
-    {
-        var ix = new ArchIndex(a);
-        var used = a
-            .Nodes.Where(n => n.Service is "vnet")
-            .SelectMany(ix.AddressSpace)
-            .Concat(a.Nodes.Where(n => n.Service == "onPremises").SelectMany(n => Cidr.TryParseList(n.Get("cidr"), out var l) ? l : []))
-            .ToList();
-        foreach (var v in a.Nodes.Where(n => n.Service == "vnet" && added.Contains(n.Id) && n.Get("addressSpace") is null))
-            if (Cidr.FirstFree([Cidr.P("10.0.0.0/8")], used, 16) is { } c)
-            {
-                v.Props["addressSpace"] = c.ToString();
-                used.Add(c);
-            }
-        foreach (var s in a.Nodes.Where(n => n.Service == "subnet" && added.Contains(n.Id) && n.Get("prefix") is null))
-        {
-            if (a.Find(s.Parent) is not { Service: "vnet" } v)
-                continue;
-            var taken = a
-                .Nodes.Where(n => n.Parent == v.Id && n.Service == "subnet")
-                .Select(n => Cidr.TryParse(n.Get("prefix"), out var c) ? c : (Cidr?)null)
-                .OfType<Cidr>()
-                .ToList();
-            var small = s.Name is "AzureFirewallSubnet" or "AzureBastionSubnet" or "GatewaySubnet";
-            if (Cidr.FirstFree(ix.AddressSpace(v), taken, small ? 26 : 24) is { } p)
-                s.Props["prefix"] = p.ToString();
-        }
     }
 }

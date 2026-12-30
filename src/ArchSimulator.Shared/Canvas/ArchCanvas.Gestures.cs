@@ -313,17 +313,22 @@ public partial class ArchCanvas
             return;
         }
         var targets = mode == Mode.Drag ? _dragged.Select(d => (Node: d, Into: DropTarget(d))).ToList() : [(n, null)];
+        var rehoused = new List<string>();
         foreach (var (d, into) in targets)
         {
             if (mode == Mode.Drag)
+            {
+                if (into is not null && d.Parent != into.Id)
+                    rehoused.Add(d.Id);
                 d.Parent = into?.Id;
+            }
             if (into is { Open: false } && Geometry.Expandable(into))
                 Geometry.PutInside(A, into, d);
             Geometry.FitAncestors(A, d);
             Geometry.SendBehindCovered(A, d);
         }
         Geometry.TidyLinks(A, mode == Mode.Drag ? _moving : [n.Id]);
-        State.Evaluate();
+        State.FinishMove(rehoused);
     }
 
     /// <summary>Conecta directamente si solo hay un tipo posible; si hay varios, pregunta.</summary>
@@ -332,7 +337,7 @@ public partial class ArchCanvas
         var kinds = LinkRules.Suggest(from, to);
         if (kinds.Count == 0)
         {
-            _note = $"{from.Name} y {to.Name} no se pueden conectar.";
+            _note = $"{from.Name} y {to.Name} no se pueden conectar{(LinkRules.Why(from, to) is { } why ? ": " + why : ".")}";
             return;
         }
         if (kinds.Count == 1)

@@ -154,6 +154,13 @@ public sealed class ArchIndex
     /// <summary>Nombres de zona del servicio, con la región sustituida.</summary>
     public string[] ZonesFor(Node paas) => Def(paas)?.PrivateDnsZones.Select(z => z.Replace("{region}", Region(paas) ?? "{region}")).ToArray() ?? [];
 
+    /// <summary>La zona que necesita un endpoint. En Storage depende del subrecurso. Null si falta un dato para saberla.</summary>
+    public string? ZoneFor(Node paas, string? groupId)
+    {
+        var known = ZonesFor(paas).Where(z => !z.Contains('{')).ToList();
+        return known.FirstOrDefault(z => groupId is not null && z.Contains($".{groupId}.", StringComparison.OrdinalIgnoreCase)) ?? known.FirstOrDefault();
+    }
+
     /// <summary>¿Es una zona del servicio? En Static Web Apps, la partición es un número que solo se conoce al crearla.</summary>
     public bool IsZoneOf(Node paas, string? zone) =>
         zone is not null

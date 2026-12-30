@@ -150,6 +150,35 @@ public sealed partial class EditorState
         _redo.Clear();
     }
 
+    /// <summary>Lo que se acaba de completar solo. Vacío después de cualquier otro cambio.</summary>
+    public string Notice { get; private set; } = "";
+
+    private void Say(string text)
+    {
+        Notice = text;
+        if (text.Length > 0)
+            Notify();
+    }
+
+    /// <summary>Completa lo que solo tiene una respuesta y coloca lo nuevo cerca. Devuelve cómo contarlo.</summary>
+    private string Complete(Architecture a, IReadOnlyCollection<string> touched)
+    {
+        var done = ConnectAdvisor.Complete(a, touched);
+        foreach (var (node, near) in done.Added)
+            Geometry.PlaceNear(a, node, near);
+        if (done.Added.Count > 0)
+            Hidden.Remove(LinkKind.DnsLink);
+        return string.Join(" ", done.Notes);
+    }
+
+    /// <summary>Termina un movimiento: completa lo que ha cambiado de contenedor.</summary>
+    public void FinishMove(IReadOnlyCollection<string> rehoused)
+    {
+        var said = rehoused.Count > 0 ? Complete(Arch, rehoused) : "";
+        Evaluate();
+        Say(said);
+    }
+
     public void Undo() => Step(_undo, _redo);
 
     public void Redo() => Step(_redo, _undo);
@@ -186,6 +215,7 @@ public sealed partial class EditorState
     public void Evaluate()
     {
         LastImpact = null;
+        Notice = "";
         AnnotationGeometry.Sync(Arch);
         Report = _evaluator.Evaluate(Arch, Today);
         if (Trace.Count > 0)
@@ -343,6 +373,7 @@ public sealed partial class EditorState
             else
                 Geometry.FitAncestors(a, node);
             Geometry.SendBehindCovered(a, node);
+            Complete(a, [node.Id]);
         });
         Armed = null;
         Select(node.Id, true);
@@ -383,7 +414,12 @@ public sealed partial class EditorState
 
     public void Connect(string from, string to, LinkKind kind)
     {
+        if (Arch.Find(from) is not { } start || Arch.Find(to) is not { } end)
+            return;
+        if (LinkRules.Reversed(kind, start, end))
+            (from, to) = (to, from);
         string id = "";
+        var said = "";
         Mutate(a =>
         {
             id = a.NewId(kind.ToString().ToLowerInvariant());
@@ -396,8 +432,10 @@ public sealed partial class EditorState
                     To = to,
                 }
             );
+            said = Complete(a, [id]);
         });
         Hidden.Remove(kind);
+        Say(said);
         Select(id, true);
     }
 
@@ -414,7 +452,9 @@ public sealed partial class EditorState
         });
     }
 
-    public void SetProp(string elementId, string key, string? value) =>
+    public void SetProp(string elementId, string key, string? value)
+    {
+        var said = "";
         Mutate(a =>
         {
             var props = a.Find(elementId)?.Props ?? a.Links.FirstOrDefault(l => l.Id == elementId)?.Props;
@@ -424,7 +464,12 @@ public sealed partial class EditorState
                 props.Remove(key);
             else
                 props[key] = value.Trim();
+            // Con el subrecurso ya se sabe qué DNS necesita.
+            if (key == "groupId" && props.ContainsKey(key))
+                said = Complete(a, [elementId]);
         });
+        Say(said);
+    }
 
     public void SetRoute(string id, LinkRoute? route) =>
         Mutate(a =>
@@ -703,6 +748,9 @@ public sealed partial class EditorState
         Notify();
     }
 
+    /// <summary>El icono o la conexión desde donde se pidió la propuesta, si sigue existiendo.</summary>
+    private string? Origin => Arch.Find(_returnTo)?.Id ?? Arch.Links.FirstOrDefault(l => l.Id == _returnTo)?.Id;
+
     public void AcceptProposal()
     {
         if (Preview is not { } r)
@@ -711,7 +759,7 @@ public sealed partial class EditorState
         Pending = null;
         Snapshot();
         Arch = r.Result;
-        SelectedId = Arch.Find(_returnTo)?.Id;
+        SelectedId = Origin;
         Measure(Evaluate);
     }
 
@@ -719,7 +767,7 @@ public sealed partial class EditorState
     {
         Preview = null;
         Pending = null;
-        SelectedId ??= Arch.Find(_returnTo)?.Id;
+        SelectedId ??= Origin;
         DocumentVersion++;
         Notify();
     }

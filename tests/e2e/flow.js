@@ -696,6 +696,35 @@ async (page) => {
     await trace.getByRole('button', { name: 'Cerrar traza' }).click(); await settle();
   }
 
+  // Pistas al conectar
+  {
+    await bar('Nueva').click(); await settle();
+    const v = await page.locator('.canvas').boundingBox(), vx = v.x + 260, vy = v.y + 240;
+    await place('Virtual network', vx, vy); await place('Subnet', vx, vy + 10); await place('Private endpoint', vx, vy + 20); await place('App Service', v.x + 640, v.y + 160);
+    const count = () => page.locator('.node[data-id]').count(), idOf = p => page.evaluate(p => [...document.querySelectorAll('[data-id]')].find(e => e.dataset.id.startsWith(p))?.dataset.id, p);
+    const note = page.locator('.canvas-note'), hints = page.locator('.net-hints'), app = await idOf('appservice'), pe = await idOf('privateendpoint');
+    const joinTo = async (a, b) => { await clickNode(a); const p = await page.locator('.port').boundingBox(), t = await box(b); await drag(p.x + p.width / 2, p.y + p.height / 2, t.x + t.width / 2, t.y + 30); };
+    await page.locator(`[data-id="${await idOf('vnet')}"]`).first().waitFor(); const seen = await page.locator('.canvas').innerHTML();
+    ok('la VNet y la subnet nacen con rango', seen.includes('10.0.0.0/16') && seen.includes('10.0.0.0/24'));
+    await clickNode(pe); await tab('Propiedades'); ok('el endpoint suelto dice qué le falta', (await hints.innerText()).includes('Conéctalo con el servicio'), await hints.innerText());
+    const n0 = await count(); await joinTo(app, pe);
+    const options = await page.locator('.chooser').innerText(); ok('pregunta con palabras', options.includes('da entrada privada a') && options.includes('llama a través de'), options);
+    await page.screenshot({ path: shots + '-elegir-conexion.png' });
+    await page.locator('.chooser button').first().click(); await settle();
+    ok('conectar el servicio con el endpoint crea su DNS y lo cuenta', await count() === n0 + 1 && (await note.innerText()).includes('privatelink.azurewebsites.net'), await count() + ' ' + await note.allInnerTexts());
+    await page.screenshot({ path: shots + '-dns-creado.png' });
+    await note.getByRole('button', { name: 'Deshacer' }).click(); await settle();
+    ok('un solo deshacer lo quita todo', await count() === n0 && await page.locator('.link').count() === 0 && await note.count() === 0, String(await count()));
+
+    await place('Azure SQL', v.x + 640, v.y + 330); await joinTo(app, await idOf('sql'));
+    if (await page.locator('.chooser').count()) { await page.locator('.chooser button', { hasText: 'Tráfico' }).first().click(); await settle(); }
+    await hints.getByRole('button', { name: 'Hacerlo privado' }).click(); await settle();
+    ok('una llamada pública se puede hacer privada', (await page.locator('.proposal:visible').innerText()).includes('privatelink.database.windows.net'), await page.locator('.proposal:visible').allInnerTexts() + '');
+    await page.screenshot({ path: shots + '-hacer-privado.png' });
+    await page.locator('.proposal:visible').getByRole('button', { name: 'Aplicar propuesta' }).click(); await settle();
+    ok('después explica el paso siguiente', (await hints.innerText()).includes('aún no llega al private endpoint'), await hints.allInnerTexts() + '');
+  }
+
   // Comparar versiones
   {
     const panel = page.locator('.compare'), mark = id => page.locator(`[data-id="${id}"]`).getAttribute('class').catch(() => '');
