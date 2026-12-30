@@ -785,11 +785,6 @@ internal static partial class Emitters
         var https = c.Flag(n, "httpsOnly");
         var routeAll = RouteAll(c, n);
         var subnet = OptionalSubnet(c, n);
-        if (subnet is not null && kind == "Consumption")
-        {
-            c.Partial(n, "El plan Consumption no admite integración con VNet.");
-            subnet = null;
-        }
         var identity = IdentityOf(c, n);
         var insights = InsightsOf(c, n);
         if (identity is null)

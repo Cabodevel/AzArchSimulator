@@ -49,7 +49,7 @@ public sealed class AnnotationDrag
         if (st.HideAnnotations || st.Arch.Annotations.LastOrDefault(a => a.Behind == behind && AnnotationGeometry.Hit(st.Arch, a, x, y, 7 / z)) is not { } hit)
             return false;
         _grab = Grab.Move;
-        st.Select(hit.Id, st.Panel != SidePanel.Validation);
+        st.Select(hit.Id, st.Panel is not (SidePanel.Validation or SidePanel.Network));
         return true;
     }
 

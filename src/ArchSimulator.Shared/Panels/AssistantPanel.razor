@@ -17,25 +17,7 @@
     }
 </details>
 
-@if (State.Preview is { } pv && State.Pending is { } prop)
-{
-    <section class="proposal">
-        <h3>Propuesta</h3>
-        <p>@prop.Summary</p>
-        <ul class="diff">
-            @foreach (var id in pv.Added) { <li class="add">Añade @Describe(pv.Result, id)</li> }
-            @foreach (var id in pv.Changed)
-            {
-                <li class="chg">Cambia @(id == "meta" ? "los datos de la arquitectura" : Describe(pv.Result, id)): @string.Join(", ", prop.Set.Where(s => s.Id == id).Select(s => $"{s.Key} = {s.Value}"))</li>
-            }
-            @foreach (var id in pv.Removed) { <li class="del">Elimina @Describe(State.Arch, id)</li> }
-        </ul>
-        @if (prop.Assumptions.Count > 0) { <h4>Supuestos</h4> <ul class="plain">@foreach (var s in prop.Assumptions) { <li>@s</li> }</ul> }
-        @if (prop.Questions.Count > 0) { <h4>Preguntas abiertas</h4> <ul class="plain">@foreach (var s in prop.Questions) { <li>@s</li> }</ul> }
-        @if (pv.Errors.Count > 0) { <h4>Descartado por no ser válido</h4> <ul class="plain">@foreach (var s in pv.Errors) { <li>@s</li> }</ul> }
-        <div class="actions"><button type="button" class="primary" @onclick="() => { State.AcceptProposal(); _advice = null; }">Aplicar propuesta</button><button type="button" @onclick="State.DiscardProposal">Descartar</button></div>
-    </section>
-}
+@if (State.Preview is not null) { <ProposalCard OnAccepted="() => _advice = null" /> }
 else
 {
     <div class="field"><label for="ask">Qué necesitas</label><textarea id="ask" rows="5" @bind="_ask" @bind:event="oninput" placeholder="Ejemplo: una API interna con PostgreSQL, sin acceso público, para 2.000 usuarios"></textarea></div>
@@ -122,7 +104,4 @@ else
         finally { _busy = false; _cts = null; }
     }
     private async Task Tick(PeriodicTimer t) { while (await t.WaitForNextTickAsync()) { _elapsed++; await InvokeAsync(StateHasChanged); } }
-
-    private static string Describe(Architecture a, string id) => a.Find(id) is { } n ? $"{n.Name} ({ServiceCatalog.Find(n.Service)?.Name})"
-        : a.Links.FirstOrDefault(l => l.Id == id) is { } l ? $"{ServiceCatalog.Links[l.Kind].Label.ToLowerInvariant()} de {a.Find(l.From)?.Name} a {a.Find(l.To)?.Name}" : id;
 }

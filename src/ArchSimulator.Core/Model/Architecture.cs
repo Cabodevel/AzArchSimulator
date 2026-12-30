@@ -18,6 +18,10 @@ public sealed class Architecture
     /// <summary>Notas y dibujos explicativos. Aparte de los nodos: no se validan.</summary>
     public List<Annotation> Annotations { get; set; } = [];
 
+    /// <summary>Las líneas automáticas van en ángulos rectos y rodean los iconos.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool CleanLines { get; set; }
+
     public Node? Find(string? id) => id is null ? null : Nodes.FirstOrDefault(n => n.Id == id);
 
     public Architecture Clone() => ArchJson.Deserialize(ArchJson.Serialize(this));

@@ -33,7 +33,7 @@
         <div class="side-body">
             @* El asistente conserva su estado al cambiar de pestaña. *@
             <div hidden="@(State.Panel != SidePanel.Assistant)"><AssistantPanel /></div>
-            @switch (State.Panel) { case SidePanel.Properties: <PropertiesPanel /> break; case SidePanel.Validation: <ValidationPanel /> break; case SidePanel.Rules: <RulesPanel /> break; }
+            @switch (State.Panel) { case SidePanel.Properties: <PropertiesPanel /> break; case SidePanel.Validation: <ValidationPanel /> break; case SidePanel.Network: <NetworkPanel /> break; case SidePanel.Rules: <RulesPanel /> break; }
         </div>
     </aside>
 </div>

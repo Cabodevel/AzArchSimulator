@@ -100,8 +100,30 @@ public static partial class Proposer
             services
                 .Select(ServiceCatalog.Get)
                 .Where(s => s.Props.Length > 0)
-                .Select(s => $"{s.Id}: {Props(s.Props)}{(s.DataRoles.Length > 0 ? $" | roles rbac: {string.Join(", ", s.DataRoles)}" : "")}")
+                .Select(s => $"{s.Id}: {Props(s.Props)}{(s.DataRoles.Length > 0 ? $" | roles rbac: {string.Join(", ", s.DataRoles)}" : "")}{Network(s.Id)}")
         );
+
+    /// <summary>Qué modos de red admite cada plan, con los mismos datos que usa el validador.</summary>
+    private static string Network(string service)
+    {
+        var modes = NetworkProfiles
+            .All.GetValueOrDefault(service, [])
+            .Select(m =>
+                (
+                    m.Kind switch
+                    {
+                        NetKind.Injection => "dentro de una subnet",
+                        NetKind.Integration => "vnetIntegration",
+                        _ => "privateEndpoint",
+                    }
+                )
+                + (m.Skus is null ? "" : $" solo con sku {string.Join("|", m.Skus)}")
+                + (m.Delegation is null ? "" : $", subnet con delegation {m.Delegation}")
+                + ((m.RecommendedPrefix ?? m.MinPrefix) is { } p ? $", /{p}" : "")
+            )
+            .ToList();
+        return modes.Count == 0 ? "" : $" | red: {string.Join("; ", modes)}";
+    }
 
     private static string LinkCatalog() =>
         string.Join(

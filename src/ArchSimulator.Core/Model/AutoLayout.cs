@@ -24,7 +24,9 @@ public static class AutoLayout
             .Select(t => (t.Note, Owner: t.Owner!, t.Owner!.X, t.Owner.Y))
             .ToList();
         var kids = a.Nodes.ToLookup(n => a.Find(n.Parent) is null ? null : n.Parent);
-        Size(kids, null, out var pos);
+        // Las líneas limpias necesitan pasillos entre los iconos.
+        var (gap, pad) = a.CleanLines ? (48d, 36d) : (Gap, Pad);
+        Size(kids, null, gap, pad, out var pos);
         foreach (var (n, x, y) in pos)
             Shift(kids, n, x, y);
         foreach (var (note, owner, x, y) in owners)
@@ -45,7 +47,7 @@ public static class AutoLayout
     public static bool IsContainer(Node n) => ServiceCatalog.Find(n.Service) is { IsContainer: true } d && (!d.Expandable || n.Open);
 
     /// <summary>Calcula tamaños de abajo arriba y posiciones relativas al contenedor.</summary>
-    private static (double W, double H) Size(ILookup<string?, Node> kids, Node? parent, out List<(Node, double, double)> pos)
+    private static (double W, double H) Size(ILookup<string?, Node> kids, Node? parent, double gap, double pad, out List<(Node, double, double)> pos)
     {
         pos = [];
         foreach (var n in kids[parent?.Id].Where(n => kids[n.Id].Any()))
@@ -55,7 +57,7 @@ public static class AutoLayout
         {
             if (IsContainer(n))
             {
-                var (w, h) = Size(kids, n, out var inner);
+                var (w, h) = Size(kids, n, gap, pad, out var inner);
                 foreach (var (c, x, y) in inner)
                 {
                     c.X = x;
@@ -70,26 +72,26 @@ public static class AutoLayout
                 n.H = NodeH;
             } // conserva el tamaño elegido por el usuario
         }
-        var area = items.Sum(n => (n.W + Gap) * (n.H + Gap));
+        var area = items.Sum(n => (n.W + gap) * (n.H + gap));
         var target = Math.Max(items.Count == 0 ? 0 : items.Max(n => n.W), Math.Sqrt(area * 1.9));
-        double cx = Pad,
-            cy = Header(parent),
+        double cx = pad,
+            cy = Header(parent) + pad - Pad,
             row = 0,
             maxW = 0;
         foreach (var n in items)
         {
-            if (cx > Pad && cx + n.W > Pad + target)
+            if (cx > pad && cx + n.W > pad + target)
             {
-                cx = Pad;
-                cy += row + Gap;
+                cx = pad;
+                cy += row + gap;
                 row = 0;
             }
             pos.Add((n, cx, cy));
-            cx += n.W + Gap;
+            cx += n.W + gap;
             row = Math.Max(row, n.H);
-            maxW = Math.Max(maxW, cx - Gap);
+            maxW = Math.Max(maxW, cx - gap);
         }
-        return (maxW + Pad, cy + row + Pad);
+        return (maxW + pad, cy + row + pad);
     }
 
     /// <summary>Ancho para que quepan el nombre y las direcciones en la cabecera.</summary>

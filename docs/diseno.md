@@ -52,6 +52,8 @@ tests/
 - `Z.Blazor.Diagrams` 3.x: es Blazor nativo y se mantiene. Falta confirmar los contenedores anidados (VNet > subnet > recurso) y la fluidez con unos 150 nodos; se prueba en la fase 1. Si no cumple, se hace un componente SVG propio detrás de la misma interfaz.
 - Colocación automática con `elkjs` como recurso estático compartido.
 - Eventos de puntero y paneles plegables, para no rehacer la interfaz en táctil.
+- **Líneas limpias** (`Shared/Editor/LinkRouter`): opción de cada diagrama. A* sobre una rejilla que pasa por el centro de los iconos y por los pasillos entre ellos. Los iconos son obstáculos; girar, cruzar o compartir camino con otra línea tiene un coste. El cálculo se hace por tandas de 30 ms, así que un diagrama grande no bloquea el editor; mientras tanto se dibujan ángulos rectos simples.
+- **Alinear** (`Shared/Editor/Alignment`): los iconos se alinean por el centro del dibujo, para que cuadren aunque midan distinto, y los contenedores por sus bordes. Al arrastrar, coincidir con otro elemento tiene prioridad sobre la cuadrícula.
 
 ### Modelo y catálogo (`Core/Model`, `Core/Catalog`)
 - `Architecture`: metadatos (criticidad, RTO/RPO, clasificación de datos, regiones), nodos, contención y conexiones. Formato JSON versionado.
@@ -77,6 +79,15 @@ tests/
 - Veredicto: "No apta" con cualquier fallo crítico; "Incompleta" si hay desconocidos críticos; en otro caso, puntuación por pilar.
 - Las excepciones exigen justificación, responsable y caducidad, y constan en el informe (Markdown y HTML imprimible).
 - Las reglas propias son YAML con condiciones declarativas (nombre, región permitida, SKU vetado, conexión obligatoria). No ejecutan código.
+
+### Red por servicio y plan (`Core/Catalog/NetworkProfiles.cs`)
+Una tabla dice qué modos de red admite cada servicio (dentro de una subnet, integración con VNet o private endpoint), en qué planes y qué exige a la subnet: delegación, tamaño y con quién se comparte. Cada fila enlaza su página de Microsoft Learn.
+
+- `NetworkSupport.Resolve` responde **admitido, no admitido o sin declarar**. Es la única fuente: la usan las reglas, el trazador, la exportación, las recomendaciones y el catálogo de la IA.
+- Lo que Learn no limita no se restringe. Un plan que falta o no se reconoce es "sin declarar".
+- `Core/Network/NetworkValidator` ordena por conexión lo que ya dicen las reglas y el trazador. No decide nada por su cuenta.
+- `Core/Proposals/NetworkAdvisor` compara cada servicio con el patrón recomendado y prepara lo que falta como propuesta revisable. Nunca cambia el plan, porque cambia el coste, ni cierra un acceso público del que dependa tráfico que hoy funciona.
+- Fuera de alcance: App Service Environment como recurso propio y los entornos de Container Apps "solo consumo".
 
 ### Trazador (`Core/Trace`)
 Eliges origen, destino, protocolo y puerto. Para cada salto muestra la regla que decidió, y el lienzo anima el recorrido hasta el punto de fallo:

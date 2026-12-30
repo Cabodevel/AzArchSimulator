@@ -46,6 +46,30 @@ async (page) => {
   await pub.locator('summary').click(); await pub.getByRole('button', { name: 'Aplicar arreglo' }).first().click(); await settle();
   ok('aplicar arreglo', await chip() === 'Apta', await chip());
 
+  // Red: un plan que no admite private endpoint, y una recomendación aplicada
+  await clickNode('app'); await tab('Propiedades');
+  const sku = page.locator('.side-body').getByLabel('SKU').or(page.locator('.side-body').getByLabel('Plan')).first(), was = await sku.inputValue();
+  await sku.fill('F1'); await sku.press('Tab'); await settle();
+  await tab('Red');
+  ok('un plan sin integración no es apto', await chip() === 'No apta', await chip());
+  const broken = page.locator('.net-row.is-fail', { hasText: 'Integración' }).first();
+  await broken.locator('summary').click(); await settle();
+  ok('la pestaña Red dice qué planes valen', (await broken.innerText()).includes('PremiumV3'), await broken.innerText());
+  await page.screenshot({ path: shots + '-red.png' });
+  await broken.getByRole('button', { name: 'Ver en el diagrama' }).click(); await settle();
+  ok('al seleccionar sigue en Red', await page.getByRole('tab', { name: 'Red', exact: true }).getAttribute('aria-selected') === 'true');
+  await bar('Deshacer').click(); await settle();
+  ok('deshacer el plan', await chip() === 'Apta' && was !== 'F1', await chip());
+  const nodes = () => page.locator('[data-id]').count();
+  await place('Key Vault', (await page.locator('.canvas').boundingBox()).x + 30, (await page.locator('.canvas').boundingBox()).y + 30);
+  await tab('Red'); const n0 = await nodes();
+  const added = await page.evaluate(() => [...document.querySelectorAll('[data-id]')].map(e => e.dataset.id).find(i => i.startsWith('keyvault-')));
+  const advice = page.locator(`[data-advice="${added}"]`);
+  await advice.locator('summary').click(); await advice.getByRole('button', { name: 'Ver propuesta' }).click(); await settle();
+  await page.screenshot({ path: shots + '-red-propuesta.png' });
+  await page.locator('.side-body .proposal:visible').getByRole('button', { name: 'Aplicar propuesta' }).click(); await settle();
+  ok('aplicar la recomendación', await nodes() > n0 && (await advice.innerText()).includes('Cumple'), await advice.innerText());
+
   // Construir a mano
   await bar('Nueva').click(); await settle();
   const c = await page.locator('.canvas').boundingBox(); const X = c.x + 260, Y = c.y + 220;
@@ -309,6 +333,93 @@ async (page) => {
   await page.keyboard.press('Control+v'); await settle(); ok('pegar con el teclado', await page.locator('[data-id="aks-3"]').count() === 1);
   await page.keyboard.press('Delete'); await settle(); await right(...spot); await menu('Eliminar').click(); await settle();
   ok('eliminar desde el menú', await page.locator('[data-id^="aks"]').count() === 1 && await page.locator('.menu').count() === 0);
+
+  {
+    // Diagrama limpio: líneas, varios elementos a la vez, tamaños y cuadrícula
+    await bar('Nueva').click(); await settle();
+    await page.locator('.template', { hasText: 'Web zonal' }).click(); await settle();
+    const tool = t => page.locator('.canvas-tools').getByRole('button', { name: t, exact: true });
+    const lines = () => page.evaluate(() => [...document.querySelectorAll('.link path')].map(p => p.getAttribute('d')).join('|'));
+    // Líneas que pasan sobre un icono que no es suyo, midiendo el dibujo real.
+    const stepped = () => page.evaluate(() => {
+      const boxes = [...document.querySelectorAll('.node .node-hit')].map(e => ({ id: e.closest('[data-id]').dataset.id, r: e.getBoundingClientRect() }));
+      let n = 0;
+      for (const p of document.querySelectorAll('.link path')) {
+        const m = p.getScreenCTM(), len = p.getTotalLength(), over = new Map();
+        for (let d = 0; d <= len; d += 4) {
+          const q = p.getPointAtLength(d).matrixTransform(m);
+          for (const b of boxes) if (q.x > b.r.left + 2 && q.x < b.r.right - 2 && q.y > b.r.top + 2 && q.y < b.r.bottom - 2) over.set(b.id, d);
+        }
+        const ends = [0, len].map(d => { const q = p.getPointAtLength(d).matrixTransform(m); return boxes.filter(b => q.x > b.r.left - 3 && q.x < b.r.right + 3 && q.y > b.r.top - 3 && q.y < b.r.bottom + 3).map(b => b.id); }).flat();
+        n += [...over.keys()].filter(i => !ends.includes(i)).length;
+      }
+      return n;
+    });
+    await page.screenshot({ path: shots + '-lineas-antes.png' });
+    const before = await lines(), dirty = await stepped();
+    await tool('Líneas limpias').click(); await settle();
+    ok('las líneas limpias no pisan iconos', await stepped() === 0 && dirty > 0 && await lines() !== before, `${dirty} -> ${await stepped()}`);
+    await page.screenshot({ path: shots + '-lineas-despues.png' });
+    await tool('Líneas limpias').click(); await settle(); ok('apagarlas devuelve el dibujo anterior', await lines() === before);
+    await tool('Líneas limpias').click(); await tool('Ordenar').click(); await tool('Ajustar').click(); await settle();
+    ok('ordenadas, siguen limpias y el diseño apto', await stepped() === 0 && await chip() === 'Apta', `${await stepped()} ${await chip()}`);
+    await clickNode('app'); ok('al seleccionar se atenúan las demás', await page.locator('.link.is-dim').count() > 0 && await page.locator('.link.is-near').count() > 0);
+    await page.screenshot({ path: shots + '-lineas-foco.png' });
+    const image = () => page.evaluate(async () => {
+      const mod = await import('./_content/ArchSimulator.Shared/arch.js'), real = URL.createObjectURL; let png;
+      URL.createObjectURL = b => { if (b.type === 'image/png') png = b; return real(b); };
+      try { await mod.exportPng('x.png', false, false, 1); } finally { URL.createObjectURL = real; }
+      return [...new Uint8Array(await crypto.subtle.digest('SHA-256', await png.arrayBuffer()))].join();
+    });
+    await tool('Cuadrícula').click(); await settle(); const busy = await image();
+    await tool('Cuadrícula').click(); await page.mouse.click(c.x + 5, c.y + 300); await settle();
+    ok('la imagen no lleva selección, atenuado ni cuadrícula', await page.locator('.is-dim').count() === 0 && await image() === busy);
+
+    await bar('Nueva').click(); await settle();
+    for (const [i, s] of ['Virtual Machine', 'Key Vault', 'Storage'].entries()) await place(s, X + i * 170, Y + i * 45);
+    const ids = await page.evaluate(() => [...document.querySelectorAll('.node[data-id]')].map(e => e.dataset.id));
+    await page.keyboard.press('Escape'); await page.mouse.click(c.x + 20, c.y + 20); await settle();
+    await page.keyboard.down('Control'); await drag(X - 120, Y - 90, X + 460, Y + 190); await page.keyboard.up('Control'); await settle();
+    ok('el recuadro elige los tres', await page.locator('.node.is-selected').count() === 3, `${await page.locator('.node.is-selected').count()}`);
+    await page.screenshot({ path: shots + '-varios.png' });
+    const tops = async () => (await Promise.all(ids.map(async i => Math.round((await box(i)).y))));
+    const crooked = await tops();
+    await page.locator('.side-body').getByRole('button', { name: 'Medio', exact: true }).click(); await settle();
+    ok('alinear', new Set(await tops()).size === 1, (await tops()).join());
+    await page.locator('.side-body').getByRole('button', { name: 'En horizontal' }).click(); await settle();
+    await bar('Deshacer').click(); await bar('Deshacer').click(); await settle(); ok('deshacer lo alineado', (await tops()).join() === crooked.join(), (await tops()).join());
+    let one = await box(ids[1]); const pre = await box(ids[0]);
+    await drag(one.x + 50, one.y + 30, one.x + 50, one.y + 130); ok('arrastrar uno mueve los tres', (await box(ids[0])).y > pre.y + 80);
+    one = await box(ids[1]); await page.keyboard.down('Control'); await page.mouse.click(one.x + 50, one.y + 30); await page.keyboard.up('Control'); await settle();
+    ok('Ctrl+clic quita uno', await page.locator('.node.is-selected').count() === 2);
+
+    await clickNode(ids[0]); const g0 = await page.locator(`[data-id="${ids[0]}"] .node-hit`).boundingBox();
+    await drag(g0.x + g0.width - 5, g0.y + g0.height - 5, g0.x + g0.width * 1.5, g0.y + g0.height * 1.5);
+    await tab('Propiedades'); await page.getByRole('button', { name: 'Usar este tamaño en todos los iconos' }).click(); await settle();
+    const widths = await Promise.all(ids.map(async i => page.locator(`[data-id="${i}"] .node-hit`).getAttribute('width')));
+    ok('todos los iconos del mismo tamaño', new Set(widths).size === 1 && +widths[0] > 125, widths.join());
+    await tool('Cuadrícula').click(); await settle(); ok('cuadrícula visible', await page.locator('.grid-line').count() === 1);
+    const at = i => page.evaluate(i => document.querySelector(`[data-id="${i}"]`).getAttribute('transform').match(/-?[\d.]+/g).map(Number), i);
+    one = await box(ids[2]); await drag(one.x + 50, one.y + 30, one.x + 113, one.y + 171);
+    const p2 = await at(ids[2]), w2 = await page.evaluate(i => +document.querySelector(`[data-id="${i}"] .node-hit`).getAttribute('width'), ids[2]);
+    const off = v => Math.abs(v / 24 - Math.round(v / 24)) * 24, others = await Promise.all(ids.slice(0, 2).map(at));
+    ok('el icono encaja en la cuadrícula o con otro', off(p2[0] + w2 / 2) < .2 || others.some(o => Math.abs(o[0] - p2[0]) < .2), p2.join());
+    await page.screenshot({ path: shots + '-cuadricula.png' }); await tool('Cuadrícula').click(); await settle();
+
+    // Un diagrama grande sigue respondiendo
+    const big = { schemaVersion: 1, id: 'grande', name: 'Grande', cleanLines: true, nodes: [], links: [] };
+    for (let i = 0; i < 150; i++) big.nodes.push({ id: 'n' + i, service: 'vm', name: 'n' + i, x: i % 15 * 152, y: Math.floor(i / 15) * 132, w: 104, h: 84 });
+    for (let i = 0; i < 200; i++) { const f = i * 37 % 150, to = (i * 53 + 11 + Math.floor(i / 150) * 7) % 150; if (f !== to) big.links.push({ id: `l${i}`, kind: 'traffic', from: 'n' + f, to: 'n' + to }); }
+    await bar('Abrir').click(); await settle();
+    let t0 = Date.now();
+    await page.locator('.sheet[open] input[type=file]').setInputFiles({ name: 'grande.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(big)) });
+    await page.locator('[data-id="n149"]').waitFor({ timeout: 60000 }); const opened = Date.now() - t0;
+    await page.locator('.canvas[aria-busy=false]').waitFor({ timeout: 90000 }); const traced = Date.now() - t0;
+    ok('las líneas del diagrama grande tampoco pisan iconos', await stepped() === 0);
+    t0 = Date.now(); one = await box('n70'); await drag(one.x + 20, one.y + 10, one.x + 60, one.y + 40); const dragged = Date.now() - t0;
+    log.push(`INFO  150 iconos y ${big.links.length} líneas: abrir ${opened} ms, todas las líneas ${traced} ms, arrastrar y soltar ${dragged} ms`);
+    await page.screenshot({ path: shots + '-grande.png' });
+  }
 
   ok('sin errores de página', errors.length === 0 && !(await page.locator('#blazor-error-ui').isVisible()), errors.join(' | '));
   return log.join('\n');

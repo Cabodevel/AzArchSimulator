@@ -77,9 +77,9 @@ public static class Geometry
     }
 
     /// <summary>Contenedor más interno bajo el punto que admite el servicio.</summary>
-    public static Node? DropTarget(Architecture a, string service, double x, double y, Node? moving = null)
+    public static Node? DropTarget(Architecture a, string service, double x, double y, params IEnumerable<Node> moving)
     {
-        var skip = moving is null ? [] : Descendants(a, moving).Append(moving).ToHashSet();
+        var skip = moving.SelectMany(m => Descendants(a, m).Append(m)).ToHashSet();
         return a
             .Nodes.Where(n =>
                 (AutoLayout.IsContainer(n) || Expandable(n)) && !skip.Contains(n) && Contains(n, x, y) && ServiceCatalog.CanContain(n.Service, service)
@@ -89,11 +89,15 @@ public static class Geometry
             .FirstOrDefault();
     }
 
-    public static void Move(Architecture a, Node n, double dx, double dy, IEnumerable<Annotation>? carried = null)
+    public static void Move(Architecture a, Node n, double dx, double dy, IEnumerable<Annotation>? carried = null) => Move(a, [n], dx, dy, carried);
+
+    /// <summary>Mueve varios elementos con su contenido y las curvas de sus líneas.</summary>
+    /// <param name="roots">Ninguno puede estar dentro de otro.</param>
+    public static void Move(Architecture a, IEnumerable<Node> roots, double dx, double dy, IEnumerable<Annotation>? carried = null)
     {
         foreach (var x in carried ?? [])
             x.Shift(dx, dy);
-        var moved = Descendants(a, n).Append(n).ToList();
+        var moved = roots.SelectMany(n => Descendants(a, n).Append(n)).ToList();
         foreach (var c in moved)
         {
             c.X += dx;
@@ -227,6 +231,15 @@ public static class Geometry
     /// <summary>Tamaño de un icono sin escalar. Con más texto se ensancha para que el nombre siga cabiendo.</summary>
     private static (double W, double H) BaseSize(double text) =>
         (AutoLayout.NodeW * Math.Max(1, text / TextStyle.DefaultSize), AutoLayout.NodeH + 3 * (text - TextStyle.DefaultSize));
+
+    /// <summary>Cuánto se ha ampliado un icono respecto a su tamaño normal.</summary>
+    public static double Scale(Node icon) => Math.Clamp(icon.W / BaseSize(AutoLayout.TextSize(icon)).W, MinScale, MaxScale);
+
+    public static (double W, double H) Scaled(Node icon, double scale)
+    {
+        var (w, h) = BaseSize(AutoLayout.TextSize(icon));
+        return (w * scale, h * scale);
+    }
 
     /// <summary>Cambia el formato y hace sitio al texto: el icono no encoge y el título no tapa el contenido.</summary>
     public static void SetText(Architecture a, Node n, TextStyle? style)

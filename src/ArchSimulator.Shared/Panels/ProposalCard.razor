@@ -1,0 +1,28 @@
+@if (State.Preview is { } pv && State.Pending is { } prop)
+{
+    <section class="proposal">
+        <h3>Propuesta</h3>
+        <p>@prop.Summary</p>
+        <ul class="diff">
+            @foreach (var id in pv.Added) { <li class="add">Añade @Describe(pv.Result, id)</li> }
+            @foreach (var id in pv.Changed)
+            {
+                <li class="chg">Cambia @(id == "meta" ? "los datos de la arquitectura" : Describe(pv.Result, id)): @string.Join(", ", prop.Set.Where(s => s.Id == id).Select(s => $"{s.Key} = {s.Value}"))</li>
+            }
+            @foreach (var id in pv.Removed) { <li class="del">Elimina @Describe(State.Arch, id)</li> }
+        </ul>
+        @if (prop.Assumptions.Count > 0) { <h4>Supuestos</h4> <ul class="plain">@foreach (var s in prop.Assumptions) { <li>@s</li> }</ul> }
+        @if (prop.Questions.Count > 0) { <h4>Preguntas abiertas</h4> <ul class="plain">@foreach (var s in prop.Questions) { <li>@s</li> }</ul> }
+        @if (pv.Errors.Count > 0) { <h4>Descartado por no ser válido</h4> <ul class="plain">@foreach (var s in pv.Errors) { <li>@s</li> }</ul> }
+        <div class="actions"><button type="button" class="primary" @onclick="Accept">Aplicar propuesta</button><button type="button" @onclick="State.DiscardProposal">Descartar</button></div>
+    </section>
+}
+@code {
+    [CascadingParameter] public EditorState State { get; set; } = default!;
+    [Parameter] public EventCallback OnAccepted { get; set; }
+
+    private async Task Accept() { State.AcceptProposal(); await OnAccepted.InvokeAsync(); }
+
+    private static string Describe(Architecture a, string id) => a.Find(id) is { } n ? $"{n.Name} ({ServiceCatalog.Find(n.Service)?.Name})"
+        : a.Links.FirstOrDefault(l => l.Id == id) is { } l ? $"{ServiceCatalog.Links[l.Kind].Label.ToLowerInvariant()} de {a.Find(l.From)?.Name} a {a.Find(l.To)?.Name}" : id;
+}

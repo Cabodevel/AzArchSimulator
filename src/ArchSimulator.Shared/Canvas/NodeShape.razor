@@ -7,8 +7,8 @@
         <SvgText Class="box-title" X="14 + T * 1.5" Y="6 + T * 13 / 12" Value="@Name" Style="@TitleStyle" />
         @if (Detail is not null) { <SvgText Class="box-detail" X="W - 10" Y="6 + T * 13 / 12" Anchor="end" Value="@Detail" Style="@DetailStyle" /> }
         @if (Level > 0) { <circle class="badge level-@Level" cx="@N(W)" cy="0" r="6" /> }
-        @if (Selected && ServiceCatalog.Find(Service)?.IsHost == true) { <circle class="port" cx="@N(W)" cy="@N(H / 2)" r="7" /> }
-        @if (Selected) { @Grip }
+        @if (Handles && ServiceCatalog.Find(Service)?.IsHost == true) { <circle class="port" cx="@N(W)" cy="@N(H / 2)" r="7" /> }
+        @if (Handles) { @Grip }
     </g>
 }
 else
@@ -19,7 +19,7 @@ else
         <SvgText Class="node-title" X="W / 2" Y="H - 7 - T * 7 / 6" Anchor="middle" Value="@Short(Name)" Style="@TitleStyle" />
         @if (Detail is not null) { <SvgText Class="node-detail" X="W / 2" Y="H - 7" Anchor="middle" Value="@Short(Detail)" Style="@DetailStyle" /> }
         @if (Level > 0) { <circle class="badge level-@Level" cx="@N(W / 2 + Size / 2 + 2)" cy="10" r="6" /> }
-        @if (Selected) { <circle class="port" cx="@N(W)" cy="@N(Geometry.PortY(H, T))" r="7" /> @Grip }
+        @if (Handles) { <circle class="port" cx="@N(W)" cy="@N(Geometry.PortY(H, T))" r="7" /> @Grip }
     </g>
 }
 @code {
@@ -34,15 +34,17 @@ else
     [Parameter] public double H { get; set; }
     [Parameter] public bool Container { get; set; }
     [Parameter] public bool Selected { get; set; }
+    /// <summary>Muestra el punto de conexión y la esquina para cambiar el tamaño.</summary>
+    [Parameter] public bool Handles { get; set; }
     /// <summary>0 sin gaps, 1 sin declarar, 2 falla, 3 falla crítica.</summary>
     [Parameter] public int Level { get; set; }
     [Parameter] public string Mark { get; set; } = "";
     [Parameter] public TextStyle? Text { get; set; }
 
-    private (string, string, string?, double, double, double, double, bool, bool, int, string, TextStyle?) _last;
+    private (string, string, string?, double, double, double, double, bool, bool, bool, int, string, TextStyle?) _last;
     protected override bool ShouldRender()
     {
-        var now = (Id, Name, Detail, X, Y, W, H, Container, Selected, Level, Mark, Text);
+        var now = (Id, Name, Detail, X, Y, W, H, Container, Selected, Handles, Level, Mark, Text);
         if (now.Equals(_last)) return false;
         _last = now;
         return true;

@@ -14,7 +14,11 @@ namespace ArchSimulator.Shared.Canvas;
 // Puntero, rueda y teclado.
 public partial class ArchCanvas
 {
-    private const double NudgeStep = 8;
+    private const double NudgeStep = 8,
+        SnapDistance = 6;
+
+    private (double X, double Y, double W, double H) MarqueeBox =>
+        (Math.Min(_fromX, _px), Math.Min(_fromY, _py), Math.Abs(_px - _fromX), Math.Abs(_py - _fromY));
 
     private void Zoom(double f) => ZoomAt(f, _rect[2] / 2, _rect[3] / 2);
 
@@ -41,12 +45,21 @@ public partial class ArchCanvas
         }
         var (x, y) = World(e);
         (_px, _py, _lastX, _lastY, _moved, _snapped) = (x, y, e.ClientX, e.ClientY, false, false);
+        (_fromX, _fromY, _doneX, _doneY) = (x, y, 0, 0);
+        _guides = [];
         if (State.IsArmed || State.Preview is not null || e.Button == 1)
         {
             _mode = Mode.Pan;
             return;
         }
 
+        // Ctrl elige varios: clic a clic o con un recuadro, que también puede empezar dentro de un contenedor.
+        if (e.CtrlKey || e.MetaKey)
+        {
+            _mode = Mode.Marquee;
+            _active = HitNode(x, y)?.Id;
+            return;
+        }
         if (_anno.OnHandle(State, x, y, _z))
         {
             _mode = Mode.Annotate;
@@ -57,7 +70,7 @@ public partial class ArchCanvas
             _active = sl.Id;
             return;
         }
-        if (State.SelectedNode is { } s)
+        if (State.SelectedNode is { } s && !State.IsMultiple)
         {
             if (Geometry.Port(s) is { } port && Math.Abs(x - port.X) < 14 && Math.Abs(y - port.Y) < 14)
             {
@@ -107,8 +120,12 @@ public partial class ArchCanvas
         }
         _mode = Mode.Drag;
         _active = node.Id;
-        _carried = AnnotationGeometry.Inside(A, node);
-        State.Select(node.Id, State.Panel != SidePanel.Validation);
+        // Arrastrar uno de los elegidos los mueve todos.
+        if (!State.Selection.Contains(node.Id) || !State.IsMultiple)
+            State.Select(node.Id, State.Panel is not (SidePanel.Validation or SidePanel.Network));
+        _dragged = Alignment.Roots(A, State.Selection);
+        _carried = [.. _dragged.SelectMany(n => AnnotationGeometry.Inside(A, n)).Distinct()];
+        _moving = [.. _dragged.SelectMany(n => Geometry.Descendants(A, n).Append(n)).Select(n => n.Id)];
     }
 
     private void Move(PointerEventArgs e)
@@ -128,6 +145,8 @@ public partial class ArchCanvas
         _lastX = e.ClientX;
         _lastY = e.ClientY;
         (_px, _py) = World(e);
+        if (_mode == Mode.Marquee)
+            return;
         if (_mode == Mode.Pan)
         {
             _tx += dx;
@@ -159,12 +178,33 @@ public partial class ArchCanvas
         }
         if (_mode == Mode.Resize)
         {
-            Geometry.Resize(A, n, _px, _py);
+            var snap = State.Grid && !e.AltKey;
+            Geometry.Resize(A, n, snap ? Alignment.Round(_px) : _px, snap ? Alignment.Round(_py) : _py);
             return;
         }
-        Geometry.Move(A, n, dx / _z, dy / _z, _carried);
-        _drop = Geometry.DropTarget(A, n.Service, n.X + n.W / 2, AutoLayout.IsContainer(n) ? n.Y + 15 : n.Y + n.H / 2, n);
+        DragTo(n, !e.AltKey);
+        _drop = DropTarget(n);
     }
+
+    /// <summary>Lleva lo arrastrado hasta el puntero, ajustado a lo que tenga cerca.</summary>
+    private void DragTo(Node lead, bool snap)
+    {
+        // Lo que falta por mover, medido desde la posición actual del elemento.
+        double dx = _px - _fromX - _doneX,
+            dy = _py - _fromY - _doneY;
+        _guides = [];
+        if (snap)
+        {
+            // Si el que se arrastra va dentro de un contenedor elegido, manda el contenedor.
+            var guide = _dragged.Contains(lead) ? lead : _dragged[0];
+            (dx, dy, _guides) = Alignment.Snap(A, guide, _moving, dx, dy, SnapDistance / _z, State.Grid);
+        }
+        Geometry.Move(A, _dragged, dx, dy, _carried);
+        _doneX += dx;
+        _doneY += dy;
+    }
+
+    private Node? DropTarget(Node n) => Geometry.DropTarget(A, n.Service, n.X + n.W / 2, AutoLayout.IsContainer(n) ? n.Y + 15 : n.Y + n.H / 2, _dragged);
 
     private void Up(PointerEventArgs e)
     {
@@ -172,6 +212,7 @@ public partial class ArchCanvas
         var target = _drop;
         _mode = Mode.None;
         _drop = null;
+        _guides = [];
         var (x, y) = World(e);
         if (State.IsArmed)
         {
@@ -186,6 +227,17 @@ public partial class ArchCanvas
                 break;
             case Mode.LinkStart or Mode.LinkEnd or Mode.Bend:
                 DropLink(mode, target, x, y);
+                break;
+            case Mode.Marquee when _moved:
+                (_px, _py) = (x, y);
+                var (bx, by, bw, bh) = MarqueeBox;
+                State.SelectMany(A.Nodes.Where(n => n.X >= bx && n.Y >= by && n.X + n.W <= bx + bw && n.Y + n.H <= by + bh).Select(n => n.Id));
+                break;
+            case Mode.Marquee when _active is { } picked:
+                State.ToggleSelect(picked);
+                break;
+            case Mode.Drag when !_moved && State.IsMultiple && _active is { } only:
+                State.Select(only);
                 break;
             case Mode.Pan when !_moved && State.Preview is null:
                 State.Select(null);
@@ -253,13 +305,16 @@ public partial class ArchCanvas
                 OfferLinks(n, target, e);
             return;
         }
-        if (mode == Mode.Drag)
-            n.Parent = target?.Id;
-        if (mode == Mode.Drag && target is { Open: false } && Geometry.Expandable(target))
-            Geometry.PutInside(A, target, n);
-        Geometry.FitAncestors(A, n);
-        if (mode is Mode.Drag or Mode.Resize)
-            Geometry.SendBehindCovered(A, n);
+        var targets = mode == Mode.Drag ? _dragged.Select(d => (Node: d, Into: DropTarget(d))).ToList() : [(n, null)];
+        foreach (var (d, into) in targets)
+        {
+            if (mode == Mode.Drag)
+                d.Parent = into?.Id;
+            if (into is { Open: false } && Geometry.Expandable(into))
+                Geometry.PutInside(A, into, d);
+            Geometry.FitAncestors(A, d);
+            Geometry.SendBehindCovered(A, d);
+        }
         State.Evaluate();
     }
 
@@ -329,6 +384,9 @@ public partial class ArchCanvas
             var bends = r.Bends.ToList();
             if (_newBend)
             {
+                // Una línea limpia sigue siendo de ángulos rectos al llevarla a mano.
+                if (A.CleanLines)
+                    r = r with { Shape = LinkShape.Elbow };
                 bends.Insert(_bend, new(_px, _py));
                 _newBend = false;
             }
@@ -373,6 +431,7 @@ public partial class ArchCanvas
     private void Cancel(PointerEventArgs e)
     {
         _mode = Mode.None;
+        _guides = [];
         _drop = null;
         _anno.Cancel();
     }
@@ -433,6 +492,9 @@ public partial class ArchCanvas
             case "D":
                 State.DuplicateSelected();
                 break;
+            case "C" when State.IsMultiple:
+                _note = "Los elementos se copian de uno en uno.";
+                break;
             case "C":
                 State.CopySelected();
                 break;
@@ -449,6 +511,15 @@ public partial class ArchCanvas
         if (State.SelectedAnnotation is { } note)
             State.EditAnnotation(note.Id, a => a.Shift(dx, dy));
         else if (State.SelectedNode is { } n)
-            State.Mutate(a => Geometry.Move(a, n, dx, dy, AnnotationGeometry.Inside(a, n)));
+        {
+            // Con cuadrícula, un paso es una celda.
+            if (State.Grid)
+                (dx, dy) = Alignment.ToGrid(n, Math.Sign(dx) * Alignment.Cell, Math.Sign(dy) * Alignment.Cell);
+            State.Mutate(a =>
+            {
+                var roots = Alignment.Roots(a, State.Selection);
+                Geometry.Move(a, roots, dx, dy, roots.SelectMany(r => AnnotationGeometry.Inside(a, r)).Distinct().ToList());
+            });
+        }
     }
 }

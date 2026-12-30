@@ -1,6 +1,7 @@
 using ArchSimulator.Core.Catalog;
 using ArchSimulator.Core.Model;
 using ArchSimulator.Core.Net;
+using ArchSimulator.Core.Proposals;
 using ArchSimulator.Core.Trace;
 using static ArchSimulator.Core.Rules.Pillar;
 using static ArchSimulator.Core.Rules.Severity;
@@ -150,58 +151,79 @@ public static partial class BuiltInRules
             L + "virtual-network/virtual-network-for-azure-services",
             ix =>
                 Placed(ix)
-                    .Where(x => ix.Def(x.N)?.MinSubnetPrefix is not null && ix.Prefix(x.S) is not null)
+                    .Where(x => x.Mode?.MinPrefix is not null && ix.Prefix(x.S) is not null)
                     .Select(x =>
-                        When(
-                            ix.Prefix(x.S)!.Value.Prefix <= ix.Def(x.N)!.MinSubnetPrefix,
-                            $"{x.S.Name} es /{ix.Prefix(x.S)!.Value.Prefix} y {ix.Def(x.N)!.Name} necesita al menos /{ix.Def(x.N)!.MinSubnetPrefix}.",
-                            x.S,
-                            x.N
+                        Sized(
+                            ix,
+                            x,
+                            x.Mode!.MinPrefix!.Value,
+                            $"{x.S.Name} es /{ix.Prefix(x.S)!.Value.Prefix} y {x.N.Name} necesita al menos /{x.Mode.MinPrefix}."
                         )
                     )
-        );
+        )
+        {
+            Reviewed = NetworkReview,
+        };
         yield return new Rule(
             "NET-007",
             "Delegación de subnets",
             Severity.High,
             Fiabilidad,
             "network",
-            "Delega la subnet en el proveedor del servicio.",
+            "Delega la subnet en el proveedor del servicio, o quita la delegación si el servicio no la admite.",
             L + "virtual-network/subnet-delegation-overview",
             ix =>
                 Placed(ix)
-                    .Where(x => ix.Def(x.N)?.Delegation is not null)
+                    .Where(x => x.Mode is { Delegation: not null } or { ForbidsDelegation: true })
                     .Select(x =>
-                        Prop(
-                            ix,
-                            x.S,
-                            "delegation",
-                            d => d.Equals(ix.Def(x.N)!.Delegation, StringComparison.OrdinalIgnoreCase),
-                            $"debe delegarse en {ix.Def(x.N)!.Delegation} para {x.N.Name}.",
-                            ix.Def(x.N)!.Delegation
-                        )
+                        x.Mode!.Delegation is { } wanted
+                            ? Prop(
+                                ix,
+                                x.S,
+                                "delegation",
+                                d => d.Equals(wanted, StringComparison.OrdinalIgnoreCase),
+                                $"debe delegarse en {wanted} para {x.N.Name}.",
+                                wanted
+                            )
+                            : When(
+                                string.IsNullOrWhiteSpace(x.S.Get("delegation")),
+                                $"{x.S.Name} está delegada en {x.S.Get("delegation")} y {x.N.Name} exige una subnet sin delegar.",
+                                x.S,
+                                x.N
+                            )
                     )
-        );
+        )
+        {
+            Reviewed = NetworkReview,
+        };
         yield return new Rule(
             "NET-008",
             "Subnets dedicadas sin otros recursos",
             Severity.High,
             Fiabilidad,
             "network",
-            "Mueve los demás recursos a otra subnet.",
+            "Mueve los demás recursos a otra subnet. Los private endpoints van en una propia.",
             L + "virtual-network/virtual-network-for-azure-services",
             ix =>
-                ix.Of("subnet")
-                    .Select(s => (S: s, K: ix.Children(s).ToList()))
-                    .Where(x => x.K.Any(k => ix.Def(k) is { } d && (d.SubnetName is not null || d.Id == "applicationGateway" || d.Delegation is not null)))
+                Placed(ix)
+                    .GroupBy(x => x.S)
+                    // Un agente usa la red de su cuenta: cuentan como un solo ocupante.
+                    .Select(g => (S: g.Key, All: g.ToList(), By: g.DistinctBy(x => ix.Host(x.N)).ToList()))
+                    .Where(x => x.All.Any(o => o.Mode is { Sharing: not SubnetSharing.Any }))
                     .Select(x =>
-                        When(
-                            x.K.Select(k => k.Service).Distinct().Count() == 1 || x.K.All(k => k.Service is "vpnGateway" or "expressRouteGateway"),
-                            $"{x.S.Name} mezcla servicios que exigen una subnet dedicada: {string.Join(", ", x.K.Select(k => k.Name))}.",
-                            [x.S, .. x.K]
-                        )
-                    )
-        );
+                    {
+                        var bad = x.By.Where(o => x.By.Any(other => ix.Host(other.N) != ix.Host(o.N) && !Shares(o, other))).ToList();
+                        var check = When(
+                            bad.Count == 0,
+                            $"{x.S.Name} debe ser exclusiva de {string.Join(", ", bad.Select(b => b.N.Name))} y contiene: {string.Join(", ", x.By.Select(k => k.N.Name))}.",
+                            [x.S, .. x.All.Select(o => o.N)]
+                        );
+                        return check with { Elements = [.. check.Elements, .. x.All.Select(o => o.Link?.Id).OfType<string>()] };
+                    })
+        )
+        {
+            Reviewed = NetworkReview,
+        };
         yield return new Rule(
             "NET-009",
             "Private endpoints con destino",
@@ -656,6 +678,194 @@ public static partial class BuiltInRules
                         )
                     )
         );
+        yield return new Rule(
+            "NET-037",
+            "Integración con VNet admitida por el plan",
+            Severity.Critical,
+            Fiabilidad,
+            "network",
+            "Cambia a un plan que la admita o quita la integración.",
+            L + "virtual-network/virtual-network-for-azure-services",
+            ix => Placed(ix).Where(x => x.Kind == NetKind.Integration).Select(x => Admits(x.N, x.Kind, x.S, x.Link))
+        )
+        {
+            Reviewed = NetworkReview,
+        };
+        yield return new Rule(
+            "NET-038",
+            "Inyección en subnet admitida por el plan",
+            Severity.Critical,
+            Fiabilidad,
+            "network",
+            "Cambia a un plan que la admita o saca el servicio de la subnet y usa integración y private endpoint.",
+            L + "virtual-network/virtual-network-for-azure-services",
+            ix => Placed(ix).Where(x => x.Kind == NetKind.Injection && ix.Def(x.N)?.Placement == Placement.Paas).Select(x => Admits(x.N, x.Kind, x.S, null))
+        )
+        {
+            Reviewed = NetworkReview,
+        };
+        yield return new Rule(
+            "NET-039",
+            "Private endpoint admitido por el plan del destino",
+            Severity.Critical,
+            Fiabilidad,
+            "network",
+            "Cambia el destino a un plan compatible con Private Link.",
+            L + "private-link/availability",
+            ix =>
+                ix.Arch.Links.Where(l => l.Kind == LinkKind.PrivateEndpoint)
+                    .Select(l => (L: l, A: ix.Node(l.From), B: ix.Node(l.To)))
+                    .Where(x => x.A is not null && x.B is not null)
+                    .Select(x => x.A!.Service == "privateEndpoint" ? (x.L, Pe: x.A, To: x.B!) : (x.L, Pe: x.B!, To: x.A))
+                    .Where(x => x.Pe.Service == "privateEndpoint" && NetworkProfiles.Of(x.To.Service, NetKind.PrivateEndpoint).Any())
+                    .Select(x => Admits(x.To, NetKind.PrivateEndpoint, x.Pe, x.L))
+        )
+        {
+            Reviewed = NetworkReview,
+        };
+        yield return new Rule(
+            "NET-040",
+            "Modos de red compatibles",
+            Severity.Critical,
+            Fiabilidad,
+            "network",
+            "Elige un solo modo: dentro de la subnet, o fuera de ella con integración y private endpoint.",
+            L + "postgresql/network/concepts-networking-private-link",
+            ix =>
+                Placed(ix)
+                    .Where(x => x.Kind == NetKind.Injection && x.Mode is not null && ix.Def(x.N)?.Placement == Placement.Paas)
+                    .Select(x =>
+                    {
+                        var pes = x.Mode!.ExcludesPrivateEndpoint ? ix.PrivateEndpointsOf(x.N).ToList() : [];
+                        var links = ix.LinksOf(x.N, LinkKind.VnetIntegration)
+                            .Concat(pes.Count > 0 ? ix.LinksOf(x.N, LinkKind.PrivateEndpoint) : [])
+                            .Select(l => l.Id)
+                            .ToList();
+                        return new Check(
+                            links.Count == 0 ? RuleStatus.Pass : RuleStatus.Fail,
+                            [x.N.Id, .. pes.Select(p => p.Id), .. links],
+                            links.Count == 0 ? ""
+                                : pes.Count > 0 ? $"{x.N.Name} está dentro de {x.S.Name} y en ese modo no admite private endpoints."
+                                : $"{x.N.Name} ya está dentro de {x.S.Name}: no puede además integrarse con una VNet."
+                        );
+                    })
+        )
+        {
+            Reviewed = NetworkReview,
+        };
+        yield return new Rule(
+            "NET-041",
+            "Servicio y VNet en la misma región",
+            Severity.Critical,
+            Fiabilidad,
+            "network",
+            "Usa una VNet de la región del servicio y conéctala con las demás por peering.",
+            L + "app-service/overview-vnet-integration",
+            ix =>
+                Placed(ix)
+                    // Lo que está dentro hereda la región de la VNet, salvo que declare otra.
+                    .Where(x => x.Kind == NetKind.Integration || x.N.Get("region") is not null)
+                    .Select(x =>
+                    {
+                        var (mine, net) = (ix.Region(x.N), ix.Region(x.S));
+                        return new Check(
+                            mine is null || net is null ? RuleStatus.Unknown
+                                : mine == net ? RuleStatus.Pass
+                                : RuleStatus.Fail,
+                            Ids(x.N, x.S, x.Link),
+                            mine is null || net is null ? $"{x.N.Name}: falta la región de {(mine is null ? x.N.Name : ix.Vnet(x.S)?.Name ?? x.S.Name)}."
+                                : mine == net ? ""
+                                : $"{x.N.Name} está en {mine} y {ix.Vnet(x.S)?.Name ?? x.S.Name} en {net}: deben estar en la misma región.",
+                            null,
+                            mine is null || net is null ? "region" : null
+                        );
+                    })
+        )
+        {
+            Reviewed = NetworkReview,
+        };
+        yield return new Rule(
+            "NET-042",
+            "Una integración con VNet por servicio",
+            Severity.High,
+            Fiabilidad,
+            "network",
+            "Deja una sola subnet de integración y llega al resto de redes por peering.",
+            L + "app-service/overview-vnet-integration",
+            ix =>
+                Placed(ix)
+                    // Azure Batch asigna una subnet a cada pool.
+                    .Where(x => x.Kind == NetKind.Integration && x.N.Service != "batch")
+                    .GroupBy(x => x.N)
+                    .Select(g =>
+                        (
+                            N: g.Key,
+                            L: g.ToList(),
+                            Max: g.Key.Service is var s && NetworkProfiles.Of(s, NetKind.Integration).ToList() is { Count: > 0 } m ? m.Max(k => k.Subnets) : 1
+                        )
+                    )
+                    .Select(x => new Check(
+                        x.L.Count <= x.Max ? RuleStatus.Pass : RuleStatus.Fail,
+                        [x.N.Id, .. x.L.Select(k => k.Link!.Id)],
+                        x.L.Count <= x.Max ? "" : $"{x.N.Name} se integra con {x.L.Count} subnets y admite {x.Max}."
+                    ))
+        )
+        {
+            Reviewed = NetworkReview,
+        };
+        yield return new Rule(
+            "NET-043",
+            "Tamaño recomendado de subnet",
+            Severity.Medium,
+            Fiabilidad,
+            "network",
+            "Usa el tamaño que recomienda Microsoft para que el servicio pueda escalar y actualizarse.",
+            L + "virtual-network/virtual-network-vnet-plan-design-arm",
+            ix =>
+                Placed(ix)
+                    .Where(x => x.Mode?.RecommendedPrefix is not null && ix.Prefix(x.S) is not null)
+                    .Select(x =>
+                        Sized(
+                            ix,
+                            x,
+                            x.Mode!.RecommendedPrefix!.Value,
+                            $"{x.S.Name} es /{ix.Prefix(x.S)!.Value.Prefix} y Microsoft recomienda /{x.Mode.RecommendedPrefix} para {x.N.Name}."
+                        )
+                    )
+        )
+        {
+            Reviewed = NetworkReview,
+        };
+        yield return new Rule(
+            "NET-044",
+            "Conexiones entre extremos válidos",
+            Severity.High,
+            Fiabilidad,
+            "network",
+            "Borra la conexión y dibújala entre los elementos correctos.",
+            L + "virtual-network/virtual-networks-overview",
+            ix =>
+                ix.Arch.Links.Where(l => ix.Node(l.From) is not null && ix.Node(l.To) is not null)
+                    .Select(l =>
+                    {
+                        var (from, to) = (ix.Node(l.From)!, ix.Node(l.To)!);
+                        var error = LinkRules.Error(l.Kind, from, to);
+                        // En estas, el sentido en que se dibuje no cambia el significado.
+                        if (l.Kind is LinkKind.Peering or LinkKind.VnetIntegration or LinkKind.PrivateEndpoint or LinkKind.Association)
+                            error =
+                                error is null ? null
+                                : LinkRules.Error(l.Kind, to, from) is null ? null
+                                : error;
+                        return new Check(
+                            error is null ? RuleStatus.Pass : RuleStatus.Fail,
+                            [l.Id, l.From, l.To],
+                            error is null ? "" : $"{from.Name} -> {to.Name}: «{ServiceCatalog.Links[l.Kind].Label}» {error}"
+                        );
+                    })
+        )
+        {
+            Reviewed = NetworkReview,
+        };
     }
 
     private static Check Syntax(Node n, List<string> errors) => When(errors.Count == 0, $"{n.Name}: no se entiende «{errors.FirstOrDefault()}».", n);
@@ -670,10 +880,61 @@ public static partial class BuiltInRules
             || r.Source.Equals("Internet", StringComparison.OrdinalIgnoreCase)
         );
 
-    /// <summary>Servicios y la subnet que ocupan, por contención o por integración.</summary>
-    private static IEnumerable<(Node N, Node S)> Placed(ArchIndex ix) =>
-        ix
-            .Arch.Nodes.Where(n => n.Service != "subnet")
-            .Select(n => (N: n, S: ix.Subnet(n) ?? ix.Linked(n, LinkKind.VnetIntegration, "subnet").FirstOrDefault()))
-            .Where(x => x.S is not null)!;
+    private static readonly DateOnly NetworkReview = new(2026, 12, 30);
+
+    /// <summary>Un recurso en una subnet. Link es la integración; sin ella, está dentro. Mode falta si el plan no lo admite o no se conoce.</summary>
+    private sealed record Occupant(Node N, Node S, NetKind Kind, Link? Link, NetMode? Mode);
+
+    /// <summary>Servicios y las subnets que ocupan, por contención o por integración.</summary>
+    private static IEnumerable<Occupant> Placed(ArchIndex ix)
+    {
+        foreach (var n in ix.Arch.Nodes.Where(n => n.Service != "subnet"))
+        {
+            // Lo que se ejecuta dentro de una plataforma usa la red de esta.
+            if (ix.Host(n) == n && ix.Subnet(n) is { } own)
+                yield return new(n, own, NetKind.Injection, null, NetworkSupport.Resolve(n, NetKind.Injection).Mode);
+            foreach (var l in ix.LinksOf(n, LinkKind.VnetIntegration))
+                if (ix.Node(l.From == n.Id ? l.To : l.From) is { Service: "subnet" } s)
+                    yield return new(n, s, NetKind.Integration, l, NetworkSupport.Resolve(n, NetKind.Integration).Mode);
+        }
+    }
+
+    /// <summary>¿Acepta el primero a este vecino en su subnet?</summary>
+    private static bool Shares(Occupant one, Occupant other)
+    {
+        // Sin requisitos conocidos del vecino PaaS no se puede afirmar un conflicto: su plan ya se señala aparte.
+        var unknown = other.Mode is null && NetworkSupport.Resolve(other.N, other.Kind).State != NetState.Supported;
+        return one.Mode?.Sharing switch
+        {
+            SubnetSharing.OneInstance => false,
+            SubnetSharing.SameService => unknown || Key(one) == Key(other),
+            _ => true,
+        };
+        static string Key(Occupant p) => ServiceCatalog.Find(p.N.Service)?.SubnetName ?? p.Mode?.Delegation ?? p.N.Service;
+    }
+
+    private static Check Sized(ArchIndex ix, Occupant x, int max, string bad)
+    {
+        var ok = ix.Prefix(x.S)!.Value.Prefix <= max;
+        return new(ok ? RuleStatus.Pass : RuleStatus.Fail, Ids(x.S, x.N, x.Link), ok ? "" : bad);
+    }
+
+    private static Check Admits(Node n, NetKind kind, Node other, Link? link)
+    {
+        var a = NetworkSupport.Resolve(n, kind);
+        return new(
+            a.State switch
+            {
+                NetState.Supported => RuleStatus.Pass,
+                NetState.Unsupported => RuleStatus.Fail,
+                _ => RuleStatus.Unknown,
+            },
+            Ids(n, other, link),
+            NetworkSupport.Explain(n, kind, a),
+            null,
+            a.State == NetState.Unknown ? "sku" : null
+        );
+    }
+
+    private static string[] Ids(Node a, Node b, Link? l) => l is null ? [a.Id, b.Id] : [a.Id, b.Id, l.Id];
 }

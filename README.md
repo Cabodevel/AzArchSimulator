@@ -69,7 +69,8 @@ En Windows, las dos versiones comparten los proyectos, guardados en `%LOCALAPPDA
 1. Elige una de las plantillas de la pantalla inicial, por ejemplo «Web zonal con PaaS privado».
 2. Pulsa **Trazar tráfico** y elige origen y destino. Desmarca «Comprobar identidad» para ver solo la red.
 3. Abre **Validación** para ver los gaps. Cada uno explica qué hacer y enlaza la documentación.
-4. Cambia algo, como permitir el acceso público de la base de datos, y observa el veredicto.
+4. Abre **Red** para ver el estado de cada conexión y el patrón de red que recomienda Microsoft para cada servicio. «Ver propuesta» enseña los cambios antes de aplicarlos.
+5. Cambia algo, como permitir el acceso público de la base de datos, y observa el veredicto.
 
 ### Editar
 
@@ -78,7 +79,10 @@ En Windows, las dos versiones comparten los proyectos, guardados en `%LOCALAPPDA
 | Colocar un servicio | Elígelo en la paleta y haz clic en el lienzo. Arrástralo dentro o fuera de una VNet o subnet. |
 | Conectar | Selecciona un icono y arrastra su punto lateral hasta otro. Desde un contenedor, arrastra con Mayús. |
 | Ver qué ejecuta AKS o Container Apps | Suelta un pod o una container app encima, o usa «Añadir» en «Propiedades». Vacíos, se pueden mostrar como icono. |
-| Cambiar el tamaño | Arrastra la esquina inferior derecha del elemento seleccionado. |
+| Cambiar el tamaño | Arrastra la esquina inferior derecha del elemento seleccionado. «Usar este tamaño en todos los iconos» los iguala. |
+| Limpiar las líneas | «Líneas limpias», bajo el lienzo: van en ángulos rectos y rodean los iconos. Las que hayas trazado a mano no cambian. |
+| Seleccionar varios | `Ctrl`+clic, o arrastra con `Ctrl` para dibujar un recuadro. En «Propiedades» puedes alinearlos, repartirlos e igualar su tamaño. |
+| Alinear al mover | Al arrastrar, un elemento encaja con los que tiene cerca. «Cuadrícula» la muestra y ajusta a ella. Con `Alt` no se ajusta. |
 | Modificar una línea | Selecciónala y arrastra sus extremos o los puntos pequeños para curvarla. Doble clic quita una curva. |
 | Dar formato al texto | En «Propiedades», para iconos, contenedores y líneas. Puedes copiarlo a todos los de su clase. |
 | Anotar | Primer grupo de la paleta. Doble clic para escribir. La punta de un globo o flecha sigue al icono donde la sueltes. |
@@ -87,6 +91,8 @@ En Windows, las dos versiones comparten los proyectos, guardados en `%LOCALAPPDA
 | Exportar | Imagen PNG, código Bicep o Terraform, o archivo JSON del proyecto. |
 
 Atajos sobre el lienzo: `Ctrl+Z` deshace, `Ctrl+Y` rehace, `Ctrl+C` y `Ctrl+V` copian y pegan un elemento con su contenido, `Ctrl+D` duplica una anotación, `Supr` elimina, las flechas mueven y `Esc` cancela.
+
+Al seleccionar un elemento, las líneas que no son suyas se atenúan.
 
 Un trazo discontinuo en un servicio significa que falta un dato, y un dato sin declarar nunca cuenta como correcto.
 

@@ -174,7 +174,6 @@ public static class ServiceCatalog
             Icon = "10084",
             Parents = ["subnet", "virtualHub"],
             SubnetName = "AzureFirewallSubnet",
-            MinSubnetPrefix = 26,
             Props =
             [
                 E("sku", "SKU", "Basic", "Standard", "Premium"),
@@ -192,7 +191,6 @@ public static class ServiceCatalog
         {
             Icon = "10076",
             Parents = ["subnet"],
-            MinSubnetPrefix = 26,
             IsL7Proxy = true,
             Ports = [("Tcp", 443), ("Tcp", 80)],
             Props =
@@ -235,7 +233,6 @@ public static class ServiceCatalog
             Icon = "02422",
             Parents = ["subnet"],
             SubnetName = "AzureBastionSubnet",
-            MinSubnetPrefix = 26,
             Ports = [("Tcp", 443)],
             Props = [E("sku", "SKU", "Basic", "Standard", "Premium"), Zr, PublicIp, Ip],
             LearnUrl = L + "bastion/bastion-overview",
@@ -245,7 +242,6 @@ public static class ServiceCatalog
             Icon = "10063",
             Parents = ["subnet", "virtualHub"],
             SubnetName = "GatewaySubnet",
-            MinSubnetPrefix = 27,
             Props = [T("sku", "SKU", "Ejemplo: VpnGw2AZ"), Zr, B("activeActive", "Activo-activo"), Ip],
             LearnUrl = L + "vpn-gateway/vpn-gateway-about-vpngateways",
         },
@@ -254,7 +250,6 @@ public static class ServiceCatalog
             Icon = "10079",
             Parents = ["subnet", "virtualHub"],
             SubnetName = "GatewaySubnet",
-            MinSubnetPrefix = 27,
             Props = [T("sku", "SKU", "Ejemplo: ErGw1AZ"), Zr, I("circuits", "Circuitos en ubicaciones distintas"), Ip],
             LearnUrl = L + "expressroute/expressroute-about-virtual-network-gateways",
         },
@@ -274,8 +269,6 @@ public static class ServiceCatalog
         {
             Icon = "02882",
             Parents = ["subnet"],
-            MinSubnetPrefix = 28,
-            Delegation = "Microsoft.Network/dnsResolvers",
             Ports = [("Udp", 53), ("Tcp", 53)],
             Props = [Ip],
             LearnUrl = L + "dns/dns-private-resolver-overview",
@@ -396,9 +389,6 @@ public static class ServiceCatalog
         new("appService", "App Service", Computo, Paas)
         {
             Icon = "10035",
-            CanIntegrate = true,
-            Delegation = "Microsoft.Web/serverFarms",
-            MinSubnetPrefix = 28,
             Ports = [("Tcp", 443)],
             PrivateDnsZones = ["privatelink.azurewebsites.net"],
             PublicSuffix = "azurewebsites.net",
@@ -424,9 +414,6 @@ public static class ServiceCatalog
         new("functionApp", "Azure Functions", Computo, Paas)
         {
             Icon = "10029",
-            CanIntegrate = true,
-            Delegation = "Microsoft.App/environments",
-            MinSubnetPrefix = 27,
             Ports = [("Tcp", 443)],
             PrivateDnsZones = ["privatelink.azurewebsites.net"],
             PublicSuffix = "azurewebsites.net",
@@ -460,10 +447,6 @@ public static class ServiceCatalog
             IsContainer = true,
             IsHost = true,
             Expandable = true,
-            CanInject = true,
-            CanIntegrate = true,
-            Delegation = "Microsoft.App/environments",
-            MinSubnetPrefix = 27,
             Ports = [("Tcp", 443), ("Tcp", 80)],
             PrivateDnsZones = ["privatelink.{region}.azurecontainerapps.io"],
             PublicSuffix = "azurecontainerapps.io",
@@ -500,8 +483,6 @@ public static class ServiceCatalog
         new("containerInstance", "Container Instances", Computo, Paas)
         {
             Icon = "10104",
-            CanInject = true,
-            Delegation = "Microsoft.ContainerInstance/containerGroups",
             PublicSuffix = "azurecontainer.io",
             Props = [Os, Ports, PublicIp, Ip, Mi, Secrets, B("healthCheck", "Sondas de estado")],
             LearnUrl = L + "container-instances/container-instances-overview",
@@ -509,7 +490,6 @@ public static class ServiceCatalog
         new("batch", "Azure Batch", Computo, Paas)
         {
             Icon = "10031",
-            CanIntegrate = true,
             Ports = [("Tcp", 443)],
             PrivateDnsZones = ["privatelink.batch.azure.com"],
             PublicSuffix = "batch.azure.com",
@@ -575,8 +555,6 @@ public static class ServiceCatalog
         {
             Icon = "10136",
             Parents = ["subnet"],
-            Delegation = "Microsoft.Sql/managedInstances",
-            MinSubnetPrefix = 27,
             Ports = [("Tcp", 1433)],
             PublicSuffix = "database.windows.net",
             ServiceTag = "SqlManagement",
@@ -603,9 +581,6 @@ public static class ServiceCatalog
         new("postgres", "PostgreSQL flexible server", Datos, Paas)
         {
             Icon = "10131",
-            CanInject = true,
-            Delegation = "Microsoft.DBforPostgreSQL/flexibleServers",
-            MinSubnetPrefix = 28,
             Ports = [("Tcp", 5432), ("Tcp", 6432)],
             PrivateDnsZones = ["privatelink.postgres.database.azure.com"],
             PublicSuffix = "postgres.database.azure.com",
@@ -616,9 +591,6 @@ public static class ServiceCatalog
         new("mysql", "MySQL flexible server", Datos, Paas)
         {
             Icon = "10122",
-            CanInject = true,
-            Delegation = "Microsoft.DBforMySQL/flexibleServers",
-            MinSubnetPrefix = 29,
             Ports = [("Tcp", 3306)],
             PrivateDnsZones = ["privatelink.mysql.database.azure.com"],
             PublicSuffix = "mysql.database.azure.com",
@@ -697,8 +669,6 @@ public static class ServiceCatalog
         {
             Icon = "10096",
             Parents = ["subnet"],
-            Delegation = "Microsoft.Netapp/volumes",
-            MinSubnetPrefix = 28,
             Ports = [("Tcp", 2049), ("Tcp", 445)],
             Props =
             [
@@ -716,9 +686,6 @@ public static class ServiceCatalog
         new("databricks", "Azure Databricks", Analitica, Paas)
         {
             Icon = "10787",
-            CanIntegrate = true,
-            Delegation = "Microsoft.Databricks/workspaces",
-            MinSubnetPrefix = 26,
             Ports = [("Tcp", 443)],
             PrivateDnsZones = ["privatelink.azuredatabricks.net"],
             PublicSuffix = "azuredatabricks.net",
@@ -770,8 +737,6 @@ public static class ServiceCatalog
         new("apim", "API Management", Integracion, Paas)
         {
             Icon = "10042",
-            CanInject = true,
-            CanIntegrate = true,
             IsL7Proxy = true,
             Ports = [("Tcp", 443)],
             PrivateDnsZones = ["privatelink.azure-api.net"],
@@ -829,9 +794,6 @@ public static class ServiceCatalog
         new("logicApp", "Logic Apps", Integracion, Paas)
         {
             Icon = "02631",
-            CanIntegrate = true,
-            Delegation = "Microsoft.Web/serverFarms",
-            MinSubnetPrefix = 28,
             Ports = [("Tcp", 443)],
             PrivateDnsZones = ["privatelink.azurewebsites.net"],
             PublicSuffix = "azurewebsites.net",
@@ -898,9 +860,6 @@ public static class ServiceCatalog
             Icon = "035746832",
             IsContainer = true,
             IsHost = true,
-            CanIntegrate = true,
-            Delegation = "Microsoft.App/environments",
-            MinSubnetPrefix = 27,
             Ports = [("Tcp", 443)],
             PrivateDnsZones = ["privatelink.services.ai.azure.com", "privatelink.openai.azure.com", "privatelink.cognitiveservices.azure.com"],
             PublicSuffix = "services.ai.azure.com",
@@ -945,10 +904,7 @@ public static class ServiceCatalog
         new("agentService", "Agente de Foundry", Category.IA, None)
         {
             Icon = "038470523",
-            CanIntegrate = true,
             Parents = ["foundryAccount"],
-            Delegation = "Microsoft.App/environments",
-            MinSubnetPrefix = 27,
             Ports = [("Tcp", 443)],
             Props =
             [
@@ -998,8 +954,6 @@ public static class ServiceCatalog
         new("mcpServer", "Servidor MCP", Category.IA, Paas)
         {
             Icon = "036509374",
-            CanInject = true,
-            CanIntegrate = true,
             Ports = [("Tcp", 443)],
             Props =
             [
@@ -1018,8 +972,6 @@ public static class ServiceCatalog
         new("aiGateway", "AI Gateway (APIM)", Category.IA, Paas)
         {
             Icon = "037838045",
-            CanInject = true,
-            CanIntegrate = true,
             IsL7Proxy = true,
             Ports = [("Tcp", 443)],
             PrivateDnsZones = ["privatelink.azure-api.net"],

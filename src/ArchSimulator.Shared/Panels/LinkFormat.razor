@@ -2,7 +2,7 @@
     <legend>Trazado de la línea</legend>
     <div class="field"><label for="lf-shape">Forma</label>
         <select id="lf-shape" value="@R.Shape.ToString()" @onchange="e => Set(R with { Shape = Enum.Parse<LinkShape>(e.Value!.ToString()!) })">
-            <option value="Curve">Curva</option><option value="Straight">Recta</option><option value="Elbow">Ángulos rectos</option>
+            <option value="Curve">@(State.Arch.CleanLines ? "Limpia (rodea los iconos)" : "Curva")</option><option value="Straight">Recta</option><option value="Elbow">Ángulos rectos</option>
         </select></div>
     <div class="field-row">
         <div class="field"><label for="lf-start">Sale por</label>@Side("lf-start", R.Start, a => R with { Start = a })</div>

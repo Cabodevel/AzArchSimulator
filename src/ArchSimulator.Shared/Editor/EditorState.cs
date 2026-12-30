@@ -10,6 +10,7 @@ public enum SidePanel
 {
     Properties,
     Validation,
+    Network,
     Assistant,
     Rules,
 }
@@ -24,7 +25,17 @@ public sealed partial class EditorState
     private string _saved = "";
 
     public Architecture Arch { get; private set; } = new();
-    public string? SelectedId { get; private set; }
+
+    /// <summary>Elemento principal de la selección: el que muestran los paneles.</summary>
+    public string? SelectedId
+    {
+        get;
+        private set
+        {
+            field = value;
+            _also.Clear();
+        }
+    }
     public Report Report { get; private set; }
     public List<TraceResult> Trace { get; private set; } = [];
     public ApplyResult? Preview { get; private set; }
@@ -249,6 +260,11 @@ public sealed partial class EditorState
                 W = w,
                 H = h,
             };
+            if (Grid)
+            {
+                var by = Alignment.ToGrid(node);
+                (node.X, node.Y) = (node.X + by.X, node.Y + by.Y);
+            }
             a.Nodes.Add(node);
             if (a.Find(parent) is { Open: false } host && Geometry.Expandable(host))
                 Geometry.PutInside(a, host, node);
@@ -317,8 +333,13 @@ public sealed partial class EditorState
     {
         if (SelectedId is not { } id || Preview is not null)
             return;
+        var ids = Selection;
         SelectedId = null;
-        Mutate(a => a.Remove(id));
+        Mutate(a =>
+        {
+            foreach (var x in ids.DefaultIfEmpty(id))
+                a.Remove(x);
+        });
     }
 
     public void SetProp(string elementId, string key, string? value) =>

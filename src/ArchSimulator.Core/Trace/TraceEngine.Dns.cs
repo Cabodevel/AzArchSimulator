@@ -44,6 +44,8 @@ public sealed partial class TraceEngine
             return ResolveLinkService(src, dst, out ip, out pe);
         if (ix.Subnet(dst) is { } ds)
         {
+            if (!Admits("Destino", dst, NetKind.Injection, ds))
+                return false;
             if (src.Origin is Origin.Internet or Origin.AzurePublic)
             {
                 if (!_published && dst.Get("publicIp") is null && def.Prop("publicIp") is not null)

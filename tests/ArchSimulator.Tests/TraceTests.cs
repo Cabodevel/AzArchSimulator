@@ -311,7 +311,7 @@ public class TraceTests
             .Node("sn", "subnet", "v", null, "prefix=10.0.1.0/24")
             .Node("vm", "vm", "sn")
             .Node("pe", "privateEndpoint", "sn")
-            .Node("s", "staticWebApp", null, null, "publicNetworkAccess=disabled")
+            .Node("s", "staticWebApp", null, null, "publicNetworkAccess=disabled", "sku=Standard")
             .Node("z", "privateDnsZone", null, null, "zoneName=privatelink.5.azurestaticapps.net")
             .Link(PrivateEndpoint, "pe", "s")
             .Link(DnsLink, "z", "v")

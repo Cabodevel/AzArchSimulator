@@ -1,3 +1,4 @@
+using ArchSimulator.Core.Catalog;
 using ArchSimulator.Core.Model;
 using static ArchSimulator.Core.Iac.V;
 
@@ -140,13 +141,23 @@ internal static partial class Emitters
     private static Node? OptionalSubnet(IacContext c, Node n)
     {
         if (c.Ix.Subnet(n) is { } own && c.Has(own))
-            return own;
+            return Admitted(NetKind.Injection) ? own : null;
         if (c.Ix.LinksOf(n, LinkKind.VnetIntegration).FirstOrDefault() is { } l && c.Ix.Node(l.To) is { } s && c.Has(s))
         {
             c.Done(l);
-            return s;
+            return Admitted(NetKind.Integration) ? s : null;
         }
         return null;
+
+        // Un plan sin declarar no impide exportar: ya queda pendiente como parámetro.
+        bool Admitted(NetKind kind)
+        {
+            var a = NetworkSupport.Resolve(n, kind);
+            if (a.State != NetState.Unsupported)
+                return true;
+            c.Partial(n, NetworkSupport.Explain(n, kind, a));
+            return false;
+        }
     }
 
     private static string? Pick(string? value, params (string From, string To)[] map) => map.FirstOrDefault(m => m.From == value).To;
