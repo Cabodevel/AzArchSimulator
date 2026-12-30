@@ -23,6 +23,17 @@ public static partial class BuiltInRules
 
     private static Check When(bool ok, string bad, params Node[] n) => ok ? Ok(n) : Bad(bad, n);
 
+    private static Rule Requirement(string id, string title, RequirementKind kind, Pillar pillar, string remediation, string url) =>
+        new(id, title, Severity.Critical, pillar, "network", remediation, L + url, ix =>
+        {
+            var engine = new TraceEngine(ix);
+            // El requisito va primero: una excepción vale para él, no para todos los del mismo origen.
+            return ix
+                .Arch.Requirements.Where(r => r.Kind == kind)
+                .Select(r => (r, c: engine.Check(r)))
+                .Select(x => new Check(x.c.Status, [x.r.Id, x.r.From, x.r.To], x.c.Message, null, x.c.Missing));
+        });
+
     /// <summary>Comprueba una propiedad: ausente es desconocido.</summary>
     private static Check Prop(ArchIndex ix, Node n, string key, Func<string, bool> ok, string bad, string? fix = null)
     {

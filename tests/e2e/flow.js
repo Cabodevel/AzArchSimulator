@@ -423,6 +423,35 @@ async (page) => {
     await page.screenshot({ path: shots + '-grande.png' });
   }
 
+  // Requisitos de tráfico
+  {
+    const reqs = page.locator('[data-requirement]'), first = reqs.first();
+    await bar('Nueva').click(); await settle(); await page.locator('.template', { hasText: 'Web zonal' }).click(); await settle(); await tab('Red');
+    await page.getByRole('button', { name: 'Exigirlo' }).click(); await settle();
+    ok('aislar los datos de Internet se cumple', await reqs.count() === 1 && (await first.innerText()).includes('Cumple') && await chip() === 'Apta', await chip());
+    ok('la sugerencia desaparece', await page.getByRole('button', { name: 'Exigirlo' }).count() === 0);
+    const sql = await page.evaluate(() => [...document.querySelectorAll('.node')].find(e => e.textContent.includes('sql') && !/pe-|dns/.test(e.textContent))?.dataset.id);
+    await clickNode(sql); await tab('Propiedades'); await page.getByLabel('Acceso público', { exact: true }).selectOption('enabled'); await settle(); await tab('Red');
+    ok('abrir la base de datos incumple el requisito', (await first.innerText()).includes('Falla') && await chip() === 'No apta', await first.innerText());
+    await first.locator('summary').click(); await first.getByRole('button', { name: 'Ver traza' }).click(); await settle();
+    ok('su traza enseña que llega', await page.locator('.trace-result').innerText() === 'El paquete llega.' && (await page.locator('.trace-require').innerText()).includes('no debe llegar') && await page.locator('.trace-result.blocked').count() === 1, await page.locator('.trace').innerText());
+    await page.screenshot({ path: shots + '-requisitos.png' });
+    await bar('Deshacer').click(); await settle();
+    ok('al deshacer se vuelve a cumplir', (await first.innerText()).includes('Cumple') && await page.locator('.trace-result').innerText() === 'El paquete no llega.', await first.innerText());
+    const app = await page.evaluate(() => [...document.querySelector('#rq-to').options].find(o => /^app/.test(o.textContent))?.value);
+    const net = await page.evaluate(() => [...document.querySelector('#rq-from').options].find(o => o.textContent === 'Usuarios')?.value);
+    await page.locator('.add-requirement > summary').click(); await page.locator('#rq-from').selectOption(net); await page.locator('#rq-to').selectOption(app);
+    await page.locator('.add-requirement').getByRole('button', { name: 'Añadir' }).click(); await settle();
+    ok('llegar por Front Door también cuenta', await reqs.count() === 2 && (await reqs.nth(1).innerText()).includes('Falla'), await reqs.last().innerText());
+    await page.screenshot({ path: shots + '-requisitos-panel.png' });
+    await reqs.nth(1).locator('summary').click(); await reqs.nth(1).getByRole('button', { name: 'Quitar requisito' }).click(); await settle();
+    ok('quitar un requisito', await reqs.count() === 1 && await chip() === 'Apta', await chip());
+    await page.locator('.trace-form select').first().selectOption(net); await page.locator('.trace-form select').nth(1).selectOption(app); await settle();
+    await page.getByRole('button', { name: 'Exigir que llegue' }).click(); await settle();
+    ok('exigir desde una traza', await reqs.count() === 2 && (await reqs.nth(1).innerText()).includes('Debe llegar') && (await page.locator('.trace-require').innerText()).includes('debe llegar'), await reqs.last().innerText());
+    await page.getByRole('button', { name: 'Cerrar traza' }).click(); await settle();
+  }
+
   // No perder trabajo: borrador, recuperación y Ctrl+S
   {
     const state = () => page.locator('.save-state').innerText(), title = () => page.locator('.bar h1').innerText();

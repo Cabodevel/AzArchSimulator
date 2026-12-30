@@ -273,6 +273,24 @@ public class RuleTests
         yield return B().Node("kv", "keyVault").Node("a", "appService", null, null, "secrets=keyVault").Arch; // SEC-011
         yield return B().Node("k", "aks").Node("p", "pod", "k").Arch; // NET-031
         yield return B().Node("p", "pod").Arch;
+        foreach (var access in new[] { "enabled", "disabled" })
+        {
+            var req = B()
+                .Node("i", "internet")
+                .Node("q", "sqlDatabase", null, null, "publicNetworkAccess=" + access, "localAuth=enabled")
+                .Link(LinkKind.Traffic, "i", "q", "auth=password")
+                .Arch;
+            foreach (var kind in Enum.GetValues<RequirementKind>())
+                req.Requirements.Add(
+                    new()
+                    {
+                        Kind = kind,
+                        From = "i",
+                        To = "q",
+                    }
+                );
+            yield return req; // REQ-001, 002
+        }
         foreach (var sku in new[] { "PremiumV2", "Basic" })
         {
             yield return B()

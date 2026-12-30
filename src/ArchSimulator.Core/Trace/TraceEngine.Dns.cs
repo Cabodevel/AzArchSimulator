@@ -37,6 +37,7 @@ public sealed partial class TraceEngine
                     : "Elige un recurso con endpoint de red.",
                 dst.Id
             );
+            Uncertain();
             return false;
         }
 
@@ -73,6 +74,7 @@ public sealed partial class TraceEngine
         if (def.Placement == Placement.Injected)
         {
             Add("DNS", HopStatus.Fail, $"{dst.Name} no está en ninguna subnet", "Este servicio solo existe dentro de una subnet. Colócalo en una.", dst.Id);
+            Uncertain();
             return false;
         }
 

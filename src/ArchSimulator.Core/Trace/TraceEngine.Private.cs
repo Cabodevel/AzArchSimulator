@@ -91,6 +91,7 @@ public sealed partial class TraceEngine
                             subnet.Id,
                             target.Id
                         );
+                        Uncertain();
                         return false;
                     }
                     Add("Ruta", HopStatus.Pass, title, $"Ruta de {origin}: entrega directa dentro de la VNet.", subnet.Id);
@@ -109,6 +110,7 @@ public sealed partial class TraceEngine
                                 pl.Id,
                                 r.Via.Id
                             );
+                            Uncertain();
                             return false;
                         }
                         if (transited && src.Vnet != ix.Vnet(subnet) && !Transit(pl))
@@ -174,6 +176,7 @@ public sealed partial class TraceEngine
             }
         }
         Add("Ruta", HopStatus.Fail, "Bucle de enrutamiento", "Las rutas devuelven el tráfico a los mismos equipos.", subnet.Id);
+        Uncertain();
         return false;
     }
 
@@ -188,6 +191,7 @@ public sealed partial class TraceEngine
         else
         {
             Add("Virtual WAN", HopStatus.Fail, $"{first.Name} no está en ninguna Virtual WAN", "Coloca el hub dentro de una.", first.Id);
+            Uncertain();
             return false;
         }
         foreach (var hub in new[] { first, last }.Distinct())
@@ -208,6 +212,7 @@ public sealed partial class TraceEngine
                             $"{hub.Name} envía el tráfico privado a un firewall que no existe.",
                             hub.Id
                         );
+                        Uncertain();
                         return false;
                     }
                     Visit(firewall);
@@ -269,6 +274,7 @@ public sealed partial class TraceEngine
                 subnet.Id,
                 r.Via!.Id
             );
+            Uncertain();
             return false;
         }
         var nv = ix.Vnet(nva);
@@ -276,11 +282,13 @@ public sealed partial class TraceEngine
         if (nv != here && ix.Peers(here).All(p => p.Vnet != nv))
         {
             Add("Ruta", HopStatus.Fail, $"{subnet.Name}: {r.Text}", $"{nva.Name} está en {nv?.Name}, sin peering directo con {here.Name}.", subnet.Id, nva.Id);
+            Uncertain();
             return false;
         }
         if (_appliances.Any(a => a.Appliance == nva))
         {
             Add("Ruta", HopStatus.Fail, "Bucle de enrutamiento", $"El tráfico vuelve a {nva.Name}.", nva.Id);
+            Uncertain();
             return false;
         }
         Visit(nva);
@@ -296,6 +304,7 @@ public sealed partial class TraceEngine
                 return false;
             }
             Add("Firewall", HopStatus.Info, $"{nva.Name} es una NVA", "El simulador no conoce sus reglas: se supone que permite el tráfico.", nva.Id);
+            Uncertain();
             _appliances.Add((nva, false));
             return true;
         }

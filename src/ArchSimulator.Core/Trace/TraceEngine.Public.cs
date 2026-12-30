@@ -83,7 +83,10 @@ public sealed partial class TraceEngine
                 return false;
         }
         else if (src.Origin == Origin.OnPrem)
+        {
             Add("Ruta", HopStatus.Info, "Sale por el Internet de on-premises", "Este tramo queda fuera del modelo.", src.Node.Id);
+            Uncertain();
+        }
 
         if (ix.Subnet(dst) is { } ds)
             return Nsg(ds, true, src, dst, null) && ApplianceIngress(dst);
@@ -174,6 +177,7 @@ public sealed partial class TraceEngine
         if (dst.Service != "azureFirewall")
             return true;
         Add("Firewall", HopStatus.Info, $"{dst.Name} recibe el tráfico", "La publicación con DNAT no se evalúa.", dst.Id);
+        Uncertain();
         return true;
     }
 
@@ -210,6 +214,8 @@ public sealed partial class TraceEngine
                 subnet.Id,
                 udr!.Id
             );
+            if (!none)
+                Uncertain();
             return !none;
         }
         if (
@@ -223,6 +229,7 @@ public sealed partial class TraceEngine
             if (ix.Children(wan.Hub).FirstOrDefault(n => n.Service == "azureFirewall") is not { } secured)
             {
                 Add("Virtual WAN", HopStatus.Fail, "Routing intent sin firewall", $"{wan.Hub.Name} envía Internet a un firewall que no existe.", wan.Hub.Id);
+                Uncertain();
                 return false;
             }
             Add(

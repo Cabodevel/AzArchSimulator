@@ -39,6 +39,8 @@ else
     }
     @if (!Shown.Any()) { <p class="hint">No hay conexiones con este filtro.</p> }
 
+    <RequirementList Only="@(_only ? State.SelectedElement : null)" />
+
     <h3>Recomendaciones</h3>
     @foreach (var a in Advice.Where(a => Mine(a.Node.Id)))
     {

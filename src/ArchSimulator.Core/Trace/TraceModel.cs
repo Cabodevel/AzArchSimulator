@@ -18,7 +18,11 @@ public enum TraceOutcome
 /// <summary>Una comprobación del recorrido, como el DNS o un NSG.</summary>
 /// <param name="Elements">Nodos o enlaces implicados, en orden de recorrido.</param>
 /// <param name="Missing">Dato que falta, como "elemento.propiedad".</param>
-public sealed record Hop(string Stage, HopStatus Status, string Title, string Detail, string[] Elements, string? Missing = null);
+public sealed record Hop(string Stage, HopStatus Status, string Title, string Detail, string[] Elements, string? Missing = null)
+{
+    /// <summary>Un defecto del diseño o una suposición: no demuestra que el tráfico esté aislado ni que llegue.</summary>
+    public bool Uncertain { get; init; }
+}
 
 public sealed record TraceRequest(string From, string To, string Protocol = "Tcp", int Port = 443, bool CheckIdentity = true);
 

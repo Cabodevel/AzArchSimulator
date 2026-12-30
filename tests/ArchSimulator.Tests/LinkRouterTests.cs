@@ -5,6 +5,11 @@ using P = (double X, double Y);
 
 namespace ArchSimulator.Tests;
 
+/// <summary>Mide tiempos: con otras pruebas a la vez, el resultado dependería del equipo.</summary>
+[CollectionDefinition(nameof(Timed), DisableParallelization = true)]
+public class Timed;
+
+[Collection(nameof(Timed))]
 public class LinkRouterTests
 {
     private static Node At(string id, double x, double y, string service = "vm", string? parent = null) =>
