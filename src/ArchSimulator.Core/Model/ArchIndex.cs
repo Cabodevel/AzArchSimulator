@@ -128,9 +128,13 @@ public sealed class ArchIndex
             .Split([',', ';', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Any(x => x == wanted.Id || x.Equals(wanted.Name, StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>Integración propia o, si no la tiene, la de la plataforma que lo ejecuta.</summary>
+    public Link? IntegrationLink(Node n) =>
+        LinksOf(n, LinkKind.VnetIntegration).FirstOrDefault(l => Node(l.From == n.Id ? l.To : l.From)?.Service == "subnet")
+        ?? (Host(n) is var h && h != n ? IntegrationLink(h) : null);
+
     public Node? IntegrationSubnet(Node n) =>
-        Linked(n, LinkKind.VnetIntegration, "subnet").FirstOrDefault()
-        ?? (Host(n) is var h && h != n ? Linked(h, LinkKind.VnetIntegration, "subnet").FirstOrDefault() : null);
+        IntegrationLink(n) is { } l ? new[] { l.From, l.To }.Select(Node).FirstOrDefault(s => s?.Service == "subnet") : null;
 
     public IEnumerable<Node> PrivateEndpointsOf(Node paas) => Linked(paas, LinkKind.PrivateEndpoint, "privateEndpoint");
 

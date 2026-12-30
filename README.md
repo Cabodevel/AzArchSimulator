@@ -69,7 +69,8 @@ En Windows, las dos versiones comparten los proyectos, guardados en `%LOCALAPPDA
 1. Elige una de las plantillas de la pantalla inicial, por ejemplo «Web zonal con PaaS privado».
 2. Pulsa **Trazar tráfico** y elige origen y destino. Desmarca «Comprobar identidad» para ver solo la red.
 3. Abre **Validación** para ver los gaps. Cada uno explica qué hacer y enlaza la documentación.
-4. Cambia algo, como permitir el acceso público de la base de datos, y observa el veredicto.
+4. Abre **Red** para ver el estado de cada conexión y el patrón de red que recomienda Microsoft para cada servicio. «Ver propuesta» enseña los cambios antes de aplicarlos.
+5. Cambia algo, como permitir el acceso público de la base de datos, y observa el veredicto.
 
 ### Editar
 

@@ -9,9 +9,55 @@ public sealed partial class TraceEngine
 {
     private bool ReachPublic(Source src, Node dst)
     {
+        // https://learn.microsoft.com/azure/app-service/overview-vnet-integration#application-routing
+        if (!src.Integrated || ix.IntegrationLink(src.Node) is not { } link || !RouteAllMatters(link))
+            return ReachPublic(src, dst, true);
+        if (link.Get("routeAll") is { } all)
+            return ReachPublic(src, dst, all == "true");
+        // Sin declarar, solo falta el dato si cambia el resultado.
+        var (hops, path, appliances) = (_r.Hops.Count, _r.Path.Count, _appliances.Count);
+        var outside = ReachPublic(src, dst, false);
+        var outsideHops = _r.Hops.Skip(hops).ToList();
+        Rewind();
+        var inside = ReachPublic(src, dst, true);
+        if (inside == outside && Stops(_r.Hops.Skip(hops)) == Stops(outsideHops))
+            return inside;
+        Rewind();
+        Add(
+            "Ruta",
+            HopStatus.Unknown,
+            "Falta un dato: Enrutar todo el tráfico por la VNet",
+            $"Según ese valor, la conexión de {src.Node.Name} con {dst.Name} pasa por la VNet o sale directamente, y el resultado cambia.",
+            [link.Id, src.Node.Id],
+            $"{link.Id}.routeAll"
+        );
+        return false;
+
+        void Rewind()
+        {
+            _r.Hops.RemoveRange(hops, _r.Hops.Count - hops);
+            _r.Path.RemoveRange(path, _r.Path.Count - path);
+            _appliances.RemoveRange(appliances, _appliances.Count - appliances);
+        }
+        static HopStatus? Stops(IEnumerable<Hop> hops) => hops.LastOrDefault(h => h.Status is HopStatus.Fail or HopStatus.Unknown)?.Status;
+    }
+
+    private bool RouteAllMatters(Link link) =>
+        new[] { link.From, link.To }.Any(id => ix.Node(id) is { } n && NetworkSupport.Resolve(n, NetKind.Integration).Mode?.RouteAllMatters == true);
+
+    private bool ReachPublic(Source src, Node dst, bool throughVnet)
+    {
         string? egress = null;
         var viaServiceEndpoint = false;
-        if (src.Origin == Origin.Vnet)
+        if (src.Origin == Origin.Vnet && !throughVnet)
+            Add(
+                "Ruta",
+                HopStatus.Info,
+                "Sale sin pasar por la VNet",
+                "«Enrutar todo el tráfico» está desactivado: hacia direcciones públicas no se aplican NSG, rutas, NAT Gateway ni firewall.",
+                src.Node.Id
+            );
+        else if (src.Origin == Origin.Vnet)
         {
             var subnet = src.Subnet!;
             if (!Nsg(subnet, false, src, dst, null))

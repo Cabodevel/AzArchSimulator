@@ -108,7 +108,7 @@ public partial class ArchCanvas
         _mode = Mode.Drag;
         _active = node.Id;
         _carried = AnnotationGeometry.Inside(A, node);
-        State.Select(node.Id, State.Panel != SidePanel.Validation);
+        State.Select(node.Id, State.Panel is not (SidePanel.Validation or SidePanel.Network));
     }
 
     private void Move(PointerEventArgs e)

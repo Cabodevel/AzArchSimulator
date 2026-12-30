@@ -1,0 +1,100 @@
+<header class="panel-head"><div><h2>Red</h2><p>Qué conexiones funcionan y qué patrón de red recomienda Microsoft para cada servicio.</p></div></header>
+@if (State.Preview is not null) { <ProposalCard /> }
+else if (State.Arch.Nodes.Count == 0) { <p class="hint">Añade recursos al lienzo para revisar su red.</p> }
+else
+{
+    <dl class="net-totals">
+        <div class="is-fail"><dt>Fallan</dt><dd>@Count(RuleStatus.Fail)</dd></div>
+        <div class="is-unknown"><dt>Faltan datos</dt><dd>@Count(RuleStatus.Unknown)</dd></div>
+        <div class="is-pass"><dt>Correctas</dt><dd>@Count(RuleStatus.Pass)</dd></div>
+    </dl>
+    @if (State.SelectedElement is not null) { <label class="check"><input type="checkbox" @bind="_only" /> Solo el elemento seleccionado</label> }
+
+    <h3>Conexiones</h3>
+    <div class="field"><select aria-label="Estado de las conexiones" @bind="_status">
+        <option value="">Con fallos o datos pendientes</option><option value="Fail">Solo las que fallan</option><option value="Unknown">Solo con datos pendientes</option><option value="All">Todas</option>
+    </select></div>
+    @foreach (var c in Shown)
+    {
+        <details class="gap net-row is-@c.Status.ToString().ToLowerInvariant()" @key="c.Id" data-connection="@c.Id">
+            <summary><span class="gap-sev">@Label(c.Status)</span><span class="gap-title">@c.From.Name → @c.To.Name</span><span class="gap-count">@c.Label</span></summary>
+            @if (c.Problems.Count == 0) { <p>Sin problemas de red.</p> }
+            else
+            {
+                <ul>
+                    @foreach (var f in c.Problems)
+                    {
+                        <li class="@(f.Check.Status == RuleStatus.Unknown ? "is-unknown" : "is-fail")">@f.Check.Message
+                            <span class="hint">@f.Rule.Remediation @f.Rule.Id. @if (f.Rule.Url.Length > 0) { <a href="@f.Rule.Url" target="_blank" rel="noopener">Documentación</a> }</span>
+                            @if (f.Check.Fix is { } fix) { <span class="gap-actions"><button type="button" title="@($"{fix.Key} = {fix.Value}")" @onclick="() => State.Fix(fix)">Aplicar arreglo</button></span> }
+                        </li>
+                    }
+                </ul>
+            }
+            <div class="gap-actions">
+                <button type="button" @onclick="() => State.Select(c.Id, false)">Ver en el diagrama</button>
+                @if (c.Link is { Kind: LinkKind.Traffic } t) { <button type="button" @onclick="() => State.StartTrace(t.From, t.To)">Ver traza</button> }
+            </div>
+        </details>
+    }
+    @if (!Shown.Any()) { <p class="hint">No hay conexiones con este filtro.</p> }
+
+    <h3>Recomendaciones</h3>
+    @foreach (var a in Advice.Where(a => Mine(a.Node.Id)))
+    {
+        <details class="gap" @key="a.Node.Id" data-advice="@a.Node.Id">
+            <summary><span class="gap-sev">@(a.Complete ? "Cumple" : $"{a.Steps.Count(s => s.State != StepState.Done)} de {a.Steps.Count}")</span><span class="gap-title">@a.Node.Name</span><span class="gap-count">@(a.Complete ? "" : "pendiente")</span></summary>
+            <p>@a.Pattern. <a href="@a.Url" target="_blank" rel="noopener">Documentación</a></p>
+            <ul>@foreach (var s in a.Steps) { <li class="@Css(s.State)"><strong>@s.Title</strong> (@Label(s.State)). @s.Detail</li> }</ul>
+            @if (a.Vnets.Count > 0)
+            {
+                <div class="field"><label for="vnet-@a.Node.Id">VNet que usará</label>
+                    <select id="vnet-@a.Node.Id" @onchange="e => Choose(a.Node.Id, e.Value?.ToString())"><option value="">Elige una</option>@foreach (var v in a.Vnets) { <option value="@v.Id">@v.Name</option> }</select></div>
+            }
+            <div class="gap-actions">
+                @if (a.Proposal is { } p) { <button type="button" class="primary" @onclick="() => State.ShowProposal(p)">Ver propuesta</button> }
+                <button type="button" @onclick="() => State.Select(a.Node.Id, false)">Ver en el diagrama</button>
+            </div>
+        </details>
+    }
+    @if (!Advice.Any(a => Mine(a.Node.Id))) { <p class="hint">Ningún servicio de esta selección tiene un patrón de red propio.</p> }
+}
+@code {
+    [CascadingParameter] public EditorState State { get; set; } = default!;
+    private string _status = "";
+    private bool _only;
+    private Report? _seen;
+    private List<NetworkConnection> _rows = [];
+    private List<NetworkAdvice> _advice = [];
+
+    private List<NetworkConnection> Rows { get { Refresh(); return _rows; } }
+    private List<NetworkAdvice> Advice { get { Refresh(); return _advice; } }
+
+    /// <summary>Solo se recalcula cuando cambia el diseño, no al seleccionar.</summary>
+    private void Refresh()
+    {
+        if (ReferenceEquals(_seen, State.Report)) return;
+        _seen = State.Report;
+        _rows = NetworkValidator.Validate(State.Arch, State.Report);
+        _advice = NetworkAdvisor.All(State.Arch);
+    }
+
+    private IEnumerable<NetworkConnection> Shown => Rows
+        .Where(r => _status == "All" || (_status == "" ? r.Status != RuleStatus.Pass || r.Problems.Count > 0 : r.Status.ToString() == _status))
+        .Where(r => Mine(r.Id) || Mine(r.From.Id) || Mine(r.To.Id));
+
+    private bool Mine(string id) => !_only || State.SelectedElement is not { } sel || sel == id;
+    private int Count(RuleStatus s) => Rows.Count(r => r.Status == s);
+
+    private void Choose(string node, string? vnet)
+    {
+        if (string.IsNullOrEmpty(vnet) || NetworkAdvisor.For(State.Arch, node, vnet) is not { } chosen) return;
+        var i = _advice.FindIndex(a => a.Node.Id == node);
+        // Se conservan las opciones para poder cambiar de idea.
+        if (i >= 0) _advice[i] = chosen with { Vnets = _advice[i].Vnets };
+    }
+
+    private static string Label(RuleStatus s) => s switch { RuleStatus.Fail => "Falla", RuleStatus.Unknown => "Faltan datos", _ => "Correcta" };
+    private static string Label(StepState s) => s switch { StepState.Done => "hecho", StepState.Missing => "falta", _ => "bloqueado" };
+    private static string Css(StepState s) => s switch { StepState.Done => "is-pass", StepState.Missing => "is-unknown", _ => "is-fail" };
+}

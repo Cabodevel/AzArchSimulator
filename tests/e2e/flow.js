@@ -46,6 +46,30 @@ async (page) => {
   await pub.locator('summary').click(); await pub.getByRole('button', { name: 'Aplicar arreglo' }).first().click(); await settle();
   ok('aplicar arreglo', await chip() === 'Apta', await chip());
 
+  // Red: un plan que no admite private endpoint, y una recomendación aplicada
+  await clickNode('app'); await tab('Propiedades');
+  const sku = page.locator('.side-body').getByLabel('SKU').or(page.locator('.side-body').getByLabel('Plan')).first(), was = await sku.inputValue();
+  await sku.fill('F1'); await sku.press('Tab'); await settle();
+  await tab('Red');
+  ok('un plan sin integración no es apto', await chip() === 'No apta', await chip());
+  const broken = page.locator('.net-row.is-fail', { hasText: 'Integración' }).first();
+  await broken.locator('summary').click(); await settle();
+  ok('la pestaña Red dice qué planes valen', (await broken.innerText()).includes('PremiumV3'), await broken.innerText());
+  await page.screenshot({ path: shots + '-red.png' });
+  await broken.getByRole('button', { name: 'Ver en el diagrama' }).click(); await settle();
+  ok('al seleccionar sigue en Red', await page.getByRole('tab', { name: 'Red', exact: true }).getAttribute('aria-selected') === 'true');
+  await bar('Deshacer').click(); await settle();
+  ok('deshacer el plan', await chip() === 'Apta' && was !== 'F1', await chip());
+  const nodes = () => page.locator('[data-id]').count();
+  await place('Key Vault', (await page.locator('.canvas').boundingBox()).x + 30, (await page.locator('.canvas').boundingBox()).y + 30);
+  await tab('Red'); const n0 = await nodes();
+  const added = await page.evaluate(() => [...document.querySelectorAll('[data-id]')].map(e => e.dataset.id).find(i => i.startsWith('keyvault-')));
+  const advice = page.locator(`[data-advice="${added}"]`);
+  await advice.locator('summary').click(); await advice.getByRole('button', { name: 'Ver propuesta' }).click(); await settle();
+  await page.screenshot({ path: shots + '-red-propuesta.png' });
+  await page.locator('.side-body .proposal:visible').getByRole('button', { name: 'Aplicar propuesta' }).click(); await settle();
+  ok('aplicar la recomendación', await nodes() > n0 && (await advice.innerText()).includes('Cumple'), await advice.innerText());
+
   // Construir a mano
   await bar('Nueva').click(); await settle();
   const c = await page.locator('.canvas').boundingBox(); const X = c.x + 260, Y = c.y + 220;

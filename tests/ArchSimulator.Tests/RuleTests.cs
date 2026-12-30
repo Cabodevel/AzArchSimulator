@@ -273,8 +273,33 @@ public class RuleTests
         yield return B().Node("kv", "keyVault").Node("a", "appService", null, null, "secrets=keyVault").Arch; // SEC-011
         yield return B().Node("k", "aks").Node("p", "pod", "k").Arch; // NET-031
         yield return B().Node("p", "pod").Arch;
+        foreach (var sku in new[] { "PremiumV2", "Basic" })
+        {
+            yield return B()
+                .Node("v", "vnet", null, null, "region=uno")
+                .Node("s", "subnet", "v", null, "prefix=10.0.0.0/27")
+                .Node("a", "apim", "s", null, "sku=" + sku)
+                .Node("b", "apim", null, null, "sku=" + sku, "region=" + (sku == "Basic" ? "dos" : "uno"))
+                .Link(LinkKind.VnetIntegration, "b", "s")
+                .Arch; // NET-037, 038, 041, 043
+            yield return B()
+                .Node("p", "privateEndpoint")
+                .Node("r", "acr", null, null, "sku=" + (sku == "Basic" ? sku : "Premium"))
+                .Link(LinkKind.PrivateEndpoint, "p", "r")
+                .Arch; // NET-039
+        }
         foreach (var full in new[] { true, false })
         {
+            var twice = B().Node("v", "vnet").Node("s", "subnet", "v").Node("s2", "subnet", "v").Node("a", "apim", full ? "s" : null, null, "sku=PremiumV2");
+            yield return twice.Link(LinkKind.VnetIntegration, "a", "s2").Arch; // NET-040
+            yield return B()
+                .Node("v", "vnet")
+                .Node("s", "subnet", "v")
+                .Node("s2", "subnet", "v")
+                .Node("a", "appService")
+                .Link(LinkKind.VnetIntegration, "a", "s")
+                .Link(LinkKind.VnetIntegration, "a", full ? "s2" : "v")
+                .Arch; // NET-042, 044
             var mi = B().Node("v", "vnet").Node("s", "subnet", "v").Node("m", "sqlManagedInstance", "s").Node("n", "nsg").Link(LinkKind.Association, "n", "s");
             yield return (full ? mi.Node("r", "routeTable").Link(LinkKind.Association, "r", "s") : mi).Arch; // NET-032
             var pls = B().Node("p", "privateLinkService").Node("lb", "loadBalancer", null, null, "sku=Standard");

@@ -111,7 +111,7 @@ public class IacTests
                     $"prefix=10.{(k % 2 == 0 ? 0 : 1)}.{k}.0/24",
                     "privateEndpointPolicies=nsg",
                     "serviceEndpoints=Microsoft.Storage, Microsoft.Sql",
-                    $"delegation={d.Delegation ?? "Microsoft.Web/serverFarms"}"
+                    $"delegation={NetworkProfiles.All.GetValueOrDefault(d.Id, []).Select(m => m.Delegation).FirstOrDefault(x => x is not null) ?? "Microsoft.Web/serverFarms"}"
                 ).Id;
             foreach (var host in new[] { "foundryAccount", "aks", "containerApps", "virtualWan" })
                 // En el segundo diseño, el entorno de Container Apps no contiene aplicaciones.

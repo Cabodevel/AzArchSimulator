@@ -19,6 +19,7 @@ public sealed partial class Home
     [
         (SidePanel.Properties, "Propiedades"),
         (SidePanel.Validation, "Validación"),
+        (SidePanel.Network, "Red"),
         (SidePanel.Assistant, "Asistente"),
         (SidePanel.Rules, "Reglas"),
     ];

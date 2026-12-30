@@ -78,6 +78,15 @@ tests/
 - Las excepciones exigen justificación, responsable y caducidad, y constan en el informe (Markdown y HTML imprimible).
 - Las reglas propias son YAML con condiciones declarativas (nombre, región permitida, SKU vetado, conexión obligatoria). No ejecutan código.
 
+### Red por servicio y plan (`Core/Catalog/NetworkProfiles.cs`)
+Una tabla dice qué modos de red admite cada servicio (dentro de una subnet, integración con VNet o private endpoint), en qué planes y qué exige a la subnet: delegación, tamaño y con quién se comparte. Cada fila enlaza su página de Microsoft Learn.
+
+- `NetworkSupport.Resolve` responde **admitido, no admitido o sin declarar**. Es la única fuente: la usan las reglas, el trazador, la exportación, las recomendaciones y el catálogo de la IA.
+- Lo que Learn no limita no se restringe. Un plan que falta o no se reconoce es "sin declarar".
+- `Core/Network/NetworkValidator` ordena por conexión lo que ya dicen las reglas y el trazador. No decide nada por su cuenta.
+- `Core/Proposals/NetworkAdvisor` compara cada servicio con el patrón recomendado y prepara lo que falta como propuesta revisable. Nunca cambia el plan, porque cambia el coste, ni cierra un acceso público del que dependa tráfico que hoy funciona.
+- Fuera de alcance: App Service Environment como recurso propio y los entornos de Container Apps "solo consumo".
+
 ### Trazador (`Core/Trace`)
 Eliges origen, destino, protocolo y puerto. Para cada salto muestra la regla que decidió, y el lienzo anima el recorrido hasta el punto de fallo:
 

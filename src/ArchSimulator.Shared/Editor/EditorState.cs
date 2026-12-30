@@ -10,6 +10,7 @@ public enum SidePanel
 {
     Properties,
     Validation,
+    Network,
     Assistant,
     Rules,
 }

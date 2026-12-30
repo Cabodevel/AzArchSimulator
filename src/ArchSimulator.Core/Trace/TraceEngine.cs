@@ -146,6 +146,8 @@ public sealed partial class TraceEngine(ArchIndex ix)
         Visit(target);
         if (pe is not null)
         {
+            if (!Admits("Private endpoint", dst, NetKind.PrivateEndpoint, pe))
+                return;
             if (pe.Get("approval") is "pending" or "rejected")
             {
                 Add("Private endpoint", HopStatus.Fail, "Conexión no aprobada", $"{pe.Name} está en estado '{pe.Get("approval")}'.", pe.Id);
@@ -303,6 +305,11 @@ public sealed partial class TraceEngine(ArchIndex ix)
             );
             return new(from, Origin.AzurePublic, null, null, null, false);
         }
+        // La integración puede ser del propio recurso o de la plataforma que lo ejecuta.
+        var link = integrated ? ix.IntegrationLink(from) : null;
+        var bearer = link is not null && (link.From == from.Id || link.To == from.Id) ? from : ix.Host(from);
+        if (!Admits("Origen", bearer, integrated ? NetKind.Integration : NetKind.Injection, subnet))
+            return null;
         if (ix.Prefix(subnet) is not { } p)
         {
             Missing("Origen", subnet, "prefix", $"La subnet {subnet.Name} no tiene un prefijo válido.");
@@ -374,6 +381,20 @@ public sealed partial class TraceEngine(ArchIndex ix)
                 : $"La ida es directa, pero {ds.Name} responde por '{back?.Text ?? "ninguna ruta"}'.",
             ds.Id
         );
+    }
+
+    /// <summary>¿Admite el plan del recurso este modo de red?</summary>
+    private bool Admits(string stage, Node n, NetKind kind, Node other)
+    {
+        var a = NetworkSupport.Resolve(n, kind);
+        if (a.State == NetState.Supported)
+            return true;
+        var why = NetworkSupport.Explain(n, kind, a);
+        if (a.State == NetState.Unknown)
+            Add(stage, HopStatus.Unknown, $"Falta un dato: {ix.Def(n)?.Prop("sku")?.Label ?? "plan"}", why, [n.Id], $"{n.Id}.sku");
+        else
+            Add(stage, HopStatus.Fail, a.Allowed.Length > 0 ? $"El plan de {n.Name} no lo admite" : $"{n.Name} no lo admite", why, n.Id, other.Id);
+        return false;
     }
 
     private void Visit(Node n)

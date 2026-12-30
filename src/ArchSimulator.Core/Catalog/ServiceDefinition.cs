@@ -63,13 +63,11 @@ public sealed record ServiceDefinition(string Id, string Name, Category Category
     /// <summary>Nombre obligatorio de la subnet dedicada.</summary>
     public string? SubnetName { get; init; }
 
-    /// <summary>Prefijo máximo admitido (la subnet no puede ser más pequeña).</summary>
-    public int? MinSubnetPrefix { get; init; }
-    public string? Delegation { get; init; }
+    /// <summary>Puede desplegarse en una subnet en algún plan. El plan concreto lo comprueba <see cref="NetworkSupport"/>.</summary>
+    public bool CanInject => NetworkProfiles.Of(Id, NetKind.Injection).Any();
 
-    /// <summary>Puede desplegarse en una subnet además de usarse como PaaS.</summary>
-    public bool CanInject { get; init; }
-    public bool CanIntegrate { get; init; }
+    /// <summary>Puede salir por una subnet en algún plan.</summary>
+    public bool CanIntegrate => NetworkProfiles.Of(Id, NetKind.Integration).Any();
 
     /// <summary>Roles de datos, de menor a mayor privilegio.</summary>
     public string[] DataRoles { get; init; } = [];
