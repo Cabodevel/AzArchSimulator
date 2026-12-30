@@ -164,7 +164,7 @@ Se han probado la web local, la aplicación de Windows, Claude y LM Studio. En c
 
 ## Contribuir
 
-Lee [CONTRIBUTING.md](CONTRIBUTING.md). Las vulnerabilidades se comunican en privado, como indica [SECURITY.md](SECURITY.md).
+Lee [CONTRIBUTING.md](CONTRIBUTING.md) y el [código de conducta](CODE_OF_CONDUCT.md). Para preguntas e ideas están las [Discussions](https://github.com/Cabodevel/AzArchSimulator/discussions). Las vulnerabilidades se comunican en privado, como indica [SECURITY.md](SECURITY.md).
 
 ## Licencia
 

@@ -1,6 +1,8 @@
 # Cómo contribuir
 
-Las incidencias y los pull requests son bienvenidos. Para un cambio grande, abre antes una incidencia.
+Las incidencias y los pull requests son bienvenidos. Para un cambio grande, abre antes una incidencia. Las preguntas y las ideas van mejor en [Discussions](https://github.com/Cabodevel/AzArchSimulator/discussions).
+
+Al participar aceptas el [código de conducta](CODE_OF_CONDUCT.md).
 
 ## Antes de enviar un cambio
 
