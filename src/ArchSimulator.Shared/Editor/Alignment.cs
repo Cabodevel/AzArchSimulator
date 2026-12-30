@@ -106,11 +106,14 @@ public static class Alignment
         var scale = model is null ? 1 : Geometry.Scale(model);
         foreach (var n in ids.Select(a.Find).OfType<Node>().Where(n => !AutoLayout.IsContainer(n)).ToList())
         {
-            var before = Center(n);
-            (n.W, n.H) = Geometry.Scaled(n, scale);
-            var after = Center(n);
-            n.X += before.X - after.X;
-            n.Y += before.Y - after.Y;
+            Geometry.WithLinks(a, a.Links.Where(l => l.From == n.Id || l.To == n.Id), () =>
+            {
+                var before = Center(n);
+                (n.W, n.H) = Geometry.Scaled(n, scale);
+                var after = Center(n);
+                n.X += before.X - after.X;
+                n.Y += before.Y - after.Y;
+            });
             Geometry.FitAncestors(a, n);
         }
     }
@@ -122,6 +125,7 @@ public static class Alignment
             Geometry.Move(a, n, by.X, by.Y, AnnotationGeometry.Inside(a, n));
         foreach (var (n, _) in list)
             Geometry.FitAncestors(a, n);
+        Geometry.TidyLinks(a, [.. list.SelectMany(x => Geometry.Descendants(a, x.Node).Append(x.Node)).Select(n => n.Id)]);
     }
 
     /// <summary>

@@ -480,6 +480,12 @@ async (page) => {
     await page.getByLabel('Forma').selectOption('Curve'); await page.getByRole('button', { name: 'Líneas limpias' }).click(); await settle();
     const l = await mid(0); await drag(...l, l[0], l[1] + 110); const down = await corners();
     ok('también con las líneas limpias', spikes(down) === 0 && down.some(p => Math.abs(p[1] - l[1] - 110) < 3), JSON.stringify(down));
+    // Al mover un icono, la línea hecha a mano no se queda donde estaba.
+    for (const [who, dx, dy] of [[a, 90, 0], [a, -60, 70], [b, -110, 0], [b, 60, -80]]) {
+      const from = await box(who); await drag(from.x + from.width / 2, from.y + 20, from.x + from.width / 2 + dx, from.y + 20 + dy); const after = await corners();
+      ok(`la línea sigue al icono (${who} ${dx} ${dy})`, spikes(after) === 0 && after.some((p, i) => i && Math.abs(p[1] - l[1] - 110) < 3 && Math.abs(after[i - 1][1] - p[1]) < 1), JSON.stringify(after));
+    }
+    await page.screenshot({ path: shots + '-sigue.png' });
   }
 
   // Buscador y atajos
