@@ -162,7 +162,7 @@ public class CompareTests
         s.SwapComparison();
         Assert.Equal("Antes", s.Comparison!.BeforeName);
 
-        s.ShowChange("kv");
+        s.Reveal("kv");
         s.CloseComparison();
         Assert.Null(s.SelectedId);
         Assert.Null(s.Preview);
@@ -179,7 +179,7 @@ public class CompareTests
         s.Mutate(a => a.Remove(link));
         s.Compare(old);
         Assert.Contains(LinkKind.DnsLink, s.Hidden);
-        s.ShowChange(link);
+        s.Reveal(link);
         Assert.DoesNotContain(LinkKind.DnsLink, s.Hidden);
     }
 }

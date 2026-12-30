@@ -353,6 +353,17 @@ public partial class ArchCanvas
             _mode = Mode.LinkEnd;
             return true;
         }
+        _corners = Corners(l);
+        if (_corners is not null)
+        {
+            foreach (var s in Segments(_corners))
+                if (Near(s.At, 10))
+                {
+                    (_mode, _bend) = (Mode.Bend, s.Index);
+                    return true;
+                }
+            return false;
+        }
         for (var i = 0; i < bends.Count; i++)
             if (Near((bends[i].X, bends[i].Y), 10))
             {
@@ -379,14 +390,16 @@ public partial class ArchCanvas
             _snapped = true;
         }
         var r = l.Route ?? LinkRoute.Default;
+        if (_mode == Mode.Bend && _corners is { } corners)
+        {
+            l.Route = SlideSegment(l, r, corners);
+            return;
+        }
         if (_mode == Mode.Bend)
         {
             var bends = r.Bends.ToList();
             if (_newBend)
             {
-                // Una línea limpia sigue siendo de ángulos rectos al llevarla a mano.
-                if (A.CleanLines)
-                    r = r with { Shape = LinkShape.Elbow };
                 bends.Insert(_bend, new(_px, _py));
                 _newBend = false;
             }
@@ -407,6 +420,24 @@ public partial class ArchCanvas
         l.Route = start ? r with { Start = at } : r with { End = at };
     }
 
+    private LinkRoute SlideSegment(Link l, LinkRoute r, List<(double X, double Y)> corners)
+    {
+        Node from = A.Find(l.From)!,
+            to = A.Find(l.To)!;
+        var way = LinkPath.Slide(from, to, corners, _bend, (_px, _py), SnapDistance / _z);
+        if (way.Count > LinkRoute.MaxBends)
+            return r;
+        // Una línea limpia puede salir de cualquier punto del borde: al llevarla a mano, se queda donde estaba.
+        if (r.Shape != LinkShape.Elbow)
+            r = r with
+            {
+                Shape = LinkShape.Elbow,
+                Start = r.Start ?? LinkPath.Nearest(from, corners[0].X, corners[0].Y),
+                End = r.End ?? LinkPath.Nearest(to, corners[^1].X, corners[^1].Y),
+            };
+        return r with { Bends = [.. way.Select(p => new LinkBend(p.X, p.Y))] };
+    }
+
     private void DoubleClick(MouseEventArgs e)
     {
         if (State.Preview is not null)
@@ -421,7 +452,7 @@ public partial class ArchCanvas
                 StartEdit(n);
             return;
         }
-        if (State.SelectedLink is not { Route: { Bends.Count: > 0 } r } l)
+        if (State.SelectedLink is not { Route: { Bends.Count: > 0, Shape: not LinkShape.Elbow } r } l)
             return;
         var i = r.Bends.ToList().FindIndex(b => Math.Abs(b.X - x) < 10 / _z && Math.Abs(b.Y - y) < 10 / _z);
         if (i >= 0)
@@ -452,6 +483,9 @@ public partial class ArchCanvas
         }
         switch (e.Key)
         {
+            case "Enter" when State.IsArmed:
+                PlaceArmed((_rect[2] / 2 - _tx) / _z, (_rect[3] / 2 - _ty) / _z);
+                break;
             case "Delete" or "Backspace":
                 State.DeleteSelected();
                 break;

@@ -108,11 +108,19 @@ export function download(name, type, data) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
-/** Ctrl+S en cualquier parte. Antes sale del campo activo: lo que se está escribiendo también cuenta. */
-export function saveKey(net) {
+/** Atajos que valen en cualquier parte: Ctrl+K, ? y Ctrl+S. */
+export function shortcuts(net) {
   addEventListener("keydown", e => {
-    if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== "s") return;
+    const ctrl = (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey, key = e.key.toLowerCase();
+    const typing = document.activeElement?.matches("input, textarea, select");
+    if (ctrl && key === "k" || key === "?" && !typing && !e.ctrlKey && !e.metaKey) {
+      e.preventDefault();
+      if (!e.repeat && !document.querySelector("dialog[open]")) net.invokeMethodAsync(key === "k" ? "FindShortcut" : "HelpShortcut").catch(() => {});
+      return;
+    }
+    if (!ctrl || key !== "s") return;
     e.preventDefault();
+    // Antes de guardar sale del campo activo: lo que se está escribiendo también cuenta.
     if (e.repeat || document.querySelector("dialog[open]")) return;
     const field = document.activeElement;
     field?.blur?.();
@@ -125,3 +133,7 @@ const ask = e => e.preventDefault();
 export function guardClose(on) { (on ? addEventListener : removeEventListener)("beforeunload", ask); }
 export function showDialog(el) { if (!el.open) el.showModal(); }
 export function closeDialog(el) { el.close(); }
+export function focusCanvas() { document.querySelector("svg.canvas")?.focus({ preventScroll: true }); }
+export function scrollToOption(el) { el.querySelector("[aria-selected=true]")?.scrollIntoView({ block: "nearest" }); }
+// Las flechas eligen en la lista: no deben mover el cursor dentro del texto.
+addEventListener("keydown", e => { if (e.target.id === "finder-q" && (e.key === "ArrowUp" || e.key === "ArrowDown")) e.preventDefault(); });

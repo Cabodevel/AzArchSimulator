@@ -6,6 +6,7 @@ using ArchSimulator.Core.Model;
 using ArchSimulator.Core.Reports;
 using ArchSimulator.Core.Rules;
 using ArchSimulator.Shared.Editor;
+using ArchSimulator.Shared.Panels;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.JSInterop;
@@ -106,7 +107,7 @@ public sealed partial class Home
         {
             _mod = await Js.InvokeAsync<IJSObjectReference>("import", "./_content/ArchSimulator.Shared/arch.js");
             _self = DotNetObjectReference.Create(this);
-            await _mod.InvokeVoidAsync("saveKey", _self);
+            await _mod.InvokeVoidAsync("shortcuts", _self);
             await AskRecover();
         }
         if (_mod is not null && _work != _guarded)
@@ -124,6 +125,92 @@ public sealed partial class Home
         _drafts.Changed -= Refresh;
         _drafts.Dispose();
         _self?.Dispose();
+    }
+
+    private FinderDialog _finder = default!;
+    private ElementReference _help;
+
+    [JSInvokable]
+    public Task FindShortcut() => _finder.Show();
+
+    [JSInvokable]
+    public Task HelpShortcut() => ShowHelp();
+
+    private async Task ShowHelp() => await _mod!.InvokeVoidAsync("showDialog", _help);
+
+    private async Task CloseHelp() => await _mod!.InvokeVoidAsync("closeDialog", _help);
+
+    /// <summary>Lo mismo que hacen los botones, y solo lo que ahora se puede hacer.</summary>
+    private IEnumerable<FinderItem> Actions()
+    {
+        FinderItem Item(string label, Func<Task> run, string shortcut = "", string words = "") =>
+            new(
+                FinderKind.Actions,
+                label,
+                shortcut,
+                async () =>
+                {
+                    await run();
+                    StateHasChanged();
+                },
+                words
+            );
+        FinderItem Do(string label, Action run, string shortcut = "", string words = "") =>
+            Item(
+                label,
+                () =>
+                {
+                    run();
+                    return Task.CompletedTask;
+                },
+                shortcut,
+                words
+            );
+        bool filled = !State.IsEmpty,
+            editable = State.Preview is null;
+        if (filled)
+            yield return Item("Guardar", Save, "Ctrl+S");
+        if (filled && editable)
+        {
+            yield return Item("Guardar como", ShowSaveAs, words: "copia versión duplicar");
+            yield return Item("Comparar", ShowCompare, words: "versiones diferencias cambios");
+            yield return Item("Exportar", ShowExport, words: "imagen PNG Bicep Terraform JSON documento de diseño PDF Markdown descargar");
+        }
+        yield return Item("Abrir", ShowOpen, words: "plantilla importar archivo proyecto");
+        yield return Item("Nueva", New, words: "arquitectura vacía empezar");
+        if (State.CanUndo)
+            yield return Do("Deshacer", State.Undo, "Ctrl+Z");
+        if (State.CanRedo)
+            yield return Do("Rehacer", State.Redo, "Ctrl+Y");
+        if (State.Comparison is not null)
+            yield return Do("Cerrar comparación", State.CloseComparison);
+        else
+        {
+            yield return Do(State.Tracing ? "Cerrar la traza" : "Trazar tráfico", ToggleTrace, words: "conexión ruta camino");
+            foreach (var (panel, label) in Tabs)
+                yield return Do(label, () => Show(panel), words: "ver panel pestaña");
+        }
+        if (filled)
+            yield return Do("Ajustar a la ventana", State.FitView, words: "zoom ver todo centrar");
+        if (filled && editable)
+        {
+            yield return Do("Ordenar", () => State.Mutate(a => AutoLayout.Arrange(a)), words: "recolocar distribuir");
+            yield return Do(
+                State.Arch.CleanLines ? "Quitar las líneas limpias" : "Líneas limpias",
+                () => State.Mutate(a => a.CleanLines = !a.CleanLines),
+                words: "ángulos rectos conexiones"
+            );
+        }
+        yield return Do(
+            State.Grid ? "Ocultar la cuadrícula" : "Mostrar la cuadrícula",
+            () =>
+            {
+                State.Grid = !State.Grid;
+                State.Notify();
+            },
+            words: "rejilla ajustar"
+        );
+        yield return Item("Atajos de teclado", ShowHelp, "?", "ayuda teclas");
     }
 
     [JSInvokable]

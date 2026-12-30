@@ -37,6 +37,25 @@ public partial class ArchCanvas
         return LinkPath.Legs(A.Find(l.From)!, A.Find(l.To)!, route);
     }
 
+    /// <summary>Extremos y esquinas de la línea si va en ángulos rectos. Nulo si es curva o recta.</summary>
+    private List<P>? Corners(Link l) =>
+        Clean(l) is { } r ? r.Path
+        : l.Route?.Shape == LinkShape.Elbow || A.CleanLines && LinkRouter.IsAutomatic(l) ? LinkPath.Corners(Legs(l))
+        : null;
+
+    /// <summary>Tramos que se pueden arrastrar: los más cortos no dejan sitio al punto.</summary>
+    private IEnumerable<(int Index, P At, bool Flat)> Segments(List<P> corners)
+    {
+        for (var i = 0; i + 1 < corners.Count; i++)
+        {
+            var (u, v) = (corners[i], corners[i + 1]);
+            double w = Math.Abs(u.X - v.X),
+                h = Math.Abs(u.Y - v.Y);
+            if (Math.Max(w, h) * _z >= 28)
+                yield return (i, ((u.X + v.X) / 2, (u.Y + v.Y) / 2), w >= h);
+        }
+    }
+
     private P Middle(Link l, List<List<P>> legs) => Clean(l) is { } r ? LinkRouter.LabelAt(r.Path) : LinkPath.Middle(legs);
 
     /// <summary>Recalcula el trazado si ha cambiado algo de lo que depende.</summary>

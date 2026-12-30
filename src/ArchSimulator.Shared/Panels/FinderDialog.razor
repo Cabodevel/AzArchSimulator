@@ -1,0 +1,84 @@
+@inject IJSRuntime Js
+<dialog @ref="_dialog" class="sheet finder" aria-label="Buscar">
+    <input id="finder-q" type="text" role="combobox" autofocus autocomplete="off" spellcheck="false" placeholder="Buscar elementos, servicios y acciones" aria-label="Buscar elementos, servicios y acciones"
+           aria-expanded="@(_flat.Count > 0 ? "true" : "false")" aria-controls="finder-list" aria-autocomplete="list" aria-activedescendant="@(_flat.Count > 0 ? $"finder-{_at}" : null)"
+           value="@_q" @oninput="e => Search(e.Value?.ToString())" @onkeydown="Key" />
+    <div id="finder-list" role="listbox" aria-label="Resultados">
+        @{ var i = 0; }
+        @foreach (var g in _groups)
+        {
+            <div role="group" aria-label="@Titles[g.Kind]" @key="g.Kind">
+                <p class="finder-title" aria-hidden="true">@Titles[g.Kind]@(g.More > 0 ? $", y {g.More} más" : "")</p>
+                @foreach (var item in g.Items)
+                {
+                    var n = i++;
+                    <div id="finder-@n" role="option" class="finder-item" aria-selected="@(n == _at ? "true" : "false")" @onclick="() => Run(item)">
+                        @if (item.Icon is not null) { <img src="_content/ArchSimulator.Shared/icons/@(item.Icon).svg" alt="" width="20" height="20" /> }
+                        <span>@item.Label</span><span class="hint">@item.Detail</span>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+    <p class="hint" role="status">@(_flat.Count == 0 ? $"Nada coincide con «{_q}»." : "Flechas para moverte, Intro para elegir y Esc para cerrar.")</p>
+</dialog>
+@code {
+    [CascadingParameter] public EditorState State { get; set; } = default!;
+
+    /// <summary>Las acciones disponibles en este momento.</summary>
+    [Parameter, EditorRequired] public Func<IEnumerable<FinderItem>> Actions { get; set; } = default!;
+    private static readonly Dictionary<FinderKind, string> Titles = new() { [FinderKind.Elements] = "En el diagrama", [FinderKind.Services] = "Servicios", [FinderKind.Actions] = "Acciones" };
+    private ElementReference _dialog;
+    private IJSObjectReference? _mod;
+    private List<FinderItem> _items = [], _flat = [];
+    private List<FinderGroup> _groups = [];
+    private string _q = "";
+    private int _at;
+    private bool _scroll;
+
+    public async Task Show()
+    {
+        _items = [.. Actions(), .. Finder.Items(State)];
+        Search("");
+        StateHasChanged();
+        _mod ??= await Js.InvokeAsync<IJSObjectReference>("import", "./_content/ArchSimulator.Shared/arch.js");
+        await _mod.InvokeVoidAsync("showDialog", _dialog);
+    }
+
+    private void Search(string? q)
+    {
+        _q = q ?? "";
+        // Sin nada escrito solo se enseñan las acciones: el resto sería una lista cualquiera.
+        _groups = Finder.Search(_q.Trim().Length == 0 ? _items.Where(x => x.Kind == FinderKind.Actions) : _items, _q);
+        _flat = [.. _groups.SelectMany(g => g.Items)];
+        (_at, _scroll) = (0, true);
+    }
+
+    private async Task Key(KeyboardEventArgs e)
+    {
+        if (_flat.Count == 0)
+            return;
+        if (e.Key is "ArrowDown" or "ArrowUp")
+            (_at, _scroll) = ((_at + (e.Key == "ArrowDown" ? 1 : _flat.Count - 1)) % _flat.Count, true);
+        else if (e.Key == "Enter")
+            await Run(_flat[_at]);
+    }
+
+    private async Task Run(FinderItem item)
+    {
+        if (_mod is null)
+            return;
+        // Primero se cierra: la acción puede abrir otra ventana.
+        await _mod.InvokeVoidAsync("closeDialog", _dialog);
+        await _mod.InvokeVoidAsync("focusCanvas");
+        await item.Run();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_scroll || _mod is null)
+            return;
+        _scroll = false;
+        await _mod.InvokeVoidAsync("scrollToOption", _dialog);
+    }
+}

@@ -56,7 +56,11 @@ public sealed partial class ArchCanvas
     private bool _moved,
         _snapped,
         _newBend;
+    private const double MinReadable = .7;
     private int _bend;
+
+    /// <summary>Las esquinas al empezar a arrastrar un tramo. Nulo: se arrastra un punto de curva.</summary>
+    private List<(double X, double Y)>? _corners;
     private double[] _rect = [0, 0, 1000, 600];
     private Node? _drop;
     private readonly AnnotationDrag _anno = new();
@@ -190,6 +194,11 @@ public sealed partial class ArchCanvas
             _version = State.DocumentVersion;
             await Fit();
         }
+        if (_revealed != State.Revealed.Turn && _mod is not null)
+        {
+            _revealed = State.Revealed.Turn;
+            await Reveal(State.Revealed);
+        }
         if (_focus)
         {
             _focus = false;
@@ -279,6 +288,41 @@ public sealed partial class ArchCanvas
             _tx = (_rect[2] - (x1 - x0) * _z) / 2 - x0 * _z;
             _ty = 24 - y0 * _z;
         }
+        StateHasChanged();
+    }
+
+    private int _revealed;
+
+    private async Task Reveal(EditorState.RevealRequest r)
+    {
+        await Measure();
+        (double X, double Y, double W, double H) box;
+        if (A.Find(r.Id) is { } n)
+            box = (n.X, n.Y, n.W, n.H);
+        else if (VisibleLinks.FirstOrDefault(l => l.Id == r.Id) is { } link)
+        {
+            var m = Middle(link, Legs(link));
+            box = (m.X, m.Y, 0, 0);
+        }
+        else if (A.Annotations.FirstOrDefault(x => x.Id == r.Id) is { } note)
+        {
+            var (x0, y0, x1, y1) = note.Bounds();
+            box = (x0, y0, x1 - x0, y1 - y0);
+        }
+        else
+            return;
+        // Abajo están los botones del lienzo.
+        double w = _rect[2],
+            h = _rect[3] - 96;
+        double left = _tx + box.X * _z,
+            top = _ty + box.Y * _z;
+        var visible = left >= 0 && top >= 0 && left + box.W * _z <= w && top + box.H * _z <= h;
+        if (!r.Center && visible && _z >= MinReadable)
+            return;
+        // Lo bastante cerca para leerlo, salvo que sea un contenedor que no quepa.
+        _z = Math.Min(Math.Max(_z, MinReadable), Math.Min((w - 48) / Math.Max(1, box.W), (h - 48) / Math.Max(1, box.H)));
+        _tx = w / 2 - (box.X + box.W / 2) * _z;
+        _ty = h / 2 - (box.Y + box.H / 2) * _z;
         StateHasChanged();
     }
 

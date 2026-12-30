@@ -60,14 +60,6 @@ public sealed partial class EditorState
         Notify();
     }
 
-    /// <summary>Señala un cambio en el lienzo. Si es una conexión de una capa oculta, la muestra.</summary>
-    public void ShowChange(string id)
-    {
-        if (Shown.Links.FirstOrDefault(l => l.Id == id) is { } link)
-            Hidden.Remove(link.Kind);
-        Select(id);
-    }
-
     public void CloseComparison()
     {
         if (Comparison is null)

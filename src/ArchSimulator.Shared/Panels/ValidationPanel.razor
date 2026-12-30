@@ -32,7 +32,7 @@ else if (r.Verdict != Verdict.Vacia)
                             @if (fixes.Count > 0) { <button type="button" @onclick="() => State.ShowFixes(fixes)">@(fixes.Count == 1 ? "Ver el arreglo" : $"Ver los {fixes.Count} arreglos")</button> }
                             else if (g.Key.Status == RuleStatus.Unknown && _missing.Count > 0) { <button type="button" @onclick="() => _filling = true">Rellenar datos</button> }
                             @if (Traceable(g.First()) is { } trace) { <button type="button" @onclick="trace">Ver traza</button> }
-                            @if (g.First().Check.Elements.FirstOrDefault(Drawn) is { } el) { <button type="button" class="quiet" @onclick="() => State.Select(el)">Ver en el diagrama</button> }
+                            @if (g.First().Check.Elements.FirstOrDefault(Drawn) is { } el) { <button type="button" class="quiet" @onclick="() => State.Reveal(el)">Ver en el diagrama</button> }
                         </div>
                     </li>
                 }

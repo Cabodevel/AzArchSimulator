@@ -61,6 +61,99 @@ public class LinkPathTests
             Assert.Equal(l[^1], n[0]);
     }
 
+    private static List<(double X, double Y)> Slide(Architecture a, int segment, double x, double y)
+    {
+        var bends = LinkPath.Slide(a.Find("a")!, a.Find("b")!, LinkPath.Corners(Legs(a)), segment, (x, y), 6);
+        a.Links[0].Route = (a.Links[0].Route ?? LinkRoute.Default) with { Shape = LinkShape.Elbow, Bends = [.. bends.Select(p => new LinkBend(p.X, p.Y))] };
+        return LinkPath.Corners(Legs(a));
+    }
+
+    private static Architecture Level()
+    {
+        var a = Arch(
+            new()
+            {
+                Shape = LinkShape.Elbow,
+                Start = new(1, .5),
+                End = new(0, .5),
+            }
+        );
+        a.Find("b")!.Y = 0;
+        return a;
+    }
+
+    [Theory]
+    [InlineData(-120)]
+    [InlineData(90)]
+    public void Arrastrar_una_linea_horizontal_la_mueve_entera(double y)
+    {
+        var a = Level();
+        var before = LinkPath.Corners(Legs(a));
+        Assert.Equal(2, before.Count);
+        var after = Slide(a, 0, 250, before[0].Y + y);
+        // Sale, sube, cruza, baja y llega: sin volver nunca por donde ha venido.
+        Assert.Equal(6, after.Count);
+        Assert.Equal((before[0], before[1]), (after[0], after[^1]));
+        Assert.Equal((before[0].Y + y, before[0].Y + y), (after[2].Y, after[3].Y));
+        Assert.True(after[3].X - after[2].X > 200);
+        for (var i = 2; i < after.Count; i++)
+        {
+            var (p, q, r) = (after[i - 2], after[i - 1], after[i]);
+            Assert.True((q.X - p.X) * (r.X - q.X) + (q.Y - p.Y) * (r.Y - q.Y) >= 0);
+        }
+    }
+
+    [Fact]
+    public void Con_salida_automatica_tampoco_se_forma_un_pico()
+    {
+        var a = Arch(new() { Shape = LinkShape.Elbow });
+        a.Find("b")!.Y = 0;
+        var after = Slide(a, 0, 250, -150);
+        Assert.Contains(after.Zip(after.Skip(1)), s => s.First.Y == -150 && s.Second.Y == -150 && Math.Abs(s.First.X - s.Second.X) > 200);
+        Assert.Equal(after.Count, after.Distinct().Count());
+    }
+
+    [Theory]
+    [InlineData(-150)]
+    [InlineData(180)]
+    public void Devolver_la_linea_a_su_sitio_la_deja_como_estaba(double away)
+    {
+        var a = Arch(new() { Shape = LinkShape.Elbow });
+        a.Find("b")!.Y = 0;
+        var before = LinkPath.Corners(Legs(a));
+        var moved = Slide(a, 0, 250, before[0].Y + away);
+        var across = moved.FindIndex(p => p.Y == before[0].Y + away);
+        Assert.Equal(before, Slide(a, across, 250, before[0].Y + 4));
+        Assert.Empty(a.Links[0].Route!.Bends);
+    }
+
+    [Fact]
+    public void Alinear_un_tramo_con_el_de_al_lado_quita_el_angulo()
+    {
+        var a = Level();
+        var y = LinkPath.Corners(Legs(a))[0].Y;
+        Slide(a, 0, 250, y - 120);
+        Assert.Equal(2, Slide(a, 2, 250, y + 4).Count);
+        Assert.Empty(a.Links[0].Route!.Bends);
+    }
+
+    [Fact]
+    public void Mover_el_tramo_vertical_conserva_las_alturas()
+    {
+        var a = Arch(
+            new()
+            {
+                Shape = LinkShape.Elbow,
+                Start = new(1, .5),
+                End = new(0, .5),
+            }
+        );
+        var before = LinkPath.Corners(Legs(a));
+        Assert.Equal(4, before.Count);
+        var after = Slide(a, 1, before[1].X + 60, 999);
+        Assert.Equal([before[0], (before[1].X + 60, before[1].Y), (before[2].X + 60, before[2].Y), before[3]], after);
+    }
+
     [Fact]
     public void Angulos_rectos_no_tiene_tramos_inclinados()
     {

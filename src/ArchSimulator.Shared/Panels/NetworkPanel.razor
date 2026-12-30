@@ -32,7 +32,7 @@ else
                 </ul>
             }
             <div class="gap-actions">
-                <button type="button" @onclick="() => State.Select(c.Id, false)">Ver en el diagrama</button>
+                <button type="button" @onclick="() => State.Reveal(c.Id)">Ver en el diagrama</button>
                 @if (c.Link is { Kind: LinkKind.Traffic } t) { <button type="button" @onclick="() => State.StartTrace(t.From, t.To)">Ver traza</button> }
             </div>
         </details>
@@ -55,7 +55,7 @@ else
             }
             <div class="gap-actions">
                 @if (a.Proposal is { } p) { <button type="button" class="primary" @onclick="() => State.ShowProposal(p)">Ver propuesta</button> }
-                <button type="button" @onclick="() => State.Select(a.Node.Id, false)">Ver en el diagrama</button>
+                <button type="button" @onclick="() => State.Reveal(a.Node.Id)">Ver en el diagrama</button>
             </div>
         </details>
     }

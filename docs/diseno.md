@@ -101,6 +101,16 @@ Eliges origen, destino, protocolo y puerto. Para cada salto muestra la regla que
 - Private endpoints: respeta la ruta /32 y las network policies, causa habitual de que el tráfico evite el firewall.
 - Si falta un dato, la traza termina en "indeterminado" e indica cuál.
 
+### Líneas de ángulos rectos (`LinkPath.Slide`)
+- El punto de un tramo mueve el tramo entero y los vecinos se estiran. Nunca se añade un pico.
+- Si el tramo queda alineado con el de al lado o con el centro del icono, el ángulo desaparece.
+- Las formas «Recta» y «Curva» se siguen doblando por el punto que se arrastra.
+
+### Buscador (`Shared/Editor/Finder`)
+- Reúne el diagrama, el catálogo y las acciones. El grupo con la mejor coincidencia va primero, para que Intro elija lo más parecido.
+- Solo ofrece las acciones que se pueden hacer en ese momento. Llaman a lo mismo que los botones.
+- `Reveal` selecciona un elemento, muestra su capa y lo lleva a la vista. Lo usan también los botones «Ver en el diagrama».
+
 ### Comparar versiones (`ArchDiff`)
 - Los elementos se emparejan por id, que «Guardar como» conserva. El mismo id con otro servicio es otro elemento.
 - Lo que solo cambia el dibujo (sitio, tamaño, formato, trazado y anotaciones) va aparte: no cambia la arquitectura.
