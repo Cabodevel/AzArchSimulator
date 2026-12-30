@@ -122,6 +122,13 @@ async (page) => {
   ok('formato del contenedor', await css('[data-id="vnet-1"] .box-title') === '24px,normal,600' && await page.locator('[data-id="vnet-1"] .box-title').evaluate(e => getComputedStyle(e).fill) === 'rgb(176, 39, 31)', await css('[data-id="vnet-1"] .box-title'));
   await page.screenshot({ path: shots + '-texto.png' });
 
+  // Color de los contenedores. La selección se ve por encima del borde elegido.
+  const frame = id => page.locator(`[data-id="${id}"] > .box-frame`).evaluate(e => { const s = getComputedStyle(e); return [s.fill, s.fillOpacity, s.stroke].join('|'); });
+  const paint = async (label, hex) => { await page.getByLabel(label).fill(hex); await page.getByLabel(label).dispatchEvent('change'); await settle(); };
+  const picked = (await frame('vnet-1')).split('|')[2]; await paint('Color de fondo', '#ffe0b2'); await paint('Color del borde', '#8a3ffc');
+  ok('color del contenedor', await frame('vnet-1') === `rgb(255, 224, 178)|1|${picked}`, await frame('vnet-1'));
+  await clickNode(id); ok('sin seleccionar se ve su borde', (await frame('vnet-1')).endsWith('rgb(138, 63, 252)'), await frame('vnet-1'));
+
   // Guardar como
   const source = await page.locator('.bar h1').innerText();
   await bar('Guardar como').click(); await settle();

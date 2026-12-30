@@ -118,6 +118,69 @@ public class GeometryTests
         Assert.Null(st.Arch.Find("b")!.Text);
     }
 
+    [Theory]
+    [InlineData("managementGroup")]
+    [InlineData("subscription")]
+    [InlineData("resourceGroup")]
+    [InlineData("region")]
+    [InlineData("vnet")]
+    [InlineData("subnet")]
+    public void Cualquier_contenedor_cambia_de_color(string service)
+    {
+        var a = new Architecture();
+        foreach (var id in new[] { "uno", "dos" })
+            a.Nodes.Add(
+                new()
+                {
+                    Id = id,
+                    Service = service,
+                    Name = id,
+                }
+            );
+        a.Nodes.Add(
+            new()
+            {
+                Id = "otro",
+                Service = "vm",
+                Name = "otro",
+            }
+        );
+        var st = new EditorState();
+        st.Open(a, true);
+        st.SetColors("uno", "#ffe0b2", "#d27a1c");
+        st.SpreadColors("uno");
+        var saved = st.Arch.Clone();
+        Assert.Equal(("#ffe0b2", "#d27a1c"), (saved.Find("dos")!.Fill, saved.Find("dos")!.Stroke));
+        Assert.Null(saved.Find("otro")!.Fill);
+        st.SetColors("uno", "red;}", null);
+        Assert.Null(st.Arch.Find("uno")!.Fill);
+        st.Undo();
+        st.Undo();
+        Assert.Null(st.Arch.Find("dos")!.Fill);
+    }
+
+    [Fact]
+    public void Un_archivo_no_puede_meter_css_en_el_color()
+    {
+        var a = new Architecture
+        {
+            Nodes =
+            [
+                new()
+                {
+                    Id = "rg",
+                    Service = "resourceGroup",
+                    Name = "rg",
+                    Fill = "url(x)",
+                    Stroke = "#12345g",
+                },
+            ],
+        };
+        var n = a.Clone().Nodes[0];
+        Assert.Null(n.Fill);
+        Assert.Null(n.Stroke);
+    }
+
     [Fact]
     public void Tras_guardar_como_deshacer_no_vuelve_al_original()
     {

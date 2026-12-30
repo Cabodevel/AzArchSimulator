@@ -127,6 +127,12 @@ public sealed class Node
     /// <summary>Formato del texto. Nulo: el predeterminado.</summary>
     public TextStyle? Text { get; set; }
 
+    /// <summary>Fondo del contenedor, #rrggbb. Nulo: el de su tipo.</summary>
+    public string? Fill { get; set; }
+
+    /// <summary>Borde del contenedor, #rrggbb. Nulo: el de su tipo.</summary>
+    public string? Stroke { get; set; }
+
     /// <summary>Cita del documento del que salió, si se importó.</summary>
     public string? Source { get; set; }
 

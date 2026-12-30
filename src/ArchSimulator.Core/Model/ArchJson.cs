@@ -65,6 +65,8 @@ public static class ArchJson
         foreach (var n in a.Nodes)
         {
             n.Text = n.Text?.Clean();
+            n.Fill = TextStyle.Hex(n.Fill);
+            n.Stroke = TextStyle.Hex(n.Stroke);
             n.Usage = n.Usage?.Where(u => u.Value is >= 0 and <= MaxUsage).ToDictionary() is { Count: > 0 } usage ? usage : null;
             if (n.Parent is not null && !ids.ContainsKey(n.Parent))
                 n.Parent = null;

@@ -461,6 +461,23 @@ public sealed partial class EditorState
                 Geometry.SetText(a, n, source.Text);
         });
 
+    /// <summary>Cambia el color de un contenedor. Nulo: el de su tipo.</summary>
+    public void SetColors(string id, string? fill, string? stroke) =>
+        Mutate(a =>
+        {
+            var n = a.Find(id)!;
+            (n.Fill, n.Stroke) = (TextStyle.Hex(fill), TextStyle.Hex(stroke));
+        });
+
+    /// <summary>Copia el color a los contenedores del mismo tipo.</summary>
+    public void SpreadColors(string id) =>
+        Mutate(a =>
+        {
+            var source = a.Find(id)!;
+            foreach (var n in a.Nodes.Where(n => n.Service == source.Service))
+                (n.Fill, n.Stroke) = (source.Fill, source.Stroke);
+        });
+
     /// <summary>Convierte el documento abierto en la copia recién guardada. El historial pasa a ser de la copia: deshacer no puede volver a apuntar al original.</summary>
     public void BecomeCopy(Architecture copy)
     {
