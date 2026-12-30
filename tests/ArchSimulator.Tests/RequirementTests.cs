@@ -191,7 +191,8 @@ public class RequirementTests
             }
         );
         var back = Assert.Single(a.Clone().Requirements);
-        Assert.Equal((a.Requirements[0].Id, MustNotReach, "PCI", (int?)null), (back.Id, back.Kind, back.Reason, back.Port));
+        Assert.Equal((a.Requirements[0].Id, MustNotReach, "PCI"), (back.Id, back.Kind, back.Reason));
+        Assert.Null(back.Port);
     }
 
     [Fact]
