@@ -1,0 +1,48 @@
+@using ArchSimulator.Core.Reports
+<section class="decisions" aria-label="Decisiones">
+    <h3>Decisiones</h3>
+    @if (!Mine.Any()) { <p class="hint">@(Element is null ? "Anota qué elegiste y por qué. Sale en el documento de diseño." : "Ninguna decisión habla de este elemento.")</p> }
+    @foreach (var d in Mine)
+    {
+        <details class="decision" @key="d.Id" open="@(d.Id == _new)" data-decision="@d.Id">
+            <summary><strong>@d.Title</strong><span class="hint">@DesignDocument.Label(d.Status)</span></summary>
+            <div class="field"><label for="dt-@d.Id">Título</label><input id="dt-@d.Id" maxlength="@Decision.MaxTitle" value="@d.Title" @onchange="e => Edit(d, x => x.Title = Str(e))" /></div>
+            <div class="field-row">
+                <div class="field"><label for="ds-@d.Id">Estado</label><select id="ds-@d.Id" value="@d.Status" @onchange="e => Edit(d, x => x.Status = Enum.Parse<DecisionStatus>(Str(e)))">@foreach (var s in Enum.GetValues<DecisionStatus>()) { <option value="@s">@DesignDocument.Label(s)</option> }</select></div>
+                <div class="field"><label for="dd-@d.Id">Fecha</label><input id="dd-@d.Id" type="date" value="@d.Date?.ToString("yyyy-MM-dd", Inv)" @onchange="e => Edit(d, x => x.Date = DateOnly.TryParseExact(Str(e), Iso, Inv, System.Globalization.DateTimeStyles.None, out var v) ? v : null)" /></div>
+            </div>
+            <div class="field"><label for="dc-@d.Id">Contexto</label><textarea id="dc-@d.Id" rows="3" maxlength="@Decision.MaxText" value="@d.Context" placeholder="Qué problema había que resolver" @onchange="e => Edit(d, x => x.Context = Str(e))"></textarea></div>
+            <div class="field"><label for="da-@d.Id">Alternativas</label><textarea id="da-@d.Id" rows="3" maxlength="@Decision.MaxText" value="@d.Alternatives" placeholder="Qué otras opciones se valoraron" @onchange="e => Edit(d, x => x.Alternatives = Str(e))"></textarea></div>
+            <div class="field"><label for="do-@d.Id">Decisión</label><textarea id="do-@d.Id" rows="3" maxlength="@Decision.MaxText" value="@d.Choice" placeholder="Qué se eligió y por qué" @onchange="e => Edit(d, x => x.Choice = Str(e))"></textarea></div>
+            <div class="field"><label for="dq-@d.Id">Consecuencias</label><textarea id="dq-@d.Id" rows="3" maxlength="@Decision.MaxText" value="@d.Consequences" placeholder="Qué se gana, qué se pierde y qué obliga a hacer" @onchange="e => Edit(d, x => x.Consequences = Str(e))"></textarea></div>
+            <div class="field"><label for="de-@d.Id">Afecta a</label>
+                @if (d.Elements.Count == 0) { <p class="hint">Ningún elemento en concreto.</p> }
+                else
+                {
+                    <ul class="affects">@foreach (var id in d.Elements) { <li><button type="button" title="Quitar" aria-label="@($"Quitar {Name(id)}")" @onclick="() => Edit(d, x => x.Elements.Remove(id))">@Name(id) ✕</button></li> }</ul>
+                }
+                <select id="de-@d.Id" value="" @onchange="e => Attach(d, Str(e))"><option value="">Añadir un elemento</option>@foreach (var n in State.Arch.Nodes.Where(n => !d.Elements.Contains(n.Id)).OrderBy(n => n.Name)) { <option value="@n.Id">@n.Name</option> }</select></div>
+            <button type="button" class="quiet" @onclick="() => State.Mutate(a => a.Decisions.RemoveAll(x => x.Id == d.Id))">Eliminar decisión</button>
+        </details>
+    }
+    <button type="button" @onclick="Add">Nueva decisión</button>
+</section>
+@code {
+    [CascadingParameter] public EditorState State { get; set; } = default!;
+
+    /// <summary>Solo las decisiones que afectan a este elemento. Nulo: todas.</summary>
+    [Parameter] public string? Element { get; set; }
+    private const string Iso = "yyyy-MM-dd";
+    private static readonly System.Globalization.CultureInfo Inv = System.Globalization.CultureInfo.InvariantCulture;
+    private string? _new;
+
+    private IEnumerable<Decision> Mine => State.Arch.Decisions.Where(d => Element is null || d.Elements.Contains(Element));
+
+    private static string Str(ChangeEventArgs e) => e.Value?.ToString() ?? "";
+    private void Add() => _new = State.AddDecision(Element, DateOnly.FromDateTime(DateTime.Now))?.Id;
+    private void Edit(Decision d, Action<Decision> change) => State.EditDecision(d.Id, change);
+    private void Attach(Decision d, string id) { if (id.Length > 0) Edit(d, x => x.Elements.Add(id)); }
+
+    private string Name(string id) => State.Arch.Find(id)?.Name
+        ?? (State.Arch.Links.FirstOrDefault(l => l.Id == id) is { } l ? $"{State.Arch.Find(l.From)?.Name} → {State.Arch.Find(l.To)?.Name}" : id);
+}

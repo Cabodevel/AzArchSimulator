@@ -18,6 +18,9 @@ public sealed class Architecture
     /// <summary>Qué tráfico debe llegar y cuál no. Se omite en el archivo si está vacío.</summary>
     public List<Requirement> Requirements { get; set; } = [];
 
+    /// <summary>Por qué el diseño es así. Se omite en el archivo si está vacío.</summary>
+    public List<Decision> Decisions { get; set; } = [];
+
     /// <summary>Notas y dibujos explicativos. Aparte de los nodos: no se validan.</summary>
     public List<Annotation> Annotations { get; set; } = [];
 
@@ -63,7 +66,13 @@ public sealed class Architecture
         }
         Links.RemoveAll(l => l.Id == id);
         Annotations.RemoveAll(n => n.Id == id);
+        // La decisión se conserva: sigue explicando el diseño aunque ya no exista el elemento.
+        foreach (var d in Decisions)
+            d.Elements.RemoveAll(e => !Exists(e));
     }
+
+    /// <summary>¿Es un nodo o una conexión de este diseño?</summary>
+    public bool Exists(string id) => Find(id) is not null || Links.Any(l => l.Id == id);
 
     /// <summary>Quita el requisito y las excepciones que solo existían por él.</summary>
     public void RemoveRequirement(string id)

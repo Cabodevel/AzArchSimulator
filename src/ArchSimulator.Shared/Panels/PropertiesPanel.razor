@@ -57,6 +57,7 @@ else if (State.SelectedNode is { } n)
         <PropField @key="@(n.Id + p.Key)" Def="p" Value="@n.Get(p.Key)" Changed="v => State.SetProp(n.Id, p.Key, v)" />
     }
     <p class="hint">Arrastra el punto lateral del icono hasta otro elemento para conectarlos, o la esquina inferior para cambiar su tamaño. Con Mayús puedes arrastrar desde un contenedor.</p>
+    <DecisionList @key="n.Id" Element="@n.Id" />
     <button type="button" class="danger" @onclick="State.DeleteSelected">Eliminar @n.Name</button>
 }
 else if (State.SelectedLink is { } l && State.Arch.Find(l.From) is { } f && State.Arch.Find(l.To) is { } t)
@@ -81,6 +82,7 @@ else if (State.SelectedLink is { } l && State.Arch.Find(l.From) is { } f && Stat
         else { <PropField @key="@(l.Id + p.Key)" Def="p" Value="@l.Get(p.Key)" Changed="v => State.SetProp(l.Id, p.Key, v)" /> }
     }
     @if (l.Kind == LinkKind.Traffic) { <button type="button" @onclick="() => State.StartTrace(l.From, l.To)">Trazar esta conexión</button> }
+    <DecisionList @key="l.Id" Element="@l.Id" />
     <button type="button" class="danger" @onclick="State.DeleteSelected">Eliminar conexión</button>
 }
 else
@@ -98,6 +100,7 @@ else
         <div class="field @U(m.RpoHours)"><label for="rpo">RPO (horas)</label><input id="rpo" type="number" min="0" step="0.25" value="@Inv(m.RpoHours)" @onchange="e => Meta(a => a.Meta.RpoHours = Num(e))" /></div>
     </div>
     @if (State.Arch.Nodes.Any(x => !AutoLayout.IsContainer(x))) { <button type="button" @onclick="() => State.SpreadSize(null)">Poner todos los iconos a tamaño normal</button> }
+    <DecisionList @key="State.Arch.Id" />
 }
 @code {
     [CascadingParameter] public EditorState State { get; set; } = default!;
