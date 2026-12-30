@@ -125,6 +125,13 @@ Eliges origen, destino, protocolo y puerto. Para cada salto muestra la regla que
 - **Nada se ejecuta.** El texto se escapa, solo se enlazan direcciones `http` y `https`, y la página lleva una CSP sin código.
 - Al borrar un elemento, sus decisiones se conservan: siguen explicando el diseño.
 
+### Disponibilidad y caídas (`Core/Availability`)
+- `SlaCatalog` recoge las cifras del documento oficial de SLA, con su edición. Lo que el documento no dice queda «sin dato». Al salir una edición nueva se revisan ahí.
+- La cifra es por flujo, no por diseño: el producto de los SLA de los servicios por los que pasa la traza. Si falta alguna, no se da resultado.
+- Se presenta como techo teórico. Microsoft desaconseja usar el SLA compuesto como previsión, porque supone fallos independientes.
+- `OutageReport` decide qué cae según lo declarado: `zoneRedundant`, zonas, instancias, redundancia del almacenamiento y región. Solo un proxy o un balanceador con otro destino equivalente sustituye a un flujo que cae.
+- No añade reglas: el veredicto de los diseños existentes no cambia.
+
 ### Requisitos de tráfico
 `Architecture.Requirements` dice qué debe llegar y qué no, esté o no dibujada la conexión. Los comprueban dos reglas críticas, `REQ-001` y `REQ-002`, con `TraceEngine.Check`. Sin requisitos no aplican: un diseño anterior mantiene su veredicto.
 

@@ -1,0 +1,121 @@
+@using ArchSimulator.Core.Availability
+<header class="panel-head"><div><h2>Análisis</h2><p>Qué disponibilidad puede dar el diseño y qué pasa si algo cae.</p></div></header>
+@if (State.Preview is not null) { <ProposalCard /> }
+else
+{
+    var report = State.Availability;
+    var target = State.Arch.Meta.TargetSlo;
+    <section aria-label="Disponibilidad" class="analysis">
+        <h3>Disponibilidad</h3>
+        <div class="field"><label for="slo">Objetivo (% del tiempo)</label><input id="slo" type="number" min="0" max="100" step="any" placeholder="Ejemplo: 99.9" value="@Inv(target)" @onchange="SetTarget" /></div>
+        @if (report.Flows.Count == 0) { <p class="hint">Conecta los elementos con tráfico para ver la disponibilidad de cada flujo.</p> }
+        @foreach (var f in report.Flows)
+        {
+            <details class="gap net-row flow-row is-@Css(f, target)" @key="f.Id" data-flow="@f.Id">
+                <summary><span class="gap-sev">@(f.Ceiling is { } c ? AvailabilityReport.Percent(c) : f.Problem is not null ? "No llega" : "Sin dato")</span><span class="gap-title">@f.Name @if (f.Via.Length > 0) { <span class="hint">por @f.Via</span> }</span></summary>
+                @if (f.Problem is not null) { <p>Este flujo no funciona. @f.Problem</p> }
+                else if (f.Ceiling is { } v)
+                {
+                    <p>Como mucho, @AvailabilityReport.Percent(v): hasta @AvailabilityReport.Downtime(v) sin servicio.
+                        @if (target is { } t) { @(v < t ? $"No alcanza el objetivo del {AvailabilityReport.Percent(t)}." : $"El objetivo del {AvailabilityReport.Percent(t)} cabe por debajo de ese techo, pero esto no demuestra que se cumpla.") }</p>
+                }
+                else { <p>Falta la cifra de @string.Join(", ", f.Unknown.Select(p => p.Node.Name)). Sin ella, el resultado engañaría.</p> }
+                <ul>
+                    @foreach (var p in f.Parts)
+                    {
+                        <li class="@(p.Sla.Percent is null ? "is-unknown" : "is-pass")"><strong>@(p.Sla.Percent is { } s ? AvailabilityReport.Percent(s) : "Sin dato")</strong> @p.Node.Name
+                            @if (p.Sla.Note.Length > 0) { <span class="hint">@p.Sla.Note</span> }
+                            @if (p.Sla.Missing is not null) { <span class="gap-actions"><button type="button" @onclick="() => Declare(p.Node.Id)">Declararlo</button></span> }</li>
+                    }
+                </ul>
+                @if (f.Problem is not null) { <div class="gap-actions"><button type="button" @onclick="() => State.StartTrace(f.Stops[0].Id, f.Stops[^1].Id)">Ver traza</button></div> }
+            </details>
+        }
+        @if (report.Truncated) { <p class="hint">Hay más flujos: se muestran los primeros @AvailabilityReport.MaxFlows.</p> }
+        @if (report.Flows.Count > 0) { <p class="hint">@AvailabilityReport.Caution <a href="@SlaCatalog.CautionUrl" target="_blank" rel="noopener">Por qué</a>. Cifras del <a href="@SlaCatalog.Url" target="_blank" rel="noopener">documento de SLA de Microsoft</a>, edición de @SlaCatalog.Edition.</p> }
+    </section>
+
+    <section aria-label="Simular una caída" class="analysis">
+        <h3>Simular una caída</h3>
+        <div class="field"><label for="outage">Qué cae</label>
+            <select id="outage" value="@Value(State.Outage?.Outage)" @onchange="Choose" disabled="@(report.Flows.Count == 0)">
+                <option value="">Nada</option>
+                <option value="zone">Una zona de disponibilidad</option>
+                @foreach (var r in OutageReport.Regions(State.Arch)) { <option value="region:@r">La región @r</option> }
+                <optgroup label="Un servicio">@foreach (var n in State.Breakable) { <option value="service:@n.Id">@n.Name</option> }</optgroup>
+            </select></div>
+        @if (State.Outage is { } o)
+        {
+            <dl class="net-totals">
+                <div class="is-fail"><dt>Se cortan</dt><dd>@o.Flows.Count(f => f.Effect == Effect.Down)</dd></div>
+                <div class="is-unknown"><dt>No se sabe</dt><dd>@o.Flows.Count(f => f.Effect is Effect.Unknown or Effect.Failover)</dd></div>
+                <div class="is-pass"><dt>Siguen</dt><dd>@o.Flows.Count(f => f.Effect == Effect.Up)</dd></div>
+            </dl>
+            <ul class="outcomes">
+                @foreach (var f in o.Flows)
+                {
+                    <li class="is-@Css(f.Effect)" @key="f.Flow.Id"><strong>@f.Flow.Name</strong> @Label(f)
+                        @foreach (var c in f.Causes) { <span class="hint">@c.Node.Name: @c.Why @if (c.Missing is not null) { <button type="button" class="quiet" @onclick="() => Declare(c.Node.Id)">Declararlo</button> }</span> }</li>
+                }
+            </ul>
+            @if (o.Flows.Count < report.Flows.Count) { <p class="hint">No se cuentan los flujos que ya no llegan sin que caiga nada.</p> }
+            <p class="hint">@Recovery(o)</p>
+            <div class="actions"><button type="button" @onclick="() => State.SimulateOutage(null)">Terminar la simulación</button></div>
+        }
+        else { <p class="hint">Marca en el diagrama lo que cae y dice qué flujos se cortan y cuáles siguen por la redundancia declarada.</p> }
+    </section>
+}
+@code {
+    [CascadingParameter] public EditorState State { get; set; } = default!;
+    private static string? Inv(double? d) => d?.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    private void SetTarget(ChangeEventArgs e)
+    {
+        double? v = double.TryParse(e.Value?.ToString(), System.Globalization.CultureInfo.InvariantCulture, out var d) && d is > 0 and <= 100 ? d : null;
+        State.Mutate(a => a.Meta.TargetSlo = v);
+    }
+
+    private void Declare(string node)
+    {
+        State.Reveal(node);
+        State.Select(node, true);
+    }
+
+    private void Choose(ChangeEventArgs e)
+    {
+        var parts = (e.Value?.ToString() ?? "").Split(':', 2);
+        State.SimulateOutage(parts[0] switch
+        {
+            "zone" => new(OutageKind.Zone),
+            "region" => new(OutageKind.Region, parts[1]),
+            "service" => new(OutageKind.Service, parts[1]),
+            _ => null,
+        });
+    }
+
+    private static string Value(Outage? o) => o?.Kind switch { OutageKind.Zone => "zone", OutageKind.Region => $"region:{o.Target}", OutageKind.Service => $"service:{o.Target}", _ => "" };
+
+    private static string Css(Flow f, double? target) => f.Problem is not null || f.Ceiling < target ? "fail" : f.Ceiling is null ? "unknown" : "pass";
+    private static string Css(Effect e) => e switch { Effect.Up => "pass", Effect.Down => "fail", _ => "unknown" };
+
+    private static string Label(FlowEffect f) => f.Effect switch
+    {
+        Effect.Up when f.Instead is { } x => $"sigue por {(x.Stops[^1] == f.Flow.Stops[^1] ? x.Via : x.Stops[^1].Name)}.",
+        Effect.Up => "sigue funcionando.",
+        Effect.Failover => "se corta hasta conmutar a la otra región.",
+        Effect.Unknown => "no se puede saber.",
+        _ => "se corta.",
+    };
+
+    private string Recovery(OutageReport o)
+    {
+        var m = State.Arch.Meta;
+        if (o.Flows.All(f => f.Effect == Effect.Up))
+            return "Supone que lo que tiene redundancia aguanta toda la carga.";
+        if (!o.Flows.Any(f => f.Effect == Effect.Failover))
+            return "El diseño no declara cómo se recuperan los flujos que se cortan, así que no se puede comparar con el RTO ni con el RPO.";
+        return m is { RtoHours: { } rto, RpoHours: { } rpo }
+            ? $"Hay réplicas en otra región. Comprueba con un simulacro que conmutar cabe en un RTO de {Inv(rto)} h y que los datos sin replicar caben en un RPO de {Inv(rpo)} h: el diseño no lo demuestra."
+            : "Hay réplicas en otra región. Declara RTO y RPO para saber qué tiene que cumplir la conmutación.";
+    }
+}

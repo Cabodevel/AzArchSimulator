@@ -2,6 +2,7 @@ using System.Globalization;
 using System.IO.Compression;
 using System.Net;
 using System.Text;
+using ArchSimulator.Core.Availability;
 using ArchSimulator.Core.Catalog;
 using ArchSimulator.Core.Model;
 using ArchSimulator.Core.Rules;
@@ -16,8 +17,6 @@ public static class DesignDocument
     public const string ImageFile = "diagrama.png";
     private const string Undeclared = "Sin declarar";
 
-    /// <summary>Servicios que no se despliegan en una región. La ubicación en red no lo dice: un NSG no tiene, y es regional.</summary>
-    private static readonly string[] Global = ["frontDoor", "trafficManager", "privateDnsZone", "entraId", "monitor", "defender", "policy"];
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
     // El contenido se describe una vez y se escribe en dos formatos.
@@ -60,6 +59,7 @@ public static class DesignDocument
             new("Plan de direcciones", Addresses(ix)),
             new("Matriz de flujos", Flows(ix, r)),
             new("Requisitos de tráfico", Requirements(a, r)),
+            new("Disponibilidad", Uptime(ix)),
             new("Decisiones", Decisions(a)),
             new("Riesgos aceptados", Risks(a, today)),
             new("Gaps", Gaps(r)),
@@ -94,6 +94,7 @@ public static class DesignDocument
                     ["Región secundaria", a.Meta.SecondaryRegion ?? "Ninguna declarada"],
                     ["RTO (horas)", Meta(a, "rtoHours")],
                     ["RPO (horas)", Meta(a, "rpoHours")],
+                    ["Objetivo de disponibilidad (%)", Meta(a, "targetSlo")],
                     ["Veredicto", ReportWriter.Label(r.Verdict)],
                 ]
             ),
@@ -118,7 +119,14 @@ public static class DesignDocument
                         .. own.OrderBy(n => ix.Def(n)!.Category)
                             .ThenBy(n => n.Name, StringComparer.CurrentCultureIgnoreCase)
                             .Select(n =>
-                                new[] { n.Name, ix.Def(n)!.Name, Plan(n), Global.Contains(n.Service) ? "Global" : ix.Region(n) ?? Undeclared, Place(n) }
+                                new[]
+                                {
+                                    n.Name,
+                                    ix.Def(n)!.Name,
+                                    Plan(n),
+                                    ServiceCatalog.Worldwide.Contains(n.Service) ? "Global" : ix.Region(n) ?? Undeclared,
+                                    Place(n),
+                                }
                             ),
                     ]
                 )
@@ -236,6 +244,60 @@ public static class DesignDocument
                     ]
                 ),
             ];
+
+    private static List<Block> Uptime(ArchIndex ix)
+    {
+        var report = AvailabilityReport.Of(ix);
+        if (report.Flows.Count == 0)
+            return [new Text("No hay flujos de tráfico de los que calcular la disponibilidad.", true)];
+        var target = ix.Arch.Meta.TargetSlo;
+        var zone = OutageReport.Simulate(ix.Arch, new(OutageKind.Zone), report).Flows.ToDictionary(f => f.Flow);
+        List<Block> b =
+        [
+            new Text(AvailabilityReport.Caution, true),
+            new Table(
+                ["Flujo", "Techo teórico", "Sin servicio, como mucho", "Objetivo", "Si cae una zona"],
+                [
+                    .. report.Flows.Select(f =>
+                        new[]
+                        {
+                            f.Via.Length > 0 ? $"{f.Name}, por {f.Via}" : f.Name,
+                            f.Ceiling is { } c ? AvailabilityReport.Percent(c)
+                            : f.Problem is not null ? "El flujo no llega"
+                            : "Sin dato de " + string.Join(", ", f.Unknown.Select(p => p.Node.Name)),
+                            f.Ceiling is { } d ? AvailabilityReport.Downtime(d) : "No se puede calcular",
+                            target is not { } t ? Undeclared
+                            : f.Ceiling is not { } v ? "No se puede comparar"
+                            : v < t ? "No se alcanza"
+                            : "Cabe bajo el techo",
+                            zone.GetValueOrDefault(f)?.Effect switch
+                            {
+                                Effect.Up => "Sigue",
+                                Effect.Down => "Se corta",
+                                null => "No aplica",
+                                _ => "No se sabe",
+                            },
+                        }
+                    ),
+                ]
+            ),
+            new Title("SLA de cada servicio"),
+            new Table(
+                ["Servicio", "SLA", "Condición"],
+                [
+                    .. report
+                        .Flows.SelectMany(f => f.Parts)
+                        .DistinctBy(p => p.Node)
+                        .Select(p => new[] { p.Node.Name, p.Sla.Percent is { } s ? AvailabilityReport.Percent(s) : "Sin dato", p.Sla.Note }),
+                ]
+            ),
+            new Text($"Cifras del documento de SLA de Microsoft, edición de {SlaCatalog.Edition}."),
+            new More(SlaCatalog.Url),
+        ];
+        if (report.Truncated)
+            b.Insert(1, new Text($"Hay más flujos: se incluyen los primeros {AvailabilityReport.MaxFlows}.", true));
+        return b;
+    }
 
     private static List<Block> Decisions(Architecture a)
     {

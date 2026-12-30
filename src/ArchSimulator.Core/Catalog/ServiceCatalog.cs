@@ -42,6 +42,9 @@ public static class ServiceCatalog
     );
     private static readonly PropDef Secrets = E("secrets", "Origen de los secretos", "none", "keyVault", "appSettings");
 
+    /// <summary>Servicios que no se despliegan en una región. La ubicación en red no lo dice: un NSG no tiene, y es regional.</summary>
+    public static readonly string[] Worldwide = ["frontDoor", "trafficManager", "privateDnsZone", "entraId", "monitor", "defender", "policy"];
+
     public static readonly IReadOnlyList<ServiceDefinition> All =
     [
         // ---- Contenedores

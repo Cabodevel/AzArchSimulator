@@ -30,6 +30,8 @@ public static class ArchJson
             throw new JsonException($"El archivo usa el formato {a.SchemaVersion}; esta versión admite hasta el {Architecture.CurrentSchema}.");
         if (a.Nodes.Any(n => string.IsNullOrEmpty(n.Id)) || a.Nodes.GroupBy(n => n.Id).Any(g => g.Count() > 1))
             throw new JsonException("El archivo contiene identificadores vacíos o repetidos.");
+        if (a.Meta.TargetSlo is not (null or > 0 and <= 100))
+            a.Meta.TargetSlo = null;
         var ids = a.Nodes.ToDictionary(n => n.Id);
         a.Links.RemoveAll(l => !ids.ContainsKey(l.From) || !ids.ContainsKey(l.To));
         foreach (var l in a.Links)

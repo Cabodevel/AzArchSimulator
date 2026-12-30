@@ -58,6 +58,7 @@ public static class Guidance
         },
         new PropDef("rtoHours", "RTO (horas)", PropType.Int, null, "Horas enteras. Los decimales, en «Propiedades»."),
         new PropDef("rpoHours", "RPO (horas)", PropType.Int, null, "Horas enteras. Los decimales, en «Propiedades»."),
+        new PropDef("targetSlo", "Objetivo de disponibilidad (%)", PropType.Text, null, "Ejemplo: 99.9"),
     }.ToDictionary(p => p.Key);
 
     /// <summary>Los grupos de gaps que más acercan a «Apta». Vacío si nada grave lo impide.</summary>
@@ -119,6 +120,7 @@ public static class Guidance
                 "dataClassification" => a.Meta.DataClassification,
                 "rtoHours" => a.Meta.RtoHours?.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 "rpoHours" => a.Meta.RpoHours?.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                "targetSlo" => a.Meta.TargetSlo?.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 _ => null,
             }
             : a.Find(element)?.Get(key) ?? a.Links.FirstOrDefault(l => l.Id == element)?.Get(key);
@@ -141,6 +143,9 @@ public static class Guidance
                 break;
             case "rpoHours":
                 m.RpoHours = null;
+                break;
+            case "targetSlo":
+                m.TargetSlo = null;
                 break;
         }
     }

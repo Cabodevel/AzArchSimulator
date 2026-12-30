@@ -23,11 +23,11 @@ public partial class DocumentTests
     private static string Section(string md, string name) => md.Split("\n## ").Single(s => s.Contains($". {name}\n", StringComparison.Ordinal));
 
     [Fact]
-    public void Lleva_las_diez_secciones_en_los_dos_formatos()
+    public void Lleva_todas_las_secciones_en_los_dos_formatos()
     {
         var (html, md) = Write(Web(), Png);
-        Assert.Equal(10, Headings().Count(html));
-        Assert.Equal(10, md.Split("\n## ").Length - 1);
+        Assert.Equal(11, Headings().Count(html));
+        Assert.Equal(11, md.Split("\n## ").Length - 1);
         Assert.Contains("data:image/png;base64,iVBORw==", html);
         Assert.Contains($"![Diagrama]({DesignDocument.ImageFile})", md);
     }

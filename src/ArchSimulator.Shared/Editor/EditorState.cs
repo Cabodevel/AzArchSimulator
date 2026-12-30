@@ -11,6 +11,7 @@ public enum SidePanel
     Properties,
     Validation,
     Network,
+    Analysis,
     Assistant,
     Rules,
 }
@@ -101,6 +102,7 @@ public sealed partial class EditorState
         Trace = [];
         Preview = null;
         Comparison = null;
+        _outage = null;
         Pending = null;
         TraceFrom = TraceTo = "";
         DocumentVersion++;
@@ -558,6 +560,7 @@ public sealed partial class EditorState
 
     public void StartTrace(string from, string to)
     {
+        _outage = null;
         if (!Tracing)
             DocumentVersion++;
         Tracing = true;
@@ -571,6 +574,7 @@ public sealed partial class EditorState
     /// <summary>Enseña el camino que demuestra el estado del requisito.</summary>
     public void StartTrace(Requirement r)
     {
+        _outage = null;
         if (!Tracing)
             DocumentVersion++;
         Tracing = true;
@@ -628,6 +632,7 @@ public sealed partial class EditorState
 
     public void OpenTrace()
     {
+        _outage = null;
         Tracing = true;
         DocumentVersion++;
         Notify();
