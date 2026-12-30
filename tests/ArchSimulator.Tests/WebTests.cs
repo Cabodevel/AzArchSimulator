@@ -117,6 +117,22 @@ public sealed class WebTests : IDisposable
     }
 
     [Fact]
+    public async Task Actualizar_los_datos_solo_existe_en_local()
+    {
+        using var local = new App(b => b.UseSetting("DataDir", _dir.FullName));
+        Assert.Equal(HttpStatusCode.OK, (await Client(local).GetAsync("/api/catalog")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Client(local, false).GetAsync("/api/catalog")).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Client(local).PostAsync("/api/catalog/check?region=a'b", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Client(local).PostAsync("/api/catalog/apply?id=x", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await Client(local).PostAsync("/api/catalog/reset", null)).StatusCode);
+        using var azure = Azure();
+        Assert.Null(azure.Services.GetService<ICatalogUpdater>());
+        Assert.DoesNotContain(azure.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>(), e =>
+            e.RoutePattern.RawText!.Contains("catalog")
+        );
+    }
+
+    [Fact]
     public async Task Comprobar_el_codigo_solo_existe_en_local()
     {
         using var local = new App(b => b.UseSetting("DataDir", _dir.FullName));

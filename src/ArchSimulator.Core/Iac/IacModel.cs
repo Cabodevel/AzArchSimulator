@@ -13,7 +13,11 @@ public enum IacFormat
 
 /// <summary>Cómo se genera el código.</summary>
 /// <param name="SingleGroup">Junta todo en un resource group que ya existe, para probar sin crear grupos ni tocar la suscripción.</param>
-public sealed record IacOptions(IacFormat Format, bool SingleGroup = false);
+public sealed record IacOptions(IacFormat Format, bool SingleGroup = false)
+{
+    /// <summary>Roles actualizados desde Azure: nombre e identificador.</summary>
+    public IReadOnlyDictionary<string, string>? Roles { get; init; }
+}
 
 public sealed record IacFile(string Path, string Content);
 

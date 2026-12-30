@@ -40,9 +40,12 @@ public sealed record IacToolPaths(string? Bicep, string? Terraform, (string Exec
 /// Compila el código generado y lo simula contra Azure con la sesión de Azure CLI del usuario.
 /// Solo ejecuta órdenes que no crean recursos. El código se genera aquí a partir del diagrama: no se acepta código de fuera.
 /// </summary>
-public sealed partial class LocalIacRunner(Func<IacToolPaths> tools, string cacheDir, Func<ProcessSpec, CancellationToken, Task<ProcessResult>>? run = null)
-    : IIacRunner,
-        IDisposable
+public sealed partial class LocalIacRunner(
+    Func<IacToolPaths> tools,
+    string cacheDir,
+    Func<ProcessSpec, CancellationToken, Task<ProcessResult>>? run = null,
+    ICatalogUpdater? catalog = null
+) : IIacRunner, IDisposable
 {
     private const int MaxOutput = 200_000;
     private static readonly TimeSpan Limit = TimeSpan.FromMinutes(10);
@@ -270,7 +273,8 @@ public sealed partial class LocalIacRunner(Func<IacToolPaths> tools, string cach
             throw new UserFacingException("Ya hay una comprobación en marcha. Espera a que termine o cancélala.");
         try
         {
-            var code = IacExporter.Export(arch, options);
+            var latest = catalog is null ? null : await catalog.LoadAsync(ct);
+            var code = IacExporter.Export(arch, options with { Roles = latest?.Roles });
             var dir = Directory.CreateTempSubdirectory("archsimulator-");
             try
             {

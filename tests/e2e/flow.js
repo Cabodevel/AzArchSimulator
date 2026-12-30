@@ -200,9 +200,9 @@ async (page) => {
     if (got && !page.__name) await got.saveAs(file);
     return await page.evaluate(async () => {
       const m = await createImageBitmap(window.__png), k = new OffscreenCanvas(m.width, m.height).getContext('2d'); k.drawImage(m, 0, 0);
-      const px = k.getImageData(0, 0, m.width, m.height).data; let blue = 0, seen = 0;
-      for (let i = 0; i < px.length; i += 4) { if (px[i + 3] > 0) seen++; if (px[i + 3] > 200 && px[i + 2] > 180 && px[i] < 90) blue++; }
-      return { w: m.width, h: m.height, corner: [...px.slice(0, 4)].join(), blue, seen: seen / (m.width * m.height) };
+      const px = k.getImageData(0, 0, m.width, m.height).data; let blue = 0, seen = 0, pink = 0;
+      for (let i = 0; i < px.length; i += 4) { if (px[i + 3] > 0) seen++; if (px[i + 3] > 200 && px[i + 2] > 180 && px[i] < 90) blue++; if (px[i] > 240 && px[i + 1] < 20 && px[i + 2] > 150) pink++; }
+      return { w: m.width, h: m.height, corner: [...px.slice(0, 4)].join(), blue, pink, seen: seen / (m.width * m.height) };
     });
   };
   const clear = await png(true, '.playwright-mcp/transparente.png'), solid = await png(false, '.playwright-mcp/blanco.png');
@@ -579,6 +579,36 @@ async (page) => {
     await clickNode(a); await tab('Propiedades'); await open('Plan'); await option('P1v3').click(); await settle();
     ok('elegir un plan', await field('Plan').inputValue() === 'P1v3', await field('Plan').inputValue());
     await open('Plan'); await page.locator('.bar h1').click(); await settle(); ok('pulsar fuera cierra la lista', await list.count() === 0);
+  }
+
+  // Actualizar datos de Azure, con respuestas simuladas (en Windows no hay peticiones que interceptar)
+  {
+    const open = page.locator('.sheet[open]'), button = page.getByRole('button', { name: 'Actualizar datos de Azure' });
+    await bar('Nueva').click(); await settle(); await place('Virtual Machine', X, Y); await button.click(); await open.waitFor();
+    ok('explica qué se actualiza', (await open.innerText()).includes('Usas los datos que trae la app') && (await open.innerText()).includes('no tiene región principal'), await open.innerText());
+    if (!page.__name) {
+      const id = '11111111-2222-3333-4444-555555555555', svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 18 18"><rect width="18" height="18" fill="#ff00aa"/></svg>';
+      const data = { roles: { 'Rol de prueba': id }, serviceRoles: { vm: ['Rol de prueba'] }, plans: { 'vm.sku': Array.from({ length: 1200 }, (_, i) => 'Standard_X' + i + '_v9') }, icons: { vm: svg }, region: 'spaincentral', at: new Date().toISOString(), base: 'x' };
+      const reply = (url, body) => page.route(url, r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) }));
+      await reply('**/api/catalog/check*', { id: 'a', changes: [{ kind: 'Added', group: 'Roles', text: 'Rol de prueba (Virtual Machine)' }, { kind: 'Changed', group: 'Iconos', text: 'Virtual Machine' }], problems: ['No se han podido descargar los planes. Comprueba la conexión.'] });
+      await reply('**/api/catalog/apply*', data);
+      const icon = () => page.locator('.node image').first().getAttribute('href');
+      await open.getByRole('button', { name: 'Buscar cambios' }).click(); await settle();
+      ok('enseña los cambios antes de aplicarlos', (await open.innerText()).includes('Rol de prueba') && (await open.innerText()).includes('No se han podido descargar los planes') && !(await icon()).startsWith('data:'), await open.innerText());
+      await page.screenshot({ path: shots + '-actualizar.png' });
+      await open.getByRole('button', { name: 'Aplicar', exact: true }).click(); await settle();
+      ok('aplica el icono nuevo', (await icon()).startsWith('data:image/svg') && (await open.innerText()).includes('Datos actualizados.'), await icon());
+      await open.getByRole('button', { name: 'Cerrar' }).click(); await settle();
+      await clickNode(await page.locator('.node[data-id]').first().getAttribute('data-id')); await tab('Propiedades');
+      await page.locator('.side-body').getByRole('button', { name: 'Ver opciones de Tamaño', exact: true }).click(); await settle(); const list = page.locator('.combo-list');
+      ok('la lista larga se recorta y lo dice', await list.getByRole('option').count() === 150 && (await list.innerText()).includes('Escribe para encontrarlas'), String(await list.getByRole('option').count()));
+      const size = page.locator('.side-body').getByRole('combobox', { name: 'Tamaño', exact: true }); await size.fill('X1177_'); await settle(); ok('y se encuentra escribiendo', await list.getByRole('option').count() === 1); await size.press('Escape');
+      const drawn = await png(false, '.playwright-mcp/icono-actualizado.png'); ok('la imagen exportada lleva el icono nuevo', drawn.pink > 100, JSON.stringify(drawn));
+      await button.click(); await settle(); await open.getByRole('button', { name: 'Volver a los de la app' }).click(); await settle();
+      ok('vuelve a los datos de la app', !(await icon()).startsWith('data:') && (await open.innerText()).includes('Usas los datos que trae la app'), await icon());
+      await page.unroute('**/api/catalog/check*'); await page.unroute('**/api/catalog/apply*');
+    }
+    await open.getByRole('button', { name: 'Cerrar' }).click(); await settle();
   }
 
   // Comparar versiones

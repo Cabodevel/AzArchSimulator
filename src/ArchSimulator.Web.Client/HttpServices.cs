@@ -2,12 +2,13 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using ArchSimulator.Core.Abstractions;
+using ArchSimulator.Core.Catalog;
 using ArchSimulator.Core.Cost;
 using ArchSimulator.Core.Model;
 
 namespace ArchSimulator.Web.Client;
 
-public sealed class HttpServices(HttpClient http) : IProjectStore, IAiGateway, IIacRunner, ICostEstimator
+public sealed class HttpServices(HttpClient http) : IProjectStore, IAiGateway, IIacRunner, ICostEstimator, ICatalogUpdater
 {
     private const string Projects = "api/projects",
         Drafts = "api/drafts";
@@ -73,6 +74,20 @@ public sealed class HttpServices(HttpClient http) : IProjectStore, IAiGateway, I
 
     public async Task<IReadOnlyList<PriceAnswer>> PricesAsync(IReadOnlyList<PriceQuery> queries, CancellationToken ct = default) =>
         await Post<List<PriceAnswer>>("api/prices", JsonContent.Create(queries, options: ArchJson.Options), ct);
+
+    // Nombre propio: IProjectStore también tiene un LoadAsync.
+    async Task<CatalogData?> ICatalogUpdater.LoadAsync(CancellationToken ct) =>
+        await Send(HttpMethod.Get, "api/catalog", null, ct, notFoundIsNull: true) is { } json
+            ? JsonSerializer.Deserialize<CatalogData>(json, ArchJson.Options)
+            : null;
+
+    public Task<CatalogCheck> CheckAsync(string? region, CancellationToken ct = default) =>
+        Post<CatalogCheck>("api/catalog/check" + (region is null ? "" : $"?region={Uri.EscapeDataString(region)}"), new ByteArrayContent([]), ct);
+
+    public Task<CatalogData> ApplyAsync(string id, CancellationToken ct = default) =>
+        Post<CatalogData>($"api/catalog/apply?id={Uri.EscapeDataString(id)}", new ByteArrayContent([]), ct);
+
+    public Task ResetAsync(CancellationToken ct = default) => Send(HttpMethod.Post, "api/catalog/reset", new ByteArrayContent([]), ct);
 
     private async Task<T> Get<T>(string url, CancellationToken ct) =>
         JsonSerializer.Deserialize<T>((await Send(HttpMethod.Get, url, null, ct))!, ArchJson.Options)!;

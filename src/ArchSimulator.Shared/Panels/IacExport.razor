@@ -98,7 +98,7 @@
 
     /// <summary>Lo que hay que preguntar para la prueba. El grupo, la suscripción y los secretos los pone el comprobador.</summary>
     private IEnumerable<IacParam> Asked =>
-        (_test ??= IacExporter.Export(State.Arch, new(_format, SingleGroup: true))).Params.Where(p =>
+        (_test ??= IacExporter.Export(State.Arch, new(_format, SingleGroup: true) { Roles = State.Catalog.Roles })).Params.Where(p =>
             p.Required && !p.Secure && p.Name is not ("resource_group_name" or "suscripcion_id")
         );
 
@@ -117,7 +117,7 @@
 
     private void Generate()
     {
-        _code = IacExporter.Export(State.Arch, new(_format), State.Report);
+        _code = IacExporter.Export(State.Arch, new(_format) { Roles = State.Catalog.Roles }, State.Report);
         _test = null;
         _result = null;
         _error = null;

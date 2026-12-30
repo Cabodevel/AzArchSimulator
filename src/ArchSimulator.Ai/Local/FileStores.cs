@@ -24,6 +24,9 @@ public sealed class FileProjectStore(string root) : IProjectStore, IAiSettingsSt
     /// <summary>Precios públicos de Azure consultados hace poco.</summary>
     public static string PriceCache(string root) => Path.Join(root, "precios");
 
+    /// <summary>Roles, planes e iconos actualizados desde Azure.</summary>
+    public static string CatalogFolder(string root) => Path.Join(root, "catalogo");
+
     private readonly string _projects = Directory.CreateDirectory(Path.Join(root, "projects")).FullName;
     private readonly string _drafts = Directory.CreateDirectory(Path.Join(root, "drafts")).FullName;
     private string RulesFile => Path.Join(root, "reglas.yaml");

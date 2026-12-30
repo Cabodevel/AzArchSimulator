@@ -1,6 +1,7 @@
 @page "/"
 @implements IDisposable
 @inject IProjectStore Store
+@inject ICatalogUpdater Updater
 @inject IJSRuntime Js
 <PageTitle>@State.Arch.Name - ArchSimulator</PageTitle>
 
@@ -26,7 +27,7 @@
         <button type="button" class="icon" aria-label="Mostrar u ocultar el panel lateral" title="Panel lateral" @onclick="() => _side = !_side">◨</button>
     </header>
     @if (_message is not null) { <p class="toast" role="status">@_message <button type="button" class="quiet" @onclick="() => _message = null">Cerrar</button></p> }
-    <Palette />
+    <Palette OnUpdate="@(_updatable ? EventCallback.Factory.Create(this, ShowUpdate) : default)" />
     <main><ArchCanvas />@if (State.Tracing) { <TraceStrip /> }</main>
     <aside class="side">
         <div class="tabs" role="tablist" hidden="@(State.Comparison is not null)">
@@ -41,6 +42,7 @@
     </aside>
 </div>
 <FinderDialog @ref="Finder" Actions="Actions" />
+@if (_updatable) { <CatalogUpdate @ref="_update" /> }
 </CascadingValue>
 
 <dialog @ref="_help" class="sheet">

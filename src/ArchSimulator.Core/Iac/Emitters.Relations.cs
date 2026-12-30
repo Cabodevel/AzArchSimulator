@@ -492,7 +492,7 @@ internal static partial class Emitters
                 );
             return;
         }
-        if (RoleCatalog.Current(name) is var current && current != name)
+        if (RoleCatalog.Current(name, c.Options.Roles) is var current && current != name)
         {
             c.Note(IacNoteKind.Changed, from, $"El rol «{name}» se llama ahora «{current}» en Azure.");
             name = current;
@@ -514,7 +514,7 @@ internal static partial class Emitters
             );
             return;
         }
-        object guid = RoleCatalog.Ids.TryGetValue(name, out var known)
+        object guid = RoleCatalog.IdOf(name, c.Options.Roles) is { } known
             ? known
             : c.NodeParam(from, $"role_{c.Sym(to)}", $"identificador (GUID) del rol «{name}» en «{to.Name}».");
         var body = O(

@@ -6,13 +6,20 @@ namespace ArchSimulator.Core.Catalog;
 public static class Suggestions
 {
     /// <param name="element">Elemento o conexión al que pertenece la propiedad.</param>
-    public static IReadOnlyList<OptionGroup> For(Architecture arch, string element, PropDef prop)
+    /// <param name="data">Datos actualizados desde Azure, si los hay.</param>
+    public static IReadOnlyList<OptionGroup> For(Architecture arch, string element, PropDef prop, CatalogData? data = null)
     {
         if (prop.Type != PropType.Text)
             return [];
         // El rol depende de a qué se da acceso.
         if (prop.Key == "role" && arch.Links.FirstOrDefault(l => l.Id == element) is { Kind: LinkKind.Rbac } link)
-            return arch.Find(link.To) is { } to ? RoleCatalog.For(to.Service) : [];
-        return prop.Suggestions.Length > 0 ? [new("", prop.Suggestions)] : [];
+            return arch.Find(link.To) is { } to ? RoleCatalog.For(to.Service, data) : [];
+        if (prop.Suggestions.Length == 0)
+            return [];
+        string[] more = data is not null && arch.Find(element) is { } node ? [.. data.PlansOf(node.Service, prop.Key).Except(prop.Suggestions)] : [];
+        if (more.Length == 0)
+            return [new("", prop.Suggestions)];
+        var machines = ReferenceEquals(data!.PlansOf(arch.Find(element)!.Service, prop.Key), data.Plans.GetValueOrDefault(CatalogData.MachinePlans));
+        return [new("Habituales", prop.Suggestions), new(machines ? $"Otros tamaños en {data.Region}" : RoleCatalog.NewTitle, more)];
     }
 }

@@ -12,7 +12,8 @@ public static class RoleCatalog
     public const string DataTitle = "Acceso a los datos",
         InnerTitle = "Se dan dentro del propio servicio",
         ManageTitle = "Gestión del servicio",
-        GeneralTitle = "Generales";
+        GeneralTitle = "Generales",
+        NewTitle = "Nuevos en Azure";
 
     /// <summary>Servicios cuyos permisos sobre los datos no son roles de Azure.</summary>
     public static readonly IReadOnlyList<string> Inner = ["sqlDatabase", "sqlManagedInstance", "postgres", "mysql", "redis", "dataExplorer"];
@@ -147,8 +148,62 @@ public static class RoleCatalog
     /// <summary>Roles que sirven en cualquier recurso. Los amplios se ofrecen, y la regla SEC-012 avisa al elegirlos.</summary>
     private static string[] General(ServiceDefinition service) => ["Reader", "Contributor", "User Access Administrator", "Owner"];
 
+    /// <summary>Proveedor de recursos de Azure de cada servicio. Sirve para saber a cuál corresponde un rol nuevo.</summary>
+    private static readonly Dictionary<string, string[]> Providers = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Microsoft.Compute"] = ["vm", "vmss"],
+        ["Microsoft.ContainerService"] = ["aks"],
+        ["Microsoft.Web"] = ["appService", "functionApp", "staticWebApp"],
+        ["Microsoft.Logic"] = ["logicApp"],
+        ["Microsoft.App"] = ["containerApps", "containerApp"],
+        ["Microsoft.ContainerInstance"] = ["containerInstance"],
+        ["Microsoft.Batch"] = ["batch"],
+        ["Microsoft.DesktopVirtualization"] = ["virtualDesktop"],
+        ["Microsoft.ContainerRegistry"] = ["acr"],
+        ["Microsoft.Sql"] = ["sqlDatabase", "sqlManagedInstance"],
+        ["Microsoft.DocumentDB"] = ["cosmosDb"],
+        ["Microsoft.Storage"] = ["storage"],
+        ["Microsoft.Cache"] = ["redis"],
+        ["Microsoft.ApiManagement"] = ["apim", "aiGateway"],
+        ["Microsoft.ServiceBus"] = ["serviceBus"],
+        ["Microsoft.EventGrid"] = ["eventGrid"],
+        ["Microsoft.EventHub"] = ["eventHubs"],
+        ["Microsoft.DataFactory"] = ["dataFactory"],
+        ["Microsoft.SignalRService"] = ["signalR", "webPubSub"],
+        ["Microsoft.Devices"] = ["iotHub"],
+        ["Microsoft.AppConfiguration"] = ["appConfig"],
+        ["Microsoft.CognitiveServices"] = ["foundryAccount", "foundryProject"],
+        ["Microsoft.Search"] = ["aiSearch"],
+        ["Microsoft.KeyVault"] = ["keyVault"],
+        ["Microsoft.ManagedIdentity"] = ["managedIdentity"],
+        ["Microsoft.RecoveryServices"] = ["recoveryVault"],
+        ["Microsoft.SecurityInsights"] = ["sentinel"],
+        ["Microsoft.Security"] = ["defender"],
+    };
+
+    /// <summary>Proveedores que casi todos los roles incluyen y que no dicen para qué servicio son.</summary>
+    private static readonly HashSet<string> Auxiliary = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Microsoft.Authorization",
+        "Microsoft.Insights",
+        "Microsoft.Resources",
+        "Microsoft.Support",
+        "Microsoft.ResourceHealth",
+        "Microsoft.AlertsManagement",
+    };
+
+    /// <summary>Servicios a los que corresponde un rol por sus permisos. Vacío si toca varios proveedores: no se adivina.</summary>
+    public static string[] ServicesFor(IReadOnlyCollection<string> actions)
+    {
+        var own = actions.Select(a => a.Split('/')[0]).Where(p => !Auxiliary.Contains(p)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (own is not [var provider] || !Providers.TryGetValue(provider, out var services))
+            return [];
+        // Blobs, colas, tablas y archivos comparten proveedor.
+        return services is ["storage"] && actions.Any(a => a.Contains("/fileServices/", StringComparison.OrdinalIgnoreCase)) ? ["azureFiles"] : services;
+    }
+
     /// <summary>Sugerencias para asignar un rol sobre el servicio, lo específico primero.</summary>
-    public static IReadOnlyList<OptionGroup> For(string service)
+    public static IReadOnlyList<OptionGroup> For(string service, CatalogData? data = null)
     {
         if (ServiceCatalog.Find(service) is not { } def)
             return [];
@@ -156,15 +211,35 @@ public static class RoleCatalog
             ?? (def.Category == Category.Red || service is "vnet" or "subnet" or "virtualHub" ? ["Network Contributor"] : []);
         OptionGroup[] groups =
         [
-            new(Inner.Contains(service) ? InnerTitle : DataTitle, def.DataRoles),
-            new(ManageTitle, manage),
+            // Conservan el nombre que conocen las reglas y el trazador. Al exportar sale el actual.
+            new(Inner.Contains(service) ? InnerTitle : DataTitle, [.. def.DataRoles.Where(r => !Gone(r, data))]),
+            new(ManageTitle, [.. manage.Where(r => !Gone(r, data)).Select(r => Current(r, data?.Roles))]),
+            new(NewTitle, data?.ServiceRoles.GetValueOrDefault(service) ?? []),
             new(GeneralTitle, General(def)),
         ];
         return [.. groups.Where(g => g.Values.Count > 0)];
     }
 
     /// <summary>Nombre actual de un rol que ha cambiado, o el mismo.</summary>
-    public static string Current(string name) => Renamed.GetValueOrDefault(name, name);
+    /// <param name="latest">Roles actualizados desde Azure, si los hay.</param>
+    public static string Current(string name, IReadOnlyDictionary<string, string>? latest = null)
+    {
+        name = Renamed.GetValueOrDefault(name, name);
+        if (latest is not { Count: > 0 } || latest.ContainsKey(name) || !Ids.TryGetValue(name, out var id))
+            return name;
+        return latest.FirstOrDefault(r => r.Value.Equals(id, StringComparison.OrdinalIgnoreCase)).Key ?? name;
+    }
+
+    /// <summary>Identificador de un rol por su nombre actual. Nulo si no se conoce.</summary>
+    public static string? IdOf(string name, IReadOnlyDictionary<string, string>? latest = null) =>
+        latest is not null && latest.TryGetValue(name, out var id) && Guid.TryParseExact(id, "D", out _) ? id : Ids.GetValueOrDefault(name);
+
+    /// <summary>¿Lo ha retirado Azure? Lo que no es un rol de Azure no se puede saber.</summary>
+    private static bool Gone(string name, CatalogData? data) =>
+        data is { Roles.Count: > 0 }
+        && Ids.TryGetValue(Current(name), out var id)
+        && !data.Roles.ContainsKey(Current(name))
+        && !data.Roles.Values.Contains(id, StringComparer.OrdinalIgnoreCase);
 
     private static Dictionary<string, string> Read()
     {
