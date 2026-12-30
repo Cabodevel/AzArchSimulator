@@ -185,15 +185,18 @@ public static class LinkPath
     /// Mueve un tramo entero, en perpendicular a sí mismo, hasta la altura de un punto. Los tramos vecinos se estiran y los extremos no se mueven.
     /// Devuelve las esquinas que quedan entre los dos extremos.
     /// </summary>
+    /// <param name="from">Elemento del que sale la línea.</param>
+    /// <param name="end">Elemento al que llega.</param>
     /// <param name="corners">Extremos y esquinas antes de moverlo.</param>
     /// <param name="snap">Distancia a la que se alinea con los tramos de al lado, y así desaparece el ángulo.</param>
-    public static List<P> Slide(IReadOnlyList<P> corners, int segment, P to, double snap)
+    public static List<P> Slide(Node from, Node end, IReadOnlyList<P> corners, int segment, P to, double snap)
     {
         var (u, v) = (corners[segment], corners[segment + 1]);
         var flat = Math.Abs(u.X - v.X) >= Math.Abs(u.Y - v.Y);
         double Across(P p) => flat ? p.Y : p.X;
         var at = Across(to);
-        List<P> near = [corners[0], corners[^1]];
+        // También se alinea con el centro de los iconos: es por donde pasa la línea sin ángulos.
+        List<P> near = [corners[0], corners[^1], Geometry.Center(from), Geometry.Center(end)];
         if (segment > 0)
             near.Add(corners[segment - 1]);
         if (segment + 2 < corners.Count)
@@ -215,7 +218,9 @@ public static class LinkPath
             .. segment + 2 == corners.Count ? [Moved(Beside(v, u)), v] : new[] { Moved(v) },
             .. corners.Skip(segment + 2),
         ];
-        return [.. Straighten(way).Skip(1).SkipLast(1)];
+        // Una esquina dentro del icono no se ve, y torcería la salida de la línea.
+        static bool Inside(Node n, P p) => Box(n) is var b && p.X > b.X && p.X < b.X + b.W && p.Y > b.Y && p.Y < b.Y + b.H;
+        return [.. Straighten(way).Skip(1).SkipLast(1).SkipWhile(p => Inside(from, p)).Reverse().SkipWhile(p => Inside(end, p)).Reverse()];
     }
 
     private static double Distance(P a, P b) => Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y));

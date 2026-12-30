@@ -63,7 +63,7 @@ public class LinkPathTests
 
     private static List<(double X, double Y)> Slide(Architecture a, int segment, double x, double y)
     {
-        var bends = LinkPath.Slide(LinkPath.Corners(Legs(a)), segment, (x, y), 6);
+        var bends = LinkPath.Slide(a.Find("a")!, a.Find("b")!, LinkPath.Corners(Legs(a)), segment, (x, y), 6);
         a.Links[0].Route = (a.Links[0].Route ?? LinkRoute.Default) with { Shape = LinkShape.Elbow, Bends = [.. bends.Select(p => new LinkBend(p.X, p.Y))] };
         return LinkPath.Corners(Legs(a));
     }
@@ -111,6 +111,20 @@ public class LinkPathTests
         var after = Slide(a, 0, 250, -150);
         Assert.Contains(after.Zip(after.Skip(1)), s => s.First.Y == -150 && s.Second.Y == -150 && Math.Abs(s.First.X - s.Second.X) > 200);
         Assert.Equal(after.Count, after.Distinct().Count());
+    }
+
+    [Theory]
+    [InlineData(-150)]
+    [InlineData(180)]
+    public void Devolver_la_linea_a_su_sitio_la_deja_como_estaba(double away)
+    {
+        var a = Arch(new() { Shape = LinkShape.Elbow });
+        a.Find("b")!.Y = 0;
+        var before = LinkPath.Corners(Legs(a));
+        var moved = Slide(a, 0, 250, before[0].Y + away);
+        var across = moved.FindIndex(p => p.Y == before[0].Y + away);
+        Assert.Equal(before, Slide(a, across, 250, before[0].Y + 4));
+        Assert.Empty(a.Links[0].Route!.Bends);
     }
 
     [Fact]

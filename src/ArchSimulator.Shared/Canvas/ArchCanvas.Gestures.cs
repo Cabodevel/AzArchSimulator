@@ -422,7 +422,9 @@ public partial class ArchCanvas
 
     private LinkRoute SlideSegment(Link l, LinkRoute r, List<(double X, double Y)> corners)
     {
-        var way = LinkPath.Slide(corners, _bend, (_px, _py), SnapDistance / _z);
+        Node from = A.Find(l.From)!,
+            to = A.Find(l.To)!;
+        var way = LinkPath.Slide(from, to, corners, _bend, (_px, _py), SnapDistance / _z);
         if (way.Count > LinkRoute.MaxBends)
             return r;
         // Una línea limpia puede salir de cualquier punto del borde: al llevarla a mano, se queda donde estaba.
@@ -430,8 +432,8 @@ public partial class ArchCanvas
             r = r with
             {
                 Shape = LinkShape.Elbow,
-                Start = r.Start ?? LinkPath.Nearest(A.Find(l.From)!, corners[0].X, corners[0].Y),
-                End = r.End ?? LinkPath.Nearest(A.Find(l.To)!, corners[^1].X, corners[^1].Y),
+                Start = r.Start ?? LinkPath.Nearest(from, corners[0].X, corners[0].Y),
+                End = r.End ?? LinkPath.Nearest(to, corners[^1].X, corners[^1].Y),
             };
         return r with { Bends = [.. way.Select(p => new LinkBend(p.X, p.Y))] };
     }
@@ -481,6 +483,9 @@ public partial class ArchCanvas
         }
         switch (e.Key)
         {
+            case "Enter" when State.IsArmed:
+                PlaceArmed((_rect[2] / 2 - _tx) / _z, (_rect[3] / 2 - _ty) / _z);
+                break;
             case "Delete" or "Backspace":
                 State.DeleteSelected();
                 break;
