@@ -14,6 +14,10 @@
         var o = State.Trace[^1].Outcome;
         <p class="trace-result @Tone(o)" role="status">@(o switch { TraceOutcome.Allowed => "El paquete llega.", TraceOutcome.Blocked => "El paquete no llega.", _ => "No se puede saber: falta un dato." })</p>
         <div class="gap-actions trace-require">
+            @if (State.Preview is null && State.Trace[^1] is var cut && cut.Hops.FirstOrDefault(h => h.Status == HopStatus.Fail) is { Needs: not null } stop)
+            {
+                <button type="button" class="primary" @onclick="() => Permit(cut, stop)">Permitir este tráfico</button>
+            }
             @if (State.TracedRequirement is { } t) { <span class="hint">Requisito: @(t.Kind == RequirementKind.MustReach ? "debe llegar" : "no debe llegar").</span> }
             else
             {
@@ -46,6 +50,11 @@
     private bool Exists(string id) => State.Arch.Find(id) is not null || State.Arch.Links.Any(l => l.Id == id);
     private static string Word(HopStatus s) => s switch { HopStatus.Pass => "correcto", HopStatus.Fail => "falla", HopStatus.Unknown => "falta un dato", _ => "aviso" };
     private string? _said;
+    private void Permit(TraceResult leg, Hop hop)
+    {
+        if (RuleAdvisor.Allow(State.Arch, leg.Request, hop) is { } p) State.ShowProposal(p, p.Set[0].Id);
+        else _said = "No se puede con una sola regla: revisa el orden de las que hay.";
+    }
     private void Require(RequirementKind kind)
     {
         // Lo exigido fija el puerto trazado; lo prohibido, sin puerto escrito, vale para todos los del destino.

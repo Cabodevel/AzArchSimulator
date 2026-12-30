@@ -162,7 +162,19 @@ public sealed partial class RuleNames(ArchIndex ix)
             : null;
     }
 
-    private bool Covers(RuleFields e, RuleFields r) =>
+    /// <summary>Una regla en una frase.</summary>
+    public string Describe(RuleKind kind, RuleFields r) =>
+        $"{(r.Allow ? "permitir" : "denegar")} {PortNames.Show(r.Ports)}, {Show(r.Source)} → {Show(r.Destination)}"
+        + (
+            kind == RuleKind.Nsg
+                ? r.Inbound
+                    ? " (entrada)"
+                    : " (salida)"
+                : ""
+        );
+
+    /// <summary>¿Decide la primera sobre todo el tráfico de la segunda?</summary>
+    public bool Covers(RuleFields e, RuleFields r) =>
         (e.Protocol == "*" || e.Protocol.Equals(r.Protocol, StringComparison.OrdinalIgnoreCase))
         && PortNames.Covers(e.Ports, r.Ports)
         && Wider(e.Source, r.Source)

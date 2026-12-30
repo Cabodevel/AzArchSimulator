@@ -1,3 +1,5 @@
+using ArchSimulator.Core.Net;
+
 namespace ArchSimulator.Core.Trace;
 
 public enum HopStatus
@@ -22,6 +24,9 @@ public sealed record Hop(string Stage, HopStatus Status, string Title, string De
 {
     /// <summary>Un defecto del diseño o una suposición: no demuestra que el tráfico esté aislado ni que llegue.</summary>
     public bool Uncertain { get; init; }
+
+    /// <summary>La regla que dejaría pasar el tráfico que corta un NSG o un firewall. Null si no se sabe escribir.</summary>
+    public RuleFields? Needs { get; init; }
 }
 
 public sealed record TraceRequest(string From, string To, string Protocol = "Tcp", int Port = 443, bool CheckIdentity = true);

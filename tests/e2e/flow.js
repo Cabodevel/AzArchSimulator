@@ -667,6 +667,35 @@ async (page) => {
     await page.screenshot({ path: shots + '-rutas.png' });
   }
 
+  // Reglas a partir de lo dibujado
+  {
+    await bar('Nueva').click(); await settle(); await page.locator('.template', { hasText: 'Web zonal' }).click(); await settle();
+    const rules = page.locator('.rules-edit'), card = page.locator('.proposal:visible'), said = async l => (await l.innerText()).replace(/\s+/g, ' ');
+    const write = async t => { await rules.getByRole('button', { name: 'Ver como texto' }).click(); await settle(); await rules.locator('textarea').fill(t); await rules.locator('textarea').press('Tab'); await settle(); await rules.getByRole('button', { name: 'Volver a la lista' }).click(); await settle(); };
+    const create = async () => { await rules.getByRole('button', { name: 'Crear reglas según las conexiones' }).click(); await settle(); };
+    await clickNode('nsg-pe'); await tab('Propiedades'); await create();
+    ok('si no falta ninguna regla, lo dice', (await said(rules)).includes('ya permiten todo lo dibujado') && await card.count() === 0, await said(rules));
+    await write('4000 Deny Inbound * * * *'); ok('cerrarlo todo corta lo dibujado', !(await said(rules)).includes('Permitir'), await said(rules));
+    await create();
+    ok('propone lo que falta, con nombres', /Nueva: permitir 443, 1433, snet-integracion → snet-endpoints \(entrada\)/.test(await said(card)) && !(await said(card)).includes('Allow Inbound'), await said(card));
+    await page.screenshot({ path: shots + '-reglas-propuestas.png' });
+    await card.getByRole('button', { name: 'Descartar' }).click(); await settle(); ok('descartar vuelve al NSG sin cambios', await card.count() === 0 && !(await said(rules)).includes('Permitir'), await said(rules));
+    await create(); await card.getByRole('button', { name: 'Aplicar propuesta' }).click(); await settle();
+    ok('aplicarla deja el NSG a la vista y el diseño apto', (await said(rules)).includes('snet-integracion → snet-endpoints') && await chip() === 'Apta', await said(rules));
+    await bar('Deshacer').click(); await settle(); ok('un solo deshacer la quita', !(await said(rules)).includes('Permitir'), await said(rules));
+
+    await bar('Trazar tráfico').click(); await settle();
+    const trace = page.locator('.trace');
+    await trace.locator('select').nth(0).selectOption({ label: 'app-web' }); await trace.locator('select').nth(1).selectOption({ label: 'sql-web' }); await settle();
+    ok('la traza dice qué lo corta', (await said(trace)).includes('El paquete no llega'), await said(trace));
+    await page.screenshot({ path: shots + '-permitir.png' });
+    await trace.getByRole('button', { name: 'Permitir este tráfico' }).click(); await settle();
+    ok('permitirlo desde la traza se ve antes', (await said(card)).includes('SQL Server (1433), snet-integracion → snet-endpoints'), await said(card));
+    await card.getByRole('button', { name: 'Aplicar propuesta' }).click(); await settle();
+    ok('y el paquete llega', (await said(trace)).includes('El paquete llega') && await trace.getByRole('button', { name: 'Permitir este tráfico' }).count() === 0, await said(trace));
+    await trace.getByRole('button', { name: 'Cerrar traza' }).click(); await settle();
+  }
+
   // Comparar versiones
   {
     const panel = page.locator('.compare'), mark = id => page.locator(`[data-id="${id}"]`).getAttribute('class').catch(() => '');
