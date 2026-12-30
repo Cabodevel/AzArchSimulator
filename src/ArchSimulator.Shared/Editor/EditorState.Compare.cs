@@ -23,6 +23,7 @@ public sealed partial class EditorState
     /// <summary>Mientras hay una comparación, el lienzo es de solo lectura, igual que con una propuesta.</summary>
     public Comparison? Comparison { get; private set; }
 
+    /// <summary>Enseña qué cambia desde el otro diseño hasta el que está abierto.</summary>
     /// <param name="name">Cómo llamar al otro diseño, si su nombre no lo distingue.</param>
     public void Compare(Architecture other, string? name = null) => Compare(other, name ?? other.Name, Arch.Name, false);
 

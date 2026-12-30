@@ -27,6 +27,7 @@ public enum ChangeArea
 /// <summary>Un dato distinto. Nulo: no estaba declarado.</summary>
 public sealed record ChangedField(string Label, string? Before, string? After);
 
+/// <summary>Una diferencia entre los dos diseños.</summary>
 /// <param name="Id">El del elemento en <see cref="ArchDiff.Merged"/>, o nulo si no se dibuja.</param>
 public sealed record Change(ChangeArea Area, ChangeKind Kind, string? Id, string Name, IReadOnlyList<ChangedField> Fields);
 
@@ -88,9 +89,10 @@ public sealed class ArchDiff
         var used = Merged.Nodes.Select(n => n.Id).Concat(Merged.Links.Select(l => l.Id)).ToHashSet();
         string Free(string id)
         {
-            while (!used.Add(id))
-                id += "-antes";
-            return id;
+            var free = id;
+            for (var i = 1; !used.Add(free); i++)
+                free = $"{id}-antes-{i}";
+            return free;
         }
         var ids = new Dictionary<string, string>();
         foreach (var n in _before.Nodes)
