@@ -83,6 +83,7 @@ En Windows, las dos versiones comparten los proyectos, guardados en `%LOCALAPPDA
 | Ver qué ejecuta AKS o Container Apps | Suelta un pod o una container app encima, o usa «Añadir» en «Propiedades». Vacíos, se pueden mostrar como icono. |
 | Cambiar el tamaño | Selecciona el elemento y arrastra cualquiera de sus bordes o esquinas. «Usar este tamaño en todos los iconos» los iguala. |
 | Elegir un rol o un plan | Despliega la lista del cuadro: primero lo propio del servicio y después lo general. También puedes escribir cualquier otro valor. |
+| Crear reglas de red | En «Propiedades» de un NSG, un firewall o una tabla de rutas: elige origen, destino y servicio entre lo que hay en el diagrama. La app pone el puerto y la prioridad, y avisa de las reglas que no actúan. «Ver como texto» permite pegar muchas. |
 | Tener los últimos roles, planes e iconos | «Actualizar datos de Azure», bajo la paleta: los lee de Microsoft y enseña qué cambia antes de aplicarlo. Los diseños y su validación no cambian. Los servicios nuevos llegan con cada versión de la app. No está en la web desplegada en Azure. |
 | Limpiar las líneas | «Líneas limpias», bajo el lienzo: van en ángulos rectos y rodean los iconos. Las que hayas trazado a mano no cambian. |
 | Seleccionar varios | `Ctrl`+clic, o arrastra con `Ctrl` para dibujar un recuadro. En «Propiedades» puedes alinearlos, repartirlos e igualar su tamaño. |

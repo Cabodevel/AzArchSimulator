@@ -2,7 +2,7 @@
 <dialog @ref="_dialog" class="sheet finder" aria-label="Buscar">
     <input id="finder-q" type="text" role="combobox" autofocus autocomplete="off" spellcheck="false" placeholder="Buscar elementos, servicios y acciones" aria-label="Buscar elementos, servicios y acciones"
            aria-expanded="@(_flat.Count > 0 ? "true" : "false")" aria-controls="finder-list" aria-autocomplete="list" aria-activedescendant="@(_flat.Count > 0 ? $"finder-{_at}" : null)"
-           value="@_q" @oninput="e => Search(e.Value?.ToString())" @onkeydown="Key" />
+           @bind:get="_q" @bind:set="Search" @bind:event="oninput" @onkeydown="Key" />
     <div id="finder-list" role="listbox" aria-label="Resultados">
         @{ var i = 0; }
         @foreach (var g in _groups)

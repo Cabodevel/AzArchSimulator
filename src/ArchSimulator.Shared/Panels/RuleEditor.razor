@@ -1,0 +1,242 @@
+@* Reglas de un NSG o de un firewall y rutas de una tabla. Se guardan como texto, una por línea. *@
+<section class="rules-edit" aria-label="@Def.Label" data-rules="@Node.Id">
+    <span class="field-title">@Def.Label</span>
+    @if (_asText)
+    {
+        <textarea rows="7" spellcheck="false" wrap="off" aria-label="@($"{Def.Label} como texto")" value="@Value" placeholder="@Def.Help" @onchange="e => Commit(e.Value?.ToString())"></textarea>
+        <p class="hint">Una por línea: @Format. Las que empiezan por # son notas.</p>
+    }
+    else
+    {
+        @foreach (var g in Sections)
+        {
+            @if (g.Title.Length > 0) { <h4>@g.Title</h4> }
+            <ol class="rule-list">
+                @foreach (var r in g.Rows) { @Row(r, g.Rows) }
+                @if (_line == New && g.Holds) { <li class="rule-row">@Form</li> }
+            </ol>
+            @if (g.Rows.Count == 0 && !(_line == New && g.Holds)) { <p class="hint">@g.Empty</p> }
+        }
+        @if (_line == New && !Sections.Any(s => s.Holds)) { <div class="rule-row">@Form</div> }
+        @if (_line is null) { <button type="button" @onclick="Add">@(Kind == RuleKind.Routes ? "Añadir ruta" : "Añadir regla")</button> }
+        @if (Kind == RuleKind.Nsg)
+        {
+            <details class="rule-defaults"><summary>Reglas que Azure pone siempre al final</summary>
+                <ul class="plain"><li>Entrada: permite la red virtual y el balanceador de Azure, y deniega el resto.</li><li>Salida: permite la red virtual e Internet, y deniega el resto.</li></ul>
+            </details>
+        }
+        else if (Kind == RuleKind.Firewall) { <p class="hint">Lo que ninguna regla permita queda denegado. Las reglas de red se miran antes que las de aplicación.</p> }
+    }
+    <button type="button" class="quiet" @onclick="Switch">@(_asText ? "Volver a la lista" : "Ver como texto")</button>
+</section>
+@code {
+    [CascadingParameter] public EditorState State { get; set; } = default!;
+    [Parameter, EditorRequired] public Node Node { get; set; } = default!;
+    [Parameter, EditorRequired] public PropDef Def { get; set; } = default!;
+    [Parameter] public EventCallback<string?> Changed { get; set; }
+
+    private const int New = -1;
+    private readonly string _id = "r" + Guid.NewGuid().ToString("n")[..8];
+    private ElementReference _first;
+    private bool _asText, _focus;
+    /// <summary>Línea que se edita, <see cref="New"/> si es una regla nueva. Null si ninguna.</summary>
+    private int? _line;
+    private string? _seen, _error;
+    private Architecture? _of;
+    private Report? _report;
+    private RuleNames _names = default!;
+    private RouteNames _routes = default!;
+
+    // Lo que hay en el formulario, tal como se ve.
+    private bool _allow = true, _inbound = true, _portTyped;
+    private string _from = "", _to = "", _ports = "", _protocol = "Tcp";
+    private int _priority;
+
+    private sealed record Section(string Title, List<RuleRow> Rows, bool Holds, string Empty);
+
+    private string? Value => Node.Get(Def.Key);
+    private RuleKind Kind => Def.Key == "routes" ? RuleKind.Routes : Node.Service == "nsg" ? RuleKind.Nsg : RuleKind.Firewall;
+    private string Format => Kind switch { RuleKind.Nsg => RuleText.NsgFormat, RuleKind.Firewall => RuleText.FwFormat, _ => RuleText.RouteFormat };
+    private bool IsApplication => new RuleFields(true, _protocol, "", "", "").IsApplication;
+
+    private List<Section> Sections
+    {
+        get
+        {
+            var rows = RuleSheet.Read(Kind, Value);
+            var bad = rows.Where(r => r.Rule is null && r.Route is null).ToList();
+            List<Section> all = Kind switch
+            {
+                RuleKind.Nsg =>
+                [
+                    new("Entrada", [.. rows.Where(r => r.Rule?.Inbound == true)], _inbound, "Sin reglas propias: solo entra lo que viene de la red virtual."),
+                    new("Salida", [.. rows.Where(r => r.Rule?.Inbound == false)], !_inbound, "Sin reglas propias: puede salir a cualquier sitio."),
+                ],
+                RuleKind.Firewall =>
+                [
+                    new("De red", [.. rows.Where(r => r.Rule?.IsApplication == false)], !IsApplication, "Ninguna."),
+                    new("De aplicación, por nombre", [.. rows.Where(r => r.Rule?.IsApplication == true)], IsApplication, "Ninguna."),
+                ],
+                _ => [new("", [.. rows.Where(r => r.Route is not null)], true, "Sin rutas propias: el tráfico sigue los caminos de Azure.")],
+            };
+            if (bad.Count > 0) all.Add(new("No se entienden", bad, false, ""));
+            return all;
+        }
+    }
+
+    protected override void OnParametersSet()
+    {
+        if (!ReferenceEquals(_of, State.Arch) || !ReferenceEquals(_report, State.Report))
+        {
+            (_of, _report) = (State.Arch, State.Report);
+            var ix = new ArchIndex(State.Arch);
+            (_names, _routes) = (new(ix), new(ix));
+        }
+        // Al deshacer, la línea que se editaba puede ser otra.
+        if (_seen != Value) (_seen, _line) = (Value, null);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool first)
+    {
+        if (!_focus) return;
+        _focus = false;
+        await _first.FocusAsync();
+    }
+
+    private RenderFragment Row(RuleRow r, List<RuleRow> peers) => @<li class="rule-row @(r.Rule is { Allow: false } ? "is-deny" : r.Rule is null && r.Route is null ? "is-bad" : "")" @key="r.Line">
+        @if (_line == r.Line) { @Form }
+        else
+        {
+            var at = peers.IndexOf(r);
+            <div class="rule-text">
+                @if (r.Rule is { } x)
+                {
+                    <span><strong>@(x.Allow ? "Permitir" : "Denegar")</strong> @PortNames.Show(x.Ports)@(x.Protocol is "Udp" or "udp" or "Icmp" or "icmp" ? $" {x.Protocol.ToUpperInvariant()}" : "")</span>
+                    <span>@_names.Show(x.Source) → @_names.Show(x.Destination)</span>
+                    @if (_names.Warning(Kind, x, peers.Take(at).Select(p => p.Rule!)) is { } w) { <span class="warn">@w</span> }
+                }
+                else if (r.Route is { } way) { <span><strong>@_routes.ShowTarget(way.Prefix)</strong></span> <span>va por @_routes.ShowHop(way.NextHop, way.Ip)</span> }
+                else { <code>@r.Text</code> <span class="warn">Corrígela en «Ver como texto» o quítala.</span> }
+            </div>
+            <div class="rule-actions">
+                @if (r.Rule is not null)
+                {
+                    <button type="button" class="quiet" disabled="@(at == 0)" aria-label="Subir la regla" title="Subir: se mira antes" @onclick="() => Commit(RuleSheet.Move(Kind, Value, r.Line, true))">↑</button>
+                    <button type="button" class="quiet" disabled="@(at == peers.Count - 1)" aria-label="Bajar la regla" title="Bajar: se mira después" @onclick="() => Commit(RuleSheet.Move(Kind, Value, r.Line, false))">↓</button>
+                }
+                @if (r.Rule is not null || r.Route is not null) { <button type="button" class="quiet" @onclick="() => Edit(r)">Editar</button> }
+                <button type="button" class="quiet" @onclick="() => Commit(RuleSheet.Remove(Value, r.Line))">Quitar</button>
+            </div>
+        }
+    </li>;
+
+    private RenderFragment Form => @<div class="rule-form" role="group" aria-label="@(_line == New ? "Nueva" : "Editar")">
+        @if (Kind == RuleKind.Routes)
+        {
+            <div class="field"><label for="@($"{_id}-to")">El tráfico hacia</label><ComboField Id="@($"{_id}-to")" Label="El tráfico hacia" Value="@_to" Groups="_routes.Targets" Changed="v => _to = v ?? string.Empty" /></div>
+            <div class="field"><label for="@($"{_id}-hop")">Va por</label><ComboField Id="@($"{_id}-hop")" Label="Va por" Value="@_from" Groups="_routes.Hops" Changed="v => _from = v ?? string.Empty" /></div>
+        }
+        else
+        {
+            <div class="field-row">
+                <div class="field"><label for="@($"{_id}-do")">Acción</label><select id="@($"{_id}-do")" @ref="_first" value="@(_allow ? "Allow" : "Deny")" @onchange="@(e => _allow = e.Value?.ToString() == "Allow")"><option value="Allow">Permitir</option><option value="Deny">Denegar</option></select></div>
+                @if (Kind == RuleKind.Nsg) { <div class="field"><label for="@($"{_id}-dir")">Sentido</label><select id="@($"{_id}-dir")" value="@(_inbound ? "In" : "Out")" @onchange="@(e => { _inbound = e.Value?.ToString() == "In"; Propose(); })"><option value="In">Entrada</option><option value="Out">Salida</option></select></div> }
+            </div>
+            <div class="field"><label for="@($"{_id}-from")">Desde</label><ComboField Id="@($"{_id}-from")" Label="Desde" Value="@_from" Groups="_names.Options(Kind, false)" Changed="v => _from = v ?? string.Empty" /></div>
+            <div class="field"><label for="@($"{_id}-to")">Hasta</label><ComboField Id="@($"{_id}-to")" Label="Hasta" Value="@_to" Groups="_names.Options(Kind, true)" Changed="TakeTarget" /></div>
+            <div class="field"><label for="@($"{_id}-port")">Servicio o puertos</label><ComboField Id="@($"{_id}-port")" Label="Servicio o puertos" Value="@_ports" Groups="Services" Changed="TakePorts" /></div>
+            <div class="field"><label for="@($"{_id}-proto")">Protocolo</label><select id="@($"{_id}-proto")" @bind="_protocol">
+                <option value="Tcp">TCP</option><option value="Udp">UDP</option><option value="*">Cualquiera</option>
+                @if (Kind == RuleKind.Nsg) { <option value="Icmp">ICMP</option> }
+                else { <option value="Https">HTTPS por nombre</option><option value="Http">HTTP por nombre</option><option value="Mssql">SQL por nombre</option> }
+            </select></div>
+        }
+        @if (_error is not null) { <p class="error" role="alert">@_error</p> }
+        <div class="actions"><button type="button" class="primary" @onclick="Save">@(_line == New ? "Añadir" : "Guardar")</button><button type="button" @onclick="() => _line = null">Cancelar</button></div>
+    </div>;
+
+    private static readonly OptionGroup[] Services = [new("", PortNames.Labels)];
+
+    private void Add()
+    {
+        (_line, _error, _allow, _inbound, _priority, _portTyped, _protocol) = (New, null, true, true, 0, false, "Tcp");
+        (_from, _to, _ports) = Kind == RuleKind.Routes ? ("", "", "") : ("", Kind == RuleKind.Nsg ? _names.Show("*") : "", "");
+        _focus = Kind != RuleKind.Routes;
+        Propose();
+    }
+
+    private void Edit(RuleRow r)
+    {
+        (_line, _error, _focus) = (r.Line, null, r.Rule is not null);
+        if (r.Rule is { } x)
+        {
+            (_allow, _inbound, _priority, _portTyped) = (x.Allow, x.Inbound, x.Priority, true);
+            (_from, _to, _ports) = (_names.Show(x.Source), _names.Show(x.Destination), PortNames.Show(x.Ports));
+            _protocol = x.Protocol == "*" ? "*" : char.ToUpperInvariant(x.Protocol[0]) + x.Protocol[1..].ToLowerInvariant();
+        }
+        else if (r.Route is { } way) (_to, _from) = (_routes.ShowTarget(way.Prefix), _routes.ShowHop(way.NextHop, way.Ip));
+    }
+
+    private void TakeTarget(string? v)
+    {
+        _to = v ?? "";
+        Propose();
+        ByName();
+    }
+
+    private void TakePorts(string? v)
+    {
+        (_ports, _portTyped) = (v ?? "", !string.IsNullOrWhiteSpace(v));
+        if (PortNames.Read(_ports) is { Protocol: { } p }) _protocol = p;
+        ByName();
+    }
+
+    /// <summary>El puerto en el que atiende el destino, mientras no se haya escrito otro.</summary>
+    private void Propose()
+    {
+        if (_portTyped || Kind == RuleKind.Routes || _names.Read(_to, true) is not { } to) return;
+        var hit = _names.Listens(to);
+        if (to == "*" && Kind == RuleKind.Nsg && _inbound)
+        {
+            // En la entrada, «cualquiera» es lo que hay en las subnets de este NSG.
+            var behind = State.Arch.Links.Where(l => l.Kind == LinkKind.Association && (l.From == Node.Id || l.To == Node.Id)).Select(l => _names.Listens(l.From == Node.Id ? l.To : l.From)).OfType<(string, string)>().Distinct().ToList();
+            hit = behind.Count == 1 ? behind[0] : null;
+        }
+        if (hit is { } h) (_protocol, _ports) = (h.Protocol, PortNames.Show(h.Ports));
+        else _ports = "";
+    }
+
+    /// <summary>Un destino por su nombre necesita una regla de aplicación, y una dirección, una de red.</summary>
+    private void ByName()
+    {
+        if (Kind != RuleKind.Firewall || _names.Read(_to, true) is not { } to) return;
+        if (to.Split(',').All(RuleNames.IsFqdn))
+            _protocol = PortNames.Read(_ports)?.Ports switch { "443" => "Https", "80" => "Http", "1433" => "Mssql", _ => _protocol };
+        else if (IsApplication && to != "*") _protocol = "Tcp";
+    }
+
+    private async Task Save()
+    {
+        var line = _line == New ? null : _line;
+        if (Kind == RuleKind.Routes)
+        {
+            var (prefix, hop) = (_routes.ReadTarget(_to), _routes.ReadHop(_from));
+            _error = prefix is null ? "Elige a dónde va el tráfico o escribe un rango, por ejemplo 10.1.0.0/16." : hop is null ? "Elige por dónde va o escribe la IP del equipo." : null;
+            if (_error is null) await Commit(RuleSheet.PutRoute(Value, prefix!, hop!.Value.Hop, hop.Value.Ip, line));
+            return;
+        }
+        var fw = Kind == RuleKind.Firewall;
+        var (from, to, ports) = (_names.Read(_from, false), _names.Read(_to, fw), PortNames.Read(_ports));
+        const string how = "Elige un elemento de la lista o escribe un rango, por ejemplo 10.0.1.0/24.";
+        _error = from is null ? $"No se entiende el origen. {how}" : to is null ? $"No se entiende el destino. {how}" : ports is null ? "Elige un servicio o escribe los puertos, por ejemplo 443,8000-8010." : null;
+        if (_error is null) await Commit(RuleSheet.Put(Kind, Value, new(_allow, _protocol, from!, to!, ports!.Value.Ports, _inbound, _priority), line));
+    }
+
+    private async Task Commit(string? text)
+    {
+        _line = null;
+        if (text != Value) await Changed.InvokeAsync(text);
+    }
+
+    private void Switch() => (_asText, _line) = (!_asText, null);
+}

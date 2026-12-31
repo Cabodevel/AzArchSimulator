@@ -79,7 +79,7 @@ public static class RuleText
         return (ok, bad);
     }
 
-    private static bool ValidPorts(string s) =>
+    public static bool ValidPorts(string s) =>
         s == "*"
         || s.Split(',')
             .All(p =>

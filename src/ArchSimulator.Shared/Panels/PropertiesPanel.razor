@@ -28,6 +28,7 @@ else if (State.SelectedNode is { } n)
     </header>
     @if (n.Source is not null) { <blockquote class="quote">@n.Source</blockquote> }
     <div class="field"><label for="pn">Nombre</label><input id="pn" value="@n.Name" @onchange="e => Rename(n.Id, e.Value?.ToString())" /></div>
+    @foreach (var p in (def?.Props ?? []).Where(p => p.Type == PropType.Lines)) { <RuleEditor @key="@(n.Id + p.Key)" Node="n" Def="p" Changed="v => State.SetProp(n.Id, p.Key, v)" /> }
     <TextFormat Value="n.Text" Changed="t => State.SetText(n.Id, t)" Spread="() => State.SpreadText(n.Id)"
         SpreadLabel="@(AutoLayout.IsContainer(n) ? "Usar en todos los contenedores" : "Usar en todos los iconos")" />
     @if (AutoLayout.IsContainer(n)) { <BoxColors Box="n" /> }
@@ -53,7 +54,7 @@ else if (State.SelectedNode is { } n)
             </div>
         </div>
     }
-    @foreach (var p in (def?.Props ?? []).Where(p => ArchIndex.Applies(n, p.Key, State.Arch.Nodes)))
+    @foreach (var p in (def?.Props ?? []).Where(p => p.Type != PropType.Lines && ArchIndex.Applies(n, p.Key, State.Arch.Nodes)))
     {
         <PropField @key="@(n.Id + p.Key)" Def="p" Options="Suggestions.For(State.Arch, n.Id, p, State.Catalog)" Value="@n.Get(p.Key)" Changed="v => State.SetProp(n.Id, p.Key, v)" />
     }
