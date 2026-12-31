@@ -13,9 +13,13 @@ public class SuggestionTests
     {
         var data = new TheoryData<string, string, string>();
         foreach (var s in ServiceCatalog.All)
-        foreach (var p in s.Props)
-        foreach (var v in p.Suggestions)
-            data.Add(s.Id, p.Key, v);
+        {
+            foreach (var p in s.Props)
+            {
+                foreach (var v in p.Suggestions)
+                    data.Add(s.Id, p.Key, v);
+            }
+        }
         return data;
     }
 

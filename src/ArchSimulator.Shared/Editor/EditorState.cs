@@ -737,6 +737,7 @@ public sealed partial class EditorState
     // ---- propuestas
     private string? _returnTo;
 
+    /// <summary>Enseña una propuesta sobre el lienzo, sin aplicarla.</summary>
     /// <param name="returnTo">Elemento que se vuelve a seleccionar al terminar. La propuesta se ve entonces en «Propiedades».</param>
     public void ShowProposal(Proposal p, string? returnTo = null)
     {

@@ -83,7 +83,7 @@
     <p>Sale el diagrama completo, con las capas que tengas visibles.</p>
     <p><label class="check"><input type="checkbox" @bind="_transparent" /> Fondo transparente</label></p>
     <p><label class="check"><input type="checkbox" @bind="_marks" /> Incluir los avisos de validación</label></p>
-    <div class="field"><label for="ex-scale">Resolución</label><select id="ex-scale" @bind="_scale"><option value="1">Normal</option><option value="2">Alta (x2)</option><option value="4">Muy alta (x4)</option></select></div>
+    <div class="field"><label for="ex-scale">Resolución</label><select id="ex-scale" @bind="Scale"><option value="1">Normal</option><option value="2">Alta (x2)</option><option value="4">Muy alta (x4)</option></select></div>
     @if (_exportError is not null) { <p class="error" role="alert">@_exportError</p> }
     <div class="actions"><button type="button" class="primary" disabled="@_exporting" @onclick="ExportImage">Descargar imagen PNG</button></div>
     <h3>Documento de diseño</h3>

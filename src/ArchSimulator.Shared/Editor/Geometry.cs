@@ -250,15 +250,18 @@ public static class Geometry
         var host = a.Find(n.Parent);
         var best = (Score: double.MaxValue, X: a.Nodes.Where(x => x != n).Max(x => x.X + x.W) + step, Y: near.Y);
         for (var i = -40; i <= 40; i++)
-        for (var j = -40; j <= 40; j++)
         {
-            var (x, y) = (near.X + i * step, near.Y + j * step);
-            // Agrandar el contenedor cuesta más que alejarse un poco.
-            var fits =
-                host is null || x >= host.X + 12 && y >= host.Y + AutoLayout.Header(host) && x + n.W <= host.X + host.W - 12 && y + n.H <= host.Y + host.H - 12;
-            var score = Math.Abs(i) + Math.Abs(j) + (fits ? 0 : 60);
-            if (score < best.Score && !busy.Any(b => x < b.X + b.W + 12 && b.X < x + n.W + 12 && y < b.Y + b.H + 12 && b.Y < y + n.H + 12))
-                best = (score, x, y);
+            for (var j = -40; j <= 40; j++)
+            {
+                var (x, y) = (near.X + i * step, near.Y + j * step);
+                // Agrandar el contenedor cuesta más que alejarse un poco.
+                var fits =
+                    host is null
+                    || x >= host.X + 12 && y >= host.Y + AutoLayout.Header(host) && x + n.W <= host.X + host.W - 12 && y + n.H <= host.Y + host.H - 12;
+                var score = Math.Abs(i) + Math.Abs(j) + (fits ? 0 : 60);
+                if (score < best.Score && !busy.Any(b => x < b.X + b.W + 12 && b.X < x + n.W + 12 && y < b.Y + b.H + 12 && b.Y < y + n.H + 12))
+                    best = (score, x, y);
+            }
         }
         (n.X, n.Y) = (best.X, best.Y);
         FitAncestors(a, n);

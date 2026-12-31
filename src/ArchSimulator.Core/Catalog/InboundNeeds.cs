@@ -6,6 +6,7 @@ namespace ArchSimulator.Core.Catalog;
 /// <param name="Source">Etiqueta de Azure, o <see cref="InboundNeeds.Own"/> para la propia subnet.</param>
 public sealed record InboundNeed(string Protocol, string Source, string Ports);
 
+/// <summary>Toda la entrada que necesita un servicio.</summary>
 /// <param name="Unknown">Por qué no se puede cerrar la entrada de su subnet. Null si se sabe lo que necesita.</param>
 public sealed record InboundProfile(InboundNeed[] Rules, string? Unknown = null);
 
@@ -27,6 +28,7 @@ public static class InboundNeeds
 
     private static InboundProfile No(string why) => new([], why);
 
+    /// <summary>Lo que necesita este servicio en su subnet.</summary>
     /// <param name="integrated">Usa la subnet solo para salir.</param>
     public static InboundProfile Of(Node n, bool integrated)
     {

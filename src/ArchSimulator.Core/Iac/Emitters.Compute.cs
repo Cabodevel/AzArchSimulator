@@ -234,9 +234,12 @@ internal static partial class Emitters
         if (c.Get(n, "ip") is not null)
             c.Partial(n, "Las máquinas de un conjunto reciben su IP de la subnet: no se puede fijar.");
         c.Ignore(n, "listenPorts", "ip");
-        string set;
-        if (c.Bicep)
-            set = c.Arm(
+        var set = c.Bicep ? Arm() : Tf();
+        if (c.Flag(n, "autoscale") == true)
+            Autoscale(c, n, set, count);
+
+        string Arm() =>
+            c.Arm(
                 n,
                 null,
                 "Microsoft.Compute/virtualMachineScaleSets@2024-11-01",
@@ -316,8 +319,9 @@ internal static partial class Emitters
                     )
                 )
             );
-        else
-            set = c.Tf(
+
+        string Tf() =>
+            c.Tf(
                 n,
                 null,
                 linux ? "azurerm_linux_virtual_machine_scale_set" : "azurerm_windows_virtual_machine_scale_set",
@@ -353,8 +357,6 @@ internal static partial class Emitters
                         )
                     )
             );
-        if (c.Flag(n, "autoscale") == true)
-            Autoscale(c, n, set, count);
     }
 
     private static Expr UpgradeMode(IacContext c, Node n) => c.NodeParam(n, "patching", "cómo se actualizan las instancias.", "Automatic", "Manual");

@@ -109,8 +109,10 @@ public class CrossRegionTests
         );
         // Azure exige que el NSG, las rutas y el NAT estén en la región de su VNet.
         foreach (var s in ix.Of("subnet"))
-        foreach (var x in Attached.Select(k => ix.Associated(s, k)).OfType<Node>())
-            Assert.True(ix.Region(x) == ix.Region(ix.Vnet(s)!), $"{x.Name} está en {ix.Region(x)} y {s.Name} en {ix.Region(ix.Vnet(s)!)}");
+        {
+            foreach (var x in Attached.Select(k => ix.Associated(s, k)).OfType<Node>())
+                Assert.True(ix.Region(x) == ix.Region(ix.Vnet(s)!), $"{x.Name} está en {ix.Region(x)} y {s.Name} en {ix.Region(ix.Vnet(s)!)}");
+        }
         var ranges = ix.Of("vnet").SelectMany(ix.AddressSpace).ToList();
         Assert.All(ranges, r => Assert.Single(ranges, o => o.Overlaps(r)));
 

@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 
 namespace ArchSimulator.Core.Catalog;
 
+/// <summary>Una región de Azure, con lo que hace falta para elegirla.</summary>
 /// <param name="Zone">Zona de datos de Foundry: eu, us o apac. Nulo si no está en ninguna.</param>
 /// <param name="Restricted">Hay que pedir acceso a Microsoft.</param>
 /// <param name="Soon">Anunciada, aún sin abrir.</param>
@@ -34,6 +35,7 @@ public static partial class RegionCatalog
 
     public static AzureRegion? Find(string? text) => Code(text) is { } code ? ByCode.Value.GetValueOrDefault(code) : null;
 
+    /// <summary>La región de ese código o nombre. Nulo si no figura.</summary>
     /// <param name="data">Datos actualizados desde Azure, si los hay.</param>
     public static AzureRegion? Find(string? text, CatalogData? data) => Code(text) is { } code ? Of(data).FirstOrDefault(r => r.Code == code) : null;
 

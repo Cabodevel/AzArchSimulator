@@ -49,7 +49,7 @@ public sealed class CatalogUpdateTests : IDisposable
             lock (Calls)
                 Calls.Add(u);
             if (Down is not null && u.Host.Contains(Down, StringComparison.Ordinal))
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
+                return Task.FromResult(Reply(HttpStatusCode.ServiceUnavailable));
             HttpContent body =
                 u.Host == "prices.azure.com" ? new StringContent(JsonSerializer.Serialize(new { Items = Items(u), NextPageLink = Next }))
                 : u.AbsolutePath.EndsWith("/built-in-roles", StringComparison.Ordinal)
@@ -64,8 +64,11 @@ public sealed class CatalogUpdateTests : IDisposable
                 : u.AbsolutePath.EndsWith("/models-from-partners", StringComparison.Ordinal)
                     ? new StringContent(ModelPage(Models.Where(l => l.StartsWith("claude", StringComparison.Ordinal))))
                 : new ByteArrayContent(Zip);
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = body });
+            return Task.FromResult(Reply(HttpStatusCode.OK, body));
         }
+
+        // La respuesta la cierra el HttpClient que la recibe.
+        private static HttpResponseMessage Reply(HttpStatusCode status, HttpContent? body = null) => new(status) { Content = body };
 
         private string RegionPage()
         {

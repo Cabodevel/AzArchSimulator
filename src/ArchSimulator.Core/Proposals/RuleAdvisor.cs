@@ -7,6 +7,7 @@ using ArchSimulator.Core.Trace;
 
 namespace ArchSimulator.Core.Proposals;
 
+/// <summary>Resultado de crear las reglas a partir de lo dibujado.</summary>
 /// <param name="Proposal">Las reglas que faltan. Null si no falta ninguna.</param>
 /// <param name="Notes">Lo que hay que saber: lo que no se ha podido comprobar o cerrar, y por qué.</param>
 public sealed record RuleAdvice(Proposal? Proposal, IReadOnlyList<string> Notes);
@@ -282,11 +283,8 @@ public static class RuleAdvisor
                 Notes.Add($"{Label(from, to)} sigue cortada: una regla tuya la deniega antes. {stop.Title}.");
                 return;
             }
-            if (
-                hops.FirstOrDefault(h => h.Status is HopStatus.Fail or HopStatus.Unknown) is { } left
-                && !TraceEngine.AfterArrival.Contains(left.Stage)
-                && (Ix.Node(from) is { } f && mine(f) || Ix.Node(to) is { } t && mine(t))
-            )
+            var ours = Ix.Node(from) is { } f && mine(f) || Ix.Node(to) is { } t && mine(t);
+            if (ours && hops.FirstOrDefault(h => h.Status is HopStatus.Fail or HopStatus.Unknown) is { } left && !TraceEngine.AfterArrival.Contains(left.Stage))
                 Notes.Add($"No se ha podido comprobar {Label(from, to)}. {left.Title}. Arréglalo y vuelve a crear las reglas.");
         }
 

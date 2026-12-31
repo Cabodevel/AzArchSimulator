@@ -252,9 +252,8 @@ public class RuleSheetTests
             Assert.True(Cidr.TryParse(r.ReadTarget(target), out _), target);
         foreach (var hop in r.Hops.SelectMany(g => g.Values))
         {
-            var read = r.ReadHop(hop);
-            Assert.NotNull(read);
-            Assert.Empty(RuleText.Routes(RuleSheet.PutRoute(null, "0.0.0.0/0", read.Value.Hop, read.Value.Ip)).Errors);
+            var read = Assert.NotNull(r.ReadHop(hop));
+            Assert.Empty(RuleText.Routes(RuleSheet.PutRoute(null, "0.0.0.0/0", read.Hop, read.Ip)).Errors);
         }
         Assert.Equal(("VirtualAppliance", "10.0.1.10"), r.ReadHop("10.0.1.10"));
         Assert.Null(r.ReadTarget("ninguna parte"));
