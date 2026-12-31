@@ -601,6 +601,25 @@ async (page) => {
     await field('Región').fill('marte'); await field('Región').press('Tab'); await settle(); ok('una desconocida se admite con una nota', (await hint('Región')).includes('no está en la lista'), await hint('Región'));
   }
 
+  // Modelos de Foundry: aviso si no están en la región y alternativas
+  {
+    const c = await page.locator('.canvas').boundingBox(), side = page.locator('.side-body'), hints = side.locator('.net-hints'), ids = () => page.evaluate(() => [...document.querySelectorAll('[data-id]')].map(e => e.dataset.id));
+    const field = name => side.getByRole('combobox', { name, exact: true });
+    await bar('Nueva').click(); await settle(); await tab('Propiedades'); await field('Región principal').fill('spaincentral'); await field('Región principal').press('Tab'); await settle();
+    const before = await ids(); await place('Foundry', c.x + 300, c.y + 200); const account = (await ids()).find(i => !before.includes(i)), f = await box(account);
+    await place('Despliegue de modelo', f.x + f.width / 2, f.y + f.height / 2); const model = (await ids()).find(i => !before.includes(i) && i !== account);
+    await clickNode(model); await tab('Propiedades'); await side.getByLabel('Tipo de despliegue').selectOption('standard'); await settle();
+    await side.getByRole('button', { name: 'Ver opciones de Modelo y versión', exact: true }).click(); await settle(); ok('ofrece primero los modelos de la región', (await page.locator('.combo-list').innerText()).includes('En Spain Central como Standard') || (await page.locator('.combo-list').innerText()).startsWith('En otra región'), (await page.locator('.combo-list').innerText()).slice(0, 80)); await field('Modelo y versión').press('Escape');
+    await field('Modelo y versión').fill('gpt-5.1 2025-11-13'); await field('Modelo y versión').press('Tab'); await settle();
+    ok('avisa de que el modelo no está en la región', (await hints.innerText()).includes('no figura en Spain Central como Standard'), await hints.innerText());
+    ok('y dice dónde van los datos', (await hints.innerText()).includes('Lo que se guarda queda en España'));
+    await page.screenshot({ path: shots + '-modelo.png' });
+    await hints.getByRole('button', { name: 'Llevar a Sweden Central' }).click(); await settle(); await page.screenshot({ path: shots + '-modelo-propuesta.png' });
+    await page.getByRole('button', { name: 'Aplicar propuesta' }).click(); await settle(); await clickNode(model); await tab('Propiedades');
+    ok('la alternativa lo resuelve', !(await hints.innerText()).includes('no figura') && (await hints.innerText()).includes('queda en Suecia'), await hints.innerText());
+    await bar('Deshacer').click(); await settle(); await clickNode(model); ok('y se puede deshacer', (await hints.innerText()).includes('no figura'), await hints.innerText());
+  }
+
   // Actualizar datos de Azure, con respuestas simuladas (en Windows no hay peticiones que interceptar)
   {
     const open = page.locator('.sheet[open]'), button = page.getByRole('button', { name: 'Actualizar datos de Azure' });

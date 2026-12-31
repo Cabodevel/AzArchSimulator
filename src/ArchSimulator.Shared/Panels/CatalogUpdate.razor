@@ -4,7 +4,7 @@
 @inject ICatalogUpdater Updater
 <dialog @ref="_dialog" class="sheet" aria-labelledby="update-title">
     <h2 id="update-title">Actualizar datos de Azure</h2>
-    <p>Trae de Microsoft los roles, los planes y los iconos que han cambiado desde que salió esta versión. Tus diseños y su validación no cambian.</p>
+    <p>Trae de Microsoft los roles, los planes, los iconos, las regiones y los modelos de Foundry que han cambiado desde que salió esta versión. Tus diseños y su validación no cambian.</p>
     <p class="hint">@(State.Catalog.At is { } at ? $"Usas datos actualizados el {at.LocalDateTime:g}." : "Usas los datos que trae la app.")</p>
     @if (_busy) { <p role="status">Descargando de Microsoft. Puede tardar un minuto.</p> }
     @if (_error is not null) { <p class="error" role="alert">@_error</p> }

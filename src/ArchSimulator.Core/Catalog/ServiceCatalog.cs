@@ -1151,7 +1151,7 @@ public static class ServiceCatalog
             Ports = [("Tcp", 443)],
             Props =
             [
-                T("model", "Modelo y versión"),
+                T("model", "Modelo y versión", "Ejemplo: gpt-5.1 2025-11-13"),
                 E(
                     "deploymentType",
                     "Tipo de despliegue",
@@ -1161,7 +1161,10 @@ public static class ServiceCatalog
                     "provisioned",
                     "dataZoneProvisioned",
                     "globalProvisioned"
-                ),
+                ) with
+                {
+                    Names = ["Standard", "Data Zone Standard", "Global Standard", "Provisioned", "Data Zone Provisioned", "Global Provisioned"],
+                },
                 E("contentFilter", "Guardrails de contenido", "custom", "default", "off"),
                 I("tpmLimit", "Límite de tokens por minuto (miles)"),
                 E("upgradePolicy", "Actualización de versión", "manual", "onExpiry", "auto"),
