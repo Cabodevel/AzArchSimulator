@@ -18,12 +18,13 @@ internal static class BicepWriter
         main.Append(c.Options.SingleGroup ? "targetScope = 'resourceGroup'\n\n" : "targetScope = 'subscription'\n\n");
         Params(main, c.UsedParams(), c);
 
+        var body = new StringBuilder();
         var groupModules = new Dictionary<Sub, string>();
         if (!c.Options.SingleGroup)
             foreach (var set in c.Groups.GroupBy(g => g.Sub))
             {
                 var symbol = $"m_{set.Key.Symbol}_grupos";
-                var body = new StringBuilder(Header + "targetScope = 'subscription'\n\n");
+                body.Clear().Append(Header).Append("targetScope = 'subscription'\n\n");
                 var ps = Names(set.SelectMany(g => V.Walk(g.Location))).ToList();
                 Params(body, ps.Select(c.ParamInfo), c);
                 foreach (var g in set)
@@ -44,7 +45,7 @@ internal static class BicepWriter
         foreach (var m in modules)
         {
             var refs = Closure(c, m);
-            var body = new StringBuilder(Header);
+            body.Clear().Append(Header);
             if (m.Group is null)
                 body.Append("targetScope = 'subscription'\n\n");
             var outside = refs.Where(s => home[s] != m).ToList();

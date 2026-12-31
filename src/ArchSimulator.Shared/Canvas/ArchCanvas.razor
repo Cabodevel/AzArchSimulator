@@ -114,14 +114,11 @@
     @if (_menu is { } menu)
     {
         <div class="chooser menu" style="left:@(N(_cx))px;top:@(N(_cy))px" role="menu" @oncontextmenu:preventDefault="true">
-            @if (menu.Id is { } id)
+            @if (menu is { Id: { } id, Stacks: true })
             {
-                @if (menu.Stacks)
-                {
-                    <button type="button" role="menuitem" @onclick="() => Run(() => State.Stack(id, true))">Traer al frente</button>
-                    <button type="button" role="menuitem" @onclick="() => Run(() => State.Stack(id, false))">Enviar al fondo</button>
-                    <button type="button" role="menuitem" @onclick="() => Run(() => State.Copy(id))">Copiar <kbd>Ctrl+C</kbd></button>
-                }
+                <button type="button" role="menuitem" @onclick="() => Run(() => State.Stack(id, true))">Traer al frente</button>
+                <button type="button" role="menuitem" @onclick="() => Run(() => State.Stack(id, false))">Enviar al fondo</button>
+                <button type="button" role="menuitem" @onclick="() => Run(() => State.Copy(id))">Copiar <kbd>Ctrl+C</kbd></button>
             }
             @if (State.CanPaste && menu.Stacks) { <button type="button" role="menuitem" @onclick="() => Run(() => State.Paste(menu.X, menu.Y))">Pegar aquí</button> }
             @if (menu.Id is not null) { <button type="button" role="menuitem" class="danger" @onclick="() => Run(State.DeleteSelected)">@(State.IsMultiple ? $"Eliminar {State.Selection.Count} elementos" : "Eliminar") <kbd>Supr</kbd></button> }

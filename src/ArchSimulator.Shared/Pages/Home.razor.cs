@@ -385,7 +385,9 @@ public sealed partial class Home
         _marks,
         _exporting,
         _iac;
-    private int _scale = 2;
+
+    /// <summary>La cambia el desplegable de resolución.</summary>
+    private int Scale { get; set; } = 2;
     private string? _exportError,
         _documentError;
     private string FileStem => string.Concat(State.Arch.Name.Select(c => char.IsLetterOrDigit(c) ? c : '-'));
@@ -411,7 +413,7 @@ public sealed partial class Home
         _exportError = null;
         try
         {
-            var size = await _mod!.InvokeAsync<int[]>("exportPng", $"{FileStem}.png", _transparent, _marks, _scale);
+            var size = await _mod!.InvokeAsync<int[]>("exportPng", $"{FileStem}.png", _transparent, _marks, Scale);
             _message = $"Imagen descargada: {size[0]} x {size[1]} píxeles.";
             await CloseExport();
         }

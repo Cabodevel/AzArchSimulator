@@ -64,9 +64,13 @@ public class LinkFollowTests
     {
         var data = new TheoryData<bool, string, double, double>();
         foreach (var auto in new[] { false, true })
-        foreach (var id in new[] { "a", "b" })
-        foreach (var (dx, dy) in new (double, double)[] { (70, 0), (-90, 0), (0, 60), (0, -40), (70, 60), (-90, -30), (600, 20), (-600, 0) })
-            data.Add(auto, id, dx, dy);
+        {
+            foreach (var id in new[] { "a", "b" })
+            {
+                foreach (var (dx, dy) in new (double, double)[] { (70, 0), (-90, 0), (0, 60), (0, -40), (70, 60), (-90, -30), (600, 20), (-600, 0) })
+                    data.Add(auto, id, dx, dy);
+            }
+        }
         return data;
     }
 

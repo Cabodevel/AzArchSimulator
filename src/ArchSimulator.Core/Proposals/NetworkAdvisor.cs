@@ -94,22 +94,26 @@ public static class NetworkAdvisor
     public static List<(Node Service, string Text)> CrossRegion(Architecture a)
     {
         var ix = new ArchIndex(a);
-        return
-        [
-            .. from pe in ix.Of("privateEndpoint")
-            let to = ix.PrivateEndpointTarget(pe)
-            where to is not null && ServiceCatalog.Find(to.Service)?.Props.Any(p => p.Key == "region") == true
-            let vnet = ix.Vnet(pe)
-            where vnet is not null
-            let there = ix.Region(to)
-            let here = ix.Region(vnet)
-            where there is not null && here is not null && there != here
-            select (
-                to,
-                $"{to.Name} está en {RegionCatalog.NameOf(there)} y se llega a él por {pe.Name}, en {vnet.Name} ({RegionCatalog.NameOf(here)}). "
-                    + "Azure lo permite sin peering: solo el private endpoint tiene que estar en la región de su VNet. El tráfico entre regiones se cobra y tarda más."
-            ),
-        ];
+        var crossing = new List<(Node Service, string Text)>();
+        foreach (var pe in ix.Of("privateEndpoint"))
+        {
+            if (
+                ix.PrivateEndpointTarget(pe) is not { } to
+                || ix.Vnet(pe) is not { } vnet
+                || ServiceCatalog.Find(to.Service)?.Props.Any(p => p.Key == "region") != true
+            )
+                continue;
+            if (ix.Region(to) is not { } there || ix.Region(vnet) is not { } here || there == here)
+                continue;
+            crossing.Add(
+                (
+                    to,
+                    $"{to.Name} está en {RegionCatalog.NameOf(there)} y se llega a él por {pe.Name}, en {vnet.Name} ({RegionCatalog.NameOf(here)}). "
+                        + "Azure lo permite sin peering: solo el private endpoint tiene que estar en la región de su VNet. El tráfico entre regiones se cobra y tarda más."
+                )
+            );
+        }
+        return crossing;
     }
 
     /// <summary>Paso de quien necesita una subnet y no tiene ninguna VNet en su región.</summary>

@@ -134,12 +134,11 @@ internal static partial class Emitters
         if (AccountOf(c, n) is not { } account)
             return;
         var text = c.Get(n, "model");
-        object model,
-            version;
-        if (text is not null && ModelVersion().Match(text) is { Success: true } m)
-            (model, version) = (m.Groups[1].Value, m.Groups[2].Value);
-        else
-            (model, version) = (c.NodeParam(n, "model_name", "nombre del modelo."), c.NodeParam(n, "model_version", "versión del modelo."));
+        (object Model, object Version) named =
+            text is not null && ModelVersion().Match(text) is { Success: true } m
+                ? (m.Groups[1].Value, m.Groups[2].Value)
+                : (c.NodeParam(n, "model_name", "nombre del modelo."), c.NodeParam(n, "model_version", "versión del modelo."));
+        var (model, version) = named;
         object format =
             model is string s && Regex.IsMatch(s, @"^(gpt-|o\d|text-embedding-)", RegexOptions.IgnoreCase)
                 ? "OpenAI"
