@@ -783,6 +783,19 @@ public static partial class BuiltInRules
                     .Where(x => x.Kind == NetKind.Integration || x.N.Get("region") is not null)
                     .Select(x =>
                     {
+                        // Los agentes de Foundry tampoco admiten una VNet de otra suscripción.
+                        if (
+                            ix.Host(x.N) is { Service: "foundryAccount" } account
+                            && ix.Governance(account, "subscription") is { } here
+                            && ix.Vnet(x.S) is { } far
+                            && ix.Governance(far, "subscription") is { } there
+                            && here != there
+                        )
+                            return new Check(
+                                RuleStatus.Fail,
+                                Ids(x.N, x.S, x.Link),
+                                $"{account.Name} está en la suscripción {here.Name} y {far.Name} en {there.Name}: Foundry exige la misma suscripción."
+                            );
                         var (mine, net) = (ix.Region(x.N), ix.Region(x.S));
                         return new Check(
                             mine is null || net is null ? RuleStatus.Unknown

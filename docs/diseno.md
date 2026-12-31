@@ -104,6 +104,7 @@ Una tabla dice qué modos de red admite cada servicio (dentro de una subnet, int
 - **Al conectar o colocar** (`Core/Proposals/ConnectAdvisor`) se completa solo lo que tiene una única respuesta: la zona DNS de un endpoint con su registro y su enlace, el rango libre de una VNet o subnet nueva y la delegación de una subnet vacía. `Obvious` es esa frontera. Lo que cuesta dinero, cierra accesos o admite varias opciones se ofrece como pista.
 - **No se cambia ningún valor ya declarado**, no se mueve nada de lo dibujado y todo entra en el mismo paso de deshacer.
 - **Preparar la red** (`Core/Proposals/NetworkPlanner`) encadena esos mismos pasos sobre una copia y devuelve la diferencia como una sola propuesta. Crea la VNet si no hay, da subnet a lo suelto y cierra el acceso público al final, solo si ninguna conexión empeora. El botón y el asistente usan el mismo motor. Aplicarlo dos veces no añade nada, y lo que no se puede deducir queda como pregunta.
+- **Varias regiones.** `NetworkPlanner` crea una VNet por cada región con servicios que necesitan una subnet, no por cada región dibujada, porque Azure exige que estén en la misma. Un private endpoint va a la VNet de quien llama, aunque el servicio esté en otra región: por eso Foundry sin agentes en red no crea ninguna. Dos VNets se conectan si algo dibujado pasa de una a otra, y las zonas DNS se enlazan también a la VNet que las consulta. El NSG, la tabla de rutas y el NAT Gateway se crean en la región de su VNet.
 - Fuera de alcance: App Service Environment como recurso propio y los entornos de Container Apps "solo consumo".
 
 ### Trazador (`Core/Trace`)
@@ -202,7 +203,7 @@ MI no existe en un escritorio. En Windows la app usa directamente tu token de us
 ## Fases (cada una deja algo utilizable en Windows y web)
 
 1. **Base y pruebas de riesgo.** `git init`, guardar este diseño en `docs/`, crear la solución y arrancarla en ambas plataformas. Pruebas cortas: contenedores anidados en el lienzo, y salida estructurada con Claude Pro y `qwen4-35b-a3b`.
-2. **Lienzo.** Modelo, catálogo, paleta, propiedades, deshacer, guardado y tres plantillas: hub-spoke, web zonal con PaaS privado y agente IA con RAG.
+2. **Lienzo.** Modelo, catálogo, paleta, propiedades, deshacer, guardado y cuatro plantillas: hub-spoke, web zonal con PaaS privado, agente IA con RAG y agente con Foundry en otra región.
 3. **Validación.** Motor, 80 reglas, panel de gaps, excepciones e informe.
 4. **Trazador** con animación en el lienzo.
 5. **IA.** Tres proveedores, chat, diff y revisión.

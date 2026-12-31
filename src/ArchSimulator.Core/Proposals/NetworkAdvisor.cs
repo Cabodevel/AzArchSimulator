@@ -72,6 +72,15 @@ public static class NetworkAdvisor
     {
         if (Build(a, ix, n, vnetId, new()) is not { } b)
             return null;
+        if (vnetId is null && Elsewhere(ix, n) is { } why)
+            return new(
+                n,
+                Pattern(b.Modes),
+                L + "virtual-network/virtual-network-peering-overview",
+                [new(OtherRegion, StepState.Missing, why)],
+                [],
+                NetworkPlanner.InRegion(a, n.Id) is { IsEmpty: false } p ? p : null
+            );
         var url = NetworkProfiles.All.GetValueOrDefault(n.Service, []).FirstOrDefault(m => b.Modes.Contains(m.Kind))?.Url
             ?? L + "private-link/private-endpoint-overview";
         return new(n, Pattern(b.Modes), url, b.Work.Steps, b.Work.WantsVnet ? b.Choices : [], b.Work.Finish());
@@ -81,7 +90,38 @@ public static class NetworkAdvisor
     internal static (Proposal Changes, IReadOnlyList<NetworkStep> Steps)? Partial(ArchIndex ix, Node n, string? vnetId, NetworkScope scope) =>
         Build(ix.Arch, ix, n, vnetId, scope) is { } b ? (b.Work.Changes, b.Work.Steps) : null;
 
-    private static (List<NetKind> Modes, Draft Work, List<Node> Choices)? Build(Architecture a, ArchIndex ix, Node n, string? vnetId, NetworkScope scope)
+    /// <summary>Paso de quien necesita una subnet y no tiene ninguna VNet en su región.</summary>
+    internal const string OtherRegion = "VNet en su región";
+
+    /// <summary>¿Le falta la subnet que exige su patrón? Solo si su plan la admite.</summary>
+    internal static bool NeedsSubnet(ArchIndex ix, Node n) =>
+        Modes(ix, n) is { } modes
+        && ix.Subnet(n) is null
+        && ix.IntegrationLink(n) is null
+        && modes.Any(m => m != NetKind.PrivateEndpoint && NetworkSupport.Resolve(n, m).State == NetState.Supported);
+
+    /// <summary>Por qué no le vale ninguna de las VNets que hay. Null si le vale alguna o no la necesita.</summary>
+    private static string? Elsewhere(ArchIndex ix, Node n)
+    {
+        if (ix.Region(n) is not { } region)
+            return null;
+        var place = RegionCatalog.NameOf(region);
+        if (ix.IntegrationLink(n) is { } link)
+            // La integración puede ser de la plataforma que lo ejecuta: se arregla en ella.
+            return
+                (link.From == n.Id || link.To == n.Id)
+                && ix.IntegrationSubnet(n) is { } s
+                && ix.Vnet(s) is { } used
+                && ix.Region(used) is { } other
+                && other != region
+                ? $"{n.Name} está en {place} y {used.Name} en {RegionCatalog.NameOf(other)}. Azure solo lo integra con una VNet de su región: hace falta otra, conectada por peering."
+                : null;
+        return NeedsSubnet(ix, n) && ix.Has("vnet") && ix.Of("vnet").All(v => ix.Region(v) is { } r && r != region)
+            ? $"{n.Name} está en {place} y ahí no hay ninguna VNet. Azure solo lo integra con una de su región: hace falta otra, conectada por peering."
+            : null;
+    }
+
+    private static List<NetKind>? Modes(ArchIndex ix, Node n)
     {
         if (ServiceCatalog.Find(n.Service) is not { } def)
             return null;
@@ -89,7 +129,6 @@ public static class NetworkAdvisor
         var dedicated = def.Placement == Placement.Injected && own.Any(m => m.Delegation is not null);
         if (def.Placement != Placement.Paas && n.Service != "agentService" && !dedicated || own.Length == 0 && !PrivateLink(n))
             return null;
-
         var injected = ix.Subnet(n) is not null;
         var needsVnet = ix.LinksOf(n, LinkKind.Traffic).Concat(ix.LinksOf(n, LinkKind.AgentTool)).Any(l => l.From == n.Id);
         // La integración de una cuenta de Foundry es la de sus agentes: se recomienda en ellos.
@@ -98,13 +137,20 @@ public static class NetworkAdvisor
         var modes = PreferredModes(n, injected, needsVnet && !hosted, admitted).ToList();
         if (ix.IntegrationLink(n) is not null && !hosted && !modes.Contains(NetKind.Integration) && !injected)
             modes.Add(NetKind.Integration);
+        return modes;
+    }
+
+    private static (List<NetKind> Modes, Draft Work, List<Node> Choices)? Build(Architecture a, ArchIndex ix, Node n, string? vnetId, NetworkScope scope)
+    {
+        if (Modes(ix, n) is not { } modes)
+            return null;
         if (!scope.Endpoint)
             modes.Remove(NetKind.PrivateEndpoint);
         if (modes.Count == 0)
             return null;
 
         var work = new Draft(a, ix, n, scope);
-        var (vnet, choices) = PickVnet(ix, n, vnetId);
+        var (vnet, choices) = PickVnet(ix, n, vnetId, modes.Any(m => m != NetKind.PrivateEndpoint));
         foreach (var mode in modes)
             if (mode == NetKind.PrivateEndpoint)
                 Inbound(work, vnet);
@@ -120,16 +166,25 @@ public static class NetworkAdvisor
         : "Entrada por private endpoint, sin acceso público";
 
     /// <summary>La VNet pedida, la que ya usa el servicio, la de quien lo llama o la única que hay. Si quedan varias, las devuelve.</summary>
-    private static (Node? Vnet, List<Node> Choices) PickVnet(ArchIndex ix, Node n, string? wanted)
+    private static (Node? Vnet, List<Node> Choices) PickVnet(ArchIndex ix, Node n, string? wanted, bool subnet)
     {
         var all = ix.Of("vnet").ToList();
         if (all.FirstOrDefault(v => v.Id == wanted) is { } asked)
             return (asked, []);
+        // Si necesita una subnet, solo valen las VNets de su región.
+        if (subnet && all.Where(v => ix.Region(v) == ix.Region(n)).ToList() is { Count: > 0 } local)
+            all = local;
         Node? Of(Node x) =>
             (ix.Subnet(x) ?? ix.IntegrationSubnet(x)) is { } s ? ix.Vnet(s) : ix.PrivateEndpointsOf(x).Select(ix.Vnet).FirstOrDefault(v => v is not null);
         if (Of(n) is { } mine)
             return (mine, []);
-        var near = ix.LinksOf(n, LinkKind.Traffic).Select(l => ix.Node(l.From == n.Id ? l.To : l.From)!).Select(Of).OfType<Node>().Distinct().ToList();
+        var near = ix.LinksOf(n, LinkKind.Traffic)
+            .Select(l => ix.Node(l.From == n.Id ? l.To : l.From)!)
+            .Select(Of)
+            .OfType<Node>()
+            .Distinct()
+            .Where(v => !subnet || all.Contains(v))
+            .ToList();
         return near.Count == 1 ? (near[0], [])
             : all.Count == 1 ? (all[0], [])
             : (null, near.Count > 1 ? near : all);
@@ -229,16 +284,7 @@ public static class NetworkAdvisor
         }
         var mine = pe is null ? null : ix.Linked(pe, LinkKind.DnsLink, "privateDnsZone").FirstOrDefault(Fits);
         var zone = mine ?? ix.Of("privateDnsZone").FirstOrDefault(Fits);
-        // Con DNS propio, quien resuelve es la VNet del servidor.
-        var resolver =
-            vnet?.Get("dnsServers") is { } server
-            && ix.Of("dnsResolver", "azureFirewall", "vm")
-                .FirstOrDefault(s =>
-                    s.Id == server || s.Name.Equals(server, StringComparison.OrdinalIgnoreCase) || Cidr.TryIp(server, out var ip) && ix.IpOf(s) == ip
-                )
-                is { } host
-                ? ix.Vnet(host) ?? vnet
-                : vnet;
+        var resolver = vnet is null ? null : Resolver(ix, vnet);
         var linked = resolver is null || zone is not null && ix.Linked(zone, LinkKind.DnsLink, "vnet").Contains(resolver);
         if (mine is not null && linked)
         {
@@ -265,6 +311,17 @@ public static class NetworkAdvisor
                 ? name.Equals(z.Get("zoneName"), StringComparison.OrdinalIgnoreCase)
                 : ix.IsZoneOf(n, z.Get("zoneName"));
     }
+
+    /// <summary>La VNet donde se resuelven sus nombres. Con DNS propio, es la del servidor.</summary>
+    internal static Node Resolver(ArchIndex ix, Node vnet) =>
+        vnet.Get("dnsServers") is { } server
+        && ix.Of("dnsResolver", "azureFirewall", "vm")
+            .FirstOrDefault(s =>
+                s.Id == server || s.Name.Equals(server, StringComparison.OrdinalIgnoreCase) || Cidr.TryIp(server, out var ip) && ix.IpOf(s) == ip
+            )
+            is { } host
+            ? ix.Vnet(host) ?? vnet
+            : vnet;
 
     private static string? EndpointSubnet(Draft d, Node vnet)
     {
@@ -326,7 +383,7 @@ public static class NetworkAdvisor
         for (var i = 0; i < (mode?.Subnets ?? 1); i++)
         {
             var name = "snet-" + n.Name + (i == 0 ? "" : $"-{i + 1}");
-            if (d.NewSubnet(vnet!, name, mode?.RecommendedPrefix ?? mode?.MinPrefix ?? 26, title) is not { } id)
+            if (d.NewSubnet(vnet!, name, mode?.RecommendedPrefix ?? mode?.MinPrefix ?? 26, title, mode?.MinPrefix) is not { } id)
                 return;
             ids.Add(id);
             if (mode?.Delegation is { } to)
@@ -461,11 +518,12 @@ public static class NetworkAdvisor
         /// <summary>Donde está la VNet, para que lo nuevo quede en su mismo grupo de recursos y región.</summary>
         public string? Group(Node vnet, string service) => ix.Parent(vnet) is { } p && ServiceCatalog.CanContain(p.Service, service) ? p.Id : null;
 
-        public string? NewSubnet(Node vnet, string name, int prefix, string title)
+        public string? NewSubnet(Node vnet, string name, int prefix, string title, int? min = null)
         {
             if (!_taken.TryGetValue(vnet.Id, out var taken))
                 _taken[vnet.Id] = taken = [.. ix.Children(vnet).Where(s => s.Service == "subnet").Select(ix.Prefix).OfType<Cidr>()];
-            if (Cidr.FirstFree(ix.AddressSpace(vnet), taken, prefix) is not { } free)
+            var space = ix.AddressSpace(vnet);
+            if ((Cidr.FirstFree(space, taken, prefix) ?? (min > prefix ? Cidr.FirstFree(space, taken, min.Value) : null)) is not { } free)
             {
                 Block(title, $"{vnet.Name} no tiene libre un rango /{prefix}. Amplía su espacio de direcciones.");
                 return null;

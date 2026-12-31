@@ -620,6 +620,30 @@ async (page) => {
     await bar('Deshacer').click(); await settle(); await clickNode(model); ok('y se puede deshacer', (await hints.innerText()).includes('no figura'), await hints.innerText());
   }
 
+  // Foundry en otra región: la red de sus agentes, desde cero y con el asistente
+  {
+    const c = await page.locator('.canvas').boundingBox(), side = page.locator('.side-body'), ids = () => page.evaluate(() => [...document.querySelectorAll('[data-id]')].map(e => e.dataset.id));
+    const add = async (name, x, y) => { const was = await ids(); await place(name, x, y); return (await ids()).find(i => !was.includes(i)); }, region = async v => { const f = side.getByRole('combobox', { name: 'Región', exact: true }); await f.fill(v); await f.press('Tab'); await settle(); };
+    await bar('Nueva').click(); await settle(); await tab('Propiedades'); const main = side.getByRole('combobox', { name: 'Región principal', exact: true }); await main.fill('Spain Central'); await main.press('Tab'); await settle();
+    const account = await add('Foundry', c.x + 220, c.y + 160), f = await box(account); await page.mouse.click(f.x + 12, f.y + 12); await settle(); await region('Sweden Central');
+    const agent = await add('Agente de Foundry', f.x + f.width / 2, f.y + f.height / 2), search = await add('AI Search', c.x + c.width - 130, c.y + 200);
+    await clickNode(search); await tab('Propiedades'); const level = side.getByRole('combobox', { name: 'Nivel', exact: true }); await level.fill('S1'); await level.press('Tab'); await settle();
+    await clickNode(agent); const port = await page.locator('.port').boundingBox(), to = await box(search); await drag(port.x + 5, port.y + 5, to.x + to.width / 2, to.y + 30);
+    await page.locator('.chooser button', { hasText: 'Tráfico' }).first().click(); await settle();
+    await place('Virtual network', c.x + 200, c.y + c.height - 160); await clickNode(agent); await tab('Propiedades');
+    const hint = page.locator('.net-hints'); ok('el agente dice que le falta una VNet en su región', (await hint.innerText()).includes('Sweden Central y ahí no hay ninguna VNet'), await hint.innerText());
+    await tab('Red'); await page.getByRole('button', { name: 'Elegir paso a paso' }).click(); await settle(); const wizard = page.locator('.wizard');
+    for (let i = 0; i < 2; i++) { await wizard.getByRole('button', { name: 'Siguiente' }).press('Enter'); await settle(); }
+    ok('el asistente avisa de la VNet de más y de su coste', (await wizard.innerText()).includes('otra VNet en Sweden Central') && (await wizard.innerText()).includes('se cobra'), await wizard.innerText());
+    await page.screenshot({ path: shots + '-regiones-asistente.png' });
+    for (let i = 0; i < 2; i++) { await wizard.getByRole('button', { name: 'Siguiente' }).press('Enter'); await settle(); }
+    await wizard.getByRole('button', { name: 'Ver la propuesta' }).press('Enter'); await settle(); await page.waitForTimeout(400); await page.screenshot({ path: shots + '-regiones-propuesta.png' });
+    ok('la propuesta explica por qué', (await side.innerText()).includes('vnet-swedencentral hace falta porque los agentes'), (await side.innerText()).slice(0, 400));
+    await page.getByRole('button', { name: 'Aplicar propuesta' }).click(); await settle(); await clickNode(agent); await tab('Propiedades');
+    ok('y el agente queda en red', !(await side.innerText()).includes('no hay ninguna VNet'), await side.innerText()); await page.screenshot({ path: shots + '-regiones.png' });
+    await bar('Nueva').click(); await settle(); await page.locator('.template', { hasText: 'Foundry en otra región' }).click(); await settle(); ok('la plantilla de dos regiones es apta', await chip() === 'Apta', await chip()); await page.screenshot({ path: shots + '-regiones-plantilla.png' });
+  }
+
   // Actualizar datos de Azure, con respuestas simuladas (en Windows no hay peticiones que interceptar)
   {
     const open = page.locator('.sheet[open]'), button = page.getByRole('button', { name: 'Actualizar datos de Azure' });

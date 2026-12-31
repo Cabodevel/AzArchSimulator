@@ -131,8 +131,21 @@ public static class ConnectAdvisor
             [
                 new("Aún no actúa sobre nada. Conéctalo con una subnet."),
             ],
-            _ => NetworkAdvisor.For(a, id) is { Complete: false } advice ? [Missing(advice)] : [],
+            _ => [.. Foundry(ix, n), .. NetworkAdvisor.For(a, id) is { Complete: false } advice ? new[] { Missing(advice) } : []],
         };
+    }
+
+    /// <summary>Foundry suele estar en otra región por sus modelos. Lo que eso exige depende de si tiene agentes en red.</summary>
+    private static IEnumerable<NetworkHint> Foundry(ArchIndex ix, Node n)
+    {
+        if (n.Service != "foundryAccount" || ix.Region(n) is not { } region)
+            yield break;
+        var vnets = ix.Of("vnet").Where(v => ix.Region(v) is { } r && r != region).ToList();
+        if (vnets.Count == 0 || vnets.Count < ix.Of("vnet").Count() || ix.Children(n).Any(c => c.Service == "agentService"))
+            yield break;
+        yield return new(
+            $"Está en {RegionCatalog.NameOf(region)} y la red en {RegionCatalog.NameOf(ix.Region(vnets[0])!)}. Para llamar a sus modelos basta un private endpoint en {vnets[0].Name}: no hace falta peering."
+        );
     }
 
     private static List<NetworkHint> Range(Architecture a, Node n, string key)
@@ -173,6 +186,8 @@ public static class ConnectAdvisor
     {
         if (advice.Vnets.Count > 0)
             return new($"{advice.Pattern}: falta elegir en qué VNet.", "Elegirla", Choose: true);
+        if (advice.Steps.FirstOrDefault(s => s.Title == NetworkAdvisor.OtherRegion) is { } far)
+            return new(far.Detail, advice.Proposal is null ? null : "Ver cómo quedaría", advice.Proposal);
         var missing = advice
             .Steps.Where(s => s.State == StepState.Missing)
             .Select(s => s.Title.ToLowerInvariant().Replace("dns", "DNS", StringComparison.Ordinal))
