@@ -90,6 +90,28 @@ public static class NetworkAdvisor
     internal static (Proposal Changes, IReadOnlyList<NetworkStep> Steps)? Partial(ArchIndex ix, Node n, string? vnetId, NetworkScope scope) =>
         Build(ix.Arch, ix, n, vnetId, scope) is { } b ? (b.Work.Changes, b.Work.Steps) : null;
 
+    /// <summary>Servicios a los que se llega por un private endpoint de otra región. Está permitido, pero conviene saberlo.</summary>
+    public static List<(Node Service, string Text)> CrossRegion(Architecture a)
+    {
+        var ix = new ArchIndex(a);
+        return
+        [
+            .. from pe in ix.Of("privateEndpoint")
+            let to = ix.PrivateEndpointTarget(pe)
+            where to is not null && ServiceCatalog.Find(to.Service)?.Props.Any(p => p.Key == "region") == true
+            let vnet = ix.Vnet(pe)
+            where vnet is not null
+            let there = ix.Region(to)
+            let here = ix.Region(vnet)
+            where there is not null && here is not null && there != here
+            select (
+                to,
+                $"{to.Name} está en {RegionCatalog.NameOf(there)} y se llega a él por {pe.Name}, en {vnet.Name} ({RegionCatalog.NameOf(here)}). "
+                    + "Azure lo permite sin peering: solo el private endpoint tiene que estar en la región de su VNet. El tráfico entre regiones se cobra y tarda más."
+            ),
+        ];
+    }
+
     /// <summary>Paso de quien necesita una subnet y no tiene ninguna VNet en su región.</summary>
     internal const string OtherRegion = "VNet en su región";
 

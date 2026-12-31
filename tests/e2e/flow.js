@@ -642,6 +642,7 @@ async (page) => {
     await page.getByRole('button', { name: 'Aplicar propuesta' }).click(); await settle(); await clickNode(agent); await tab('Propiedades');
     ok('y el agente queda en red', !(await side.innerText()).includes('no hay ninguna VNet'), await side.innerText()); await page.screenshot({ path: shots + '-regiones.png' });
     await bar('Nueva').click(); await settle(); await page.locator('.template', { hasText: 'Foundry en otra región' }).click(); await settle(); ok('la plantilla de dos regiones es apta', await chip() === 'Apta', await chip()); await page.screenshot({ path: shots + '-regiones-plantilla.png' });
+    await tab('Red'); await settle(); ok('Red explica lo que cruza de región', (await side.locator('.net-cross').innerText()).includes('Azure lo permite sin peering'), await side.innerText()); await side.locator('.net-cross').scrollIntoViewIfNeeded(); await page.screenshot({ path: shots + '-regiones-red.png' });
   }
 
   // Actualizar datos de Azure, con respuestas simuladas (en Windows no hay peticiones que interceptar)

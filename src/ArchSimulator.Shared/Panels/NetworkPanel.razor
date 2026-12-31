@@ -49,6 +49,12 @@ else
     }
     @if (!Shown.Any()) { <p class="hint">No hay conexiones con este filtro.</p> }
 
+    @if (_cross.Any(c => Mine(c.Service.Id)))
+    {
+        <h3>Entre regiones</h3>
+        <ul class="plain net-cross">@foreach (var (service, text) in _cross.Where(c => Mine(c.Service.Id))) { <li>@text <div class="gap-actions"><button type="button" @onclick="() => State.Reveal(service.Id)">Ver en el diagrama</button></div></li> }</ul>
+    }
+
     <RequirementList Only="@(_only ? State.SelectedElement : null)" />
 
     <h3>Recomendaciones</h3>
@@ -101,6 +107,7 @@ else
     private Report? _seen;
     private List<NetworkConnection> _rows = [];
     private List<NetworkAdvice> _advice = [];
+    private List<(Node Service, string Text)> _cross = [];
 
     private List<NetworkConnection> Rows { get { Refresh(); return _rows; } }
     private List<NetworkAdvice> Advice { get { Refresh(); return _advice; } }
@@ -112,6 +119,7 @@ else
         _seen = State.Report;
         _rows = NetworkValidator.Validate(State.Arch, State.Report);
         _advice = NetworkAdvisor.All(State.Arch);
+        _cross = NetworkAdvisor.CrossRegion(State.Arch);
     }
 
     private IEnumerable<NetworkConnection> Shown => Rows

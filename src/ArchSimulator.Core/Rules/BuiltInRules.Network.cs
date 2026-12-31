@@ -251,6 +251,26 @@ public static partial class BuiltInRules
             ix => ix.Of("privateEndpoint").Select(p => When(ix.PrivateEndpointTarget(p) is not null, $"{p.Name} no apunta a ningún servicio.", p))
         );
         yield return new Rule(
+            "NET-045",
+            "Un destino por private endpoint",
+            Severity.Critical,
+            Fiabilidad,
+            "network",
+            "Deja un solo servicio en el private endpoint y crea uno propio para cada uno de los demás.",
+            L + "private-link/private-endpoint-overview",
+            ix =>
+                ix.Of("privateEndpoint")
+                    .Select(p => (Pe: p, To: ix.Linked(p, LinkKind.PrivateEndpoint).Where(n => n.Service != "privateEndpoint").Distinct().ToList()))
+                    .Where(x => x.To.Count > 0)
+                    .Select(x =>
+                        When(
+                            x.To.Count == 1,
+                            $"{x.Pe.Name} apunta a {x.To.Count} servicios ({string.Join(", ", x.To.Select(n => n.Name))}) y Azure solo admite uno.",
+                            [x.Pe, .. x.To]
+                        )
+                    )
+        );
+        yield return new Rule(
             "NET-010",
             "Private endpoints con registro DNS",
             Severity.Critical,

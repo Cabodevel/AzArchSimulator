@@ -319,6 +319,8 @@ public class RuleTests
                 .Link(LinkKind.VnetIntegration, "a", "s")
                 .Link(LinkKind.VnetIntegration, "a", full ? "s2" : "v")
                 .Arch; // NET-042, 044
+            var shared = B().Node("p", "privateEndpoint").Node("a", "appService").Node("b", "appService").Link(LinkKind.PrivateEndpoint, "p", "a");
+            yield return (full ? shared : shared.Link(LinkKind.PrivateEndpoint, "p", "b")).Arch; // NET-045
             var mi = B().Node("v", "vnet").Node("s", "subnet", "v").Node("m", "sqlManagedInstance", "s").Node("n", "nsg").Link(LinkKind.Association, "n", "s");
             yield return (full ? mi.Node("r", "routeTable").Link(LinkKind.Association, "r", "s") : mi).Arch; // NET-032
             var pls = B().Node("p", "privateLinkService").Node("lb", "loadBalancer", null, null, "sku=Standard");

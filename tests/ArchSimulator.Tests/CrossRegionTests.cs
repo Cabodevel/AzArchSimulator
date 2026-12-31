@@ -250,4 +250,40 @@ public class CrossRegionTests
         Assert.Equal(["swedencentral"], NetworkPlanner.ExtraRegions(WithAgent().Arch).Select(x => x.Region));
         Assert.Empty(NetworkPlanner.ExtraRegions(Models()));
     }
+
+    /// <summary>Una VNet en España con un private endpoint hacia los servicios que se digan.</summary>
+    private static ArchBuilder Endpoint(string region, params string[] targets)
+    {
+        var b = new ArchBuilder("x")
+            .Meta("spaincentral", "low", "internal", 4, 4)
+            .Node("v", "vnet", null, "vnet-1", "addressSpace=10.0.0.0/16")
+            .Node("s", "subnet", "v", "snet-pe", "prefix=10.0.0.0/24")
+            .Node("pe", "privateEndpoint", "s", "pe-1");
+        foreach (var t in targets)
+            b.Node(t, "foundryAccount", null, t, "region=" + region).Link(LinkKind.PrivateEndpoint, "pe", t);
+        return b;
+    }
+
+    [Fact]
+    public void Llegar_a_otra_region_por_private_endpoint_se_explica_y_no_falla()
+    {
+        var a = Endpoint("swedencentral", "aif").Arch;
+
+        var (service, text) = Assert.Single(NetworkAdvisor.CrossRegion(a));
+
+        Assert.Equal("aif", service.Id);
+        Assert.Contains("aif está en Sweden Central y se llega a él por pe-1, en vnet-1 (Spain Central)", text);
+        Assert.Contains("se cobra", text);
+        Assert.DoesNotContain(new Evaluator().Evaluate(a, new(2026, 12, 31)).Gaps, g => g.Rule.Id is "NET-041" or "NET-045");
+        Assert.Empty(NetworkAdvisor.CrossRegion(Endpoint("Spain Central", "aif").Arch));
+    }
+
+    [Fact]
+    public void Un_private_endpoint_solo_admite_un_destino()
+    {
+        var gap = Assert.Single(new Evaluator().Evaluate(Endpoint("spaincentral", "uno", "dos").Arch, new(2026, 12, 31)).Gaps, g => g.Rule.Id == "NET-045");
+
+        Assert.Equal(Severity.Critical, gap.Rule.Severity);
+        Assert.Contains("pe-1 apunta a 2 servicios (uno, dos)", gap.Check.Message);
+    }
 }
