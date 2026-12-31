@@ -30,7 +30,19 @@ public sealed class Architecture
 
     public Node? Find(string? id) => id is null ? null : Nodes.FirstOrDefault(n => n.Id == id);
 
-    public Architecture Clone() => ArchJson.Deserialize(ArchJson.Serialize(this));
+    /// <summary>Copia independiente y saneada, igual que guardar y volver a abrir.</summary>
+    public Architecture Clone()
+    {
+        var a = (Architecture)MemberwiseClone();
+        a.Meta = Meta.Copy();
+        a.Nodes = [.. Nodes.Select(n => n.Copy())];
+        a.Links = [.. Links.Select(l => l.Copy())];
+        a.Exemptions = [.. Exemptions.Select(e => e.Copy())];
+        a.Requirements = [.. Requirements.Select(r => r.Copy())];
+        a.Decisions = [.. Decisions.Select(d => d.Copy())];
+        a.Annotations = [.. Annotations.Select(n => n.Copy())];
+        return ArchJson.Clean(a);
+    }
 
     public string NewId(string stem)
     {
@@ -98,6 +110,8 @@ public sealed class ArchMetadata
 
     /// <summary>Disponibilidad que se quiere alcanzar, en tanto por ciento.</summary>
     public double? TargetSlo { get; set; }
+
+    internal ArchMetadata Copy() => (ArchMetadata)MemberwiseClone();
 }
 
 public sealed class Node
@@ -136,6 +150,14 @@ public sealed class Node
     /// <summary>Cita del documento del que salió, si se importó.</summary>
     public string? Source { get; set; }
 
+    internal Node Copy()
+    {
+        var n = (Node)MemberwiseClone();
+        n.Props = new(Props);
+        n.Usage = Usage is null ? null : new(Usage);
+        return n;
+    }
+
     public string? Get(string key) => Props.TryGetValue(key, out var v) && !string.IsNullOrWhiteSpace(v) ? v.Trim() : null;
 }
 
@@ -170,4 +192,6 @@ public sealed class Exemption
     public string Justification { get; set; } = "";
     public string Owner { get; set; } = "";
     public DateOnly Expires { get; set; }
+
+    internal Exemption Copy() => (Exemption)MemberwiseClone();
 }

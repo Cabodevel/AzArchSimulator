@@ -170,7 +170,7 @@ public static class NetworkPlanner
                 return;
             if (!s.Changes.IsEmpty)
             {
-                foreach (var pe in s.Changes.Set.Where(x => x is { Key: "groupId", Value: "blob" }))
+                if (s.Changes.Set.Any(x => x is { Key: "groupId", Value: "blob" }))
                     _assumptions.Add($"{n.Name}: entrada privada solo para Blob. Si usas archivos, colas o tablas, cada uno necesita su private endpoint.");
                 _a = ProposalApplier.Apply(_a, s.Changes, arrange: false).Result;
                 Refresh();

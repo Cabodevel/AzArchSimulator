@@ -34,6 +34,13 @@ public sealed class Link
     /// <summary>Formato del texto sobre la línea. Nulo: el predeterminado.</summary>
     public TextStyle? Text { get; set; }
 
+    internal Link Copy()
+    {
+        var l = (Link)MemberwiseClone();
+        l.Props = new(Props);
+        return l;
+    }
+
     public string? Get(string key) => Props.TryGetValue(key, out var v) && !string.IsNullOrWhiteSpace(v) ? v.Trim() : null;
 }
 

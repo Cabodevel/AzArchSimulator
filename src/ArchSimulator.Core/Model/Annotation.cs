@@ -66,6 +66,8 @@ public sealed class Annotation
     public LinkBend? Bend { get; set; }
     public ArrowHeads Heads { get; set; }
 
+    internal Annotation Copy() => (Annotation)MemberwiseClone();
+
     public bool IsLine() => Kind is AnnotationKind.Arrow or AnnotationKind.Line;
 
     public bool HasText() => Kind != AnnotationKind.Step;

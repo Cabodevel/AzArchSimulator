@@ -30,6 +30,12 @@ public static class ArchJson
         var a = JsonSerializer.Deserialize<Architecture>(json, Options) ?? throw new JsonException("Documento vacío.");
         if (a.SchemaVersion > Architecture.CurrentSchema)
             throw new JsonException($"El archivo usa el formato {a.SchemaVersion}; esta versión admite hasta el {Architecture.CurrentSchema}.");
+        return Clean(a);
+    }
+
+    /// <summary>Corrige lo que venga mal, sea de un archivo o de un cambio a medias.</summary>
+    internal static Architecture Clean(Architecture a)
+    {
         if (a.Nodes.Any(n => string.IsNullOrEmpty(n.Id)) || a.Nodes.GroupBy(n => n.Id).Any(g => g.Count() > 1))
             throw new JsonException("El archivo contiene identificadores vacíos o repetidos.");
         if (a.Meta.TargetSlo is not (null or > 0 and <= 100))
