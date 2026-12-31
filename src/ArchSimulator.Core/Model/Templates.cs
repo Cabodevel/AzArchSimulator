@@ -64,7 +64,13 @@ public static class Templates
     [
         ("hub-spoke", "Hub-spoke con Azure Firewall", "Dos spokes que se comunican por el firewall del hub, con conexión on-premises.", HubSpoke),
         ("web-paas", "Web zonal con PaaS privado", "Front Door, App Service, SQL y Key Vault por private endpoint.", WebPaas),
-        ("agent-rag", "Agente de IA con RAG", "Agente de Foundry en red privada con AI Search, MCP y AI Gateway.", AgentRag),
+        ("agent-rag", "Agente de IA con RAG", "Agente de Foundry en red privada con AI Search, MCP y AI Gateway.", () => Agent(false)),
+        (
+            "agent-regions",
+            "Agente con Foundry en otra región",
+            "Todo en Spain Central y Foundry en Sweden Central por sus modelos, con dos VNets conectadas por peering.",
+            () => Agent(true)
+        ),
     ];
 
     private const LinkKind T = LinkKind.Traffic,
@@ -271,18 +277,42 @@ public static class Templates
         return AutoLayout.Arrange(b.Arch);
     }
 
-    public static Architecture AgentRag()
+    /// <param name="apart">Foundry y sus agentes en Sweden Central, y lo demás en Spain Central.</param>
+    private static Architecture Agent(bool apart)
     {
-        var b = Platform(new ArchBuilder("Agente de IA con RAG").Meta("swedencentral", "high", "confidential", 8, 4))
+        var b = Platform(
+                new ArchBuilder(apart ? "Agente con Foundry en otra región" : "Agente de IA con RAG").Meta(
+                    apart ? "spaincentral" : "swedencentral",
+                    "high",
+                    "confidential",
+                    8,
+                    4
+                )
+            )
             .Node("mg", "managementGroup", null, "mg-corp")
             .Node("sub", "subscription", "mg", "sub-ai-prod", "purpose=workload", "budget=true")
             .Node("rg", "resourceGroup", "sub", "rg-ai-prod", "deleteLock=true", "tags=owner=ia")
             .Node("vnet", "vnet", "rg", "vnet-ai", "addressSpace=10.20.0.0/16", "flowLogs=true")
             .Node("s-app", "subnet", "vnet", "snet-app", "prefix=10.20.0.0/26", "delegation=Microsoft.App/environments", "defaultOutboundAccess=disabled")
-            .Node("s-agent", "subnet", "vnet", "snet-agentes", "prefix=10.20.1.0/24", "delegation=Microsoft.App/environments", "defaultOutboundAccess=disabled")
-            .Node("s-pe", "subnet", "vnet", "snet-endpoints", "prefix=10.20.2.0/24", "privateEndpointPolicies=nsg", "defaultOutboundAccess=disabled")
-            .Node("s-mcp", "subnet", "vnet", "snet-mcp", "prefix=10.20.3.0/24", "defaultOutboundAccess=disabled")
             .Node(
+                "s-agent",
+                "subnet",
+                apart ? "vnet-ia" : "vnet",
+                "snet-agentes",
+                apart ? "prefix=10.21.1.0/24" : "prefix=10.20.1.0/24",
+                "delegation=Microsoft.App/environments",
+                "defaultOutboundAccess=disabled"
+            )
+            .Node("s-pe", "subnet", "vnet", "snet-endpoints", "prefix=10.20.2.0/24", "privateEndpointPolicies=nsg", "defaultOutboundAccess=disabled")
+            .Node("s-mcp", "subnet", "vnet", "snet-mcp", "prefix=10.20.3.0/24", "defaultOutboundAccess=disabled");
+        if (apart)
+            // Azure exige que la VNet de los agentes esté en la región y la suscripción de Foundry.
+            b.Node("rg-ia", "resourceGroup", "sub", "rg-foundry-prod", "region=swedencentral", "deleteLock=true", "tags=owner=ia")
+                .Node("vnet-ia", "vnet", "rg-ia", "vnet-agentes", "addressSpace=10.21.0.0/16", "flowLogs=true")
+                // Un NSG y un NAT Gateway solo sirven a VNets de su región.
+                .Node("nsg-ia", "nsg", "rg-ia", "nsg-agentes", "rules=100 Allow Inbound Tcp VirtualNetwork * 443\n4000 Deny Inbound * * * *")
+                .Node("nat-ia", "natGateway", "rg-ia", "nat-agentes", "sku=StandardV2", "zoneRedundant=true");
+        b.Node(
                 "chat",
                 "containerApps",
                 "s-app",
@@ -299,7 +329,7 @@ public static class Templates
             .Node(
                 "foundry",
                 "foundryAccount",
-                "rg",
+                apart ? "rg-ia" : "rg",
                 "aif-corp",
                 "publicNetworkAccess=disabled",
                 "localAuth=disabled",
@@ -312,7 +342,7 @@ public static class Templates
                 "foundryModel",
                 "foundry",
                 "modelo-chat",
-                "model=(indica modelo y versión)",
+                apart ? "model=gpt-5.1 2025-11-13" : "model=(indica modelo y versión)",
                 "deploymentType=dataZoneStandard",
                 "contentFilter=custom",
                 "tpmLimit=200",
@@ -390,10 +420,10 @@ public static class Templates
             .Link(LinkKind.VnetIntegration, "agent", "s-agent")
             .Link(A, "appi", "logs")
             .Link(A, "nat", "s-app")
-            .Link(A, "nat", "s-agent")
+            .Link(A, apart ? "nat-ia" : "nat", "s-agent")
             .Link(A, "nat", "s-mcp")
             .Link(A, "nsg-ai", "s-app")
-            .Link(A, "nsg-ai", "s-agent")
+            .Link(A, apart ? "nsg-ia" : "nsg-ai", "s-agent")
             .Link(A, "nsg-ai", "s-pe")
             .Link(A, "nsg-ai", "s-mcp")
             .Link(P, "pe-ai", "foundry")
@@ -418,6 +448,12 @@ public static class Templates
             .Link(R, "agent", "docs", "role=Storage Blob Data Contributor")
             .Link(R, "chat", "foundry", "role=Azure AI User")
             .Link(R, "foundry", "kv", "role=Key Vault Crypto User");
+        if (!apart)
+            return AutoLayout.Arrange(b.Arch);
+        b.Link(LinkKind.Peering, "vnet", "vnet-ia", "allowForwardedTraffic=false");
+        // Los agentes resuelven los nombres privados desde su propia VNet.
+        foreach (var zone in new[] { "dns-ai", "dns-srch", "dns-st", "dns-kv" })
+            b.Link(D, zone, "vnet-ia");
         return AutoLayout.Arrange(b.Arch);
     }
 }

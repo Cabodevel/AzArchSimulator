@@ -28,6 +28,10 @@
             <p class="hint">Lo más sencillo. Suficiente para una aplicación.</p>
             <label class="check"><input type="radio" name="wizard-hub" checked="@_hub" @onchange="() => _hub = true" /> Una VNet central conectada con las demás</label>
             <p class="hint">Para varias aplicaciones que comparten firewall, Bastion o conexión con la oficina. El tráfico entre VNets se cobra.</p>
+            @foreach (var (region, services) in _extra)
+            {
+                <p class="wizard-extra">Además hará falta <strong>otra VNet en @RegionCatalog.NameOf(region)</strong>: @NetworkPlanner.Why(new ArchIndex(State.Arch), region, services). Se conecta con las demás si algo pasa de una a otra. El tráfico entre regiones se cobra y tarda más.</p>
+            }
             break;
         case 3:
             @foreach (var (exit, name, text) in Exits)
@@ -77,6 +81,7 @@
     private bool _focus, _hub, _busy;
     private int _vnets;
     private List<Node> _services = [];
+    private List<(string Region, List<Node> For)> _extra = [];
     private readonly HashSet<string> _public = [], _private = [];
     private NetworkExit _exit, _advised;
     private string? _range, _error;
@@ -94,6 +99,7 @@
         _public.UnionWith(_services.Select(n => n.Id).Where(id => !advised.Private.Contains(id)));
         (_hub, _exit, _advised) = (advised.Hub, advised.Exit, advised.Exit);
         _vnets = State.Arch.Nodes.Count(n => n.Service == "vnet");
+        _extra = NetworkPlanner.ExtraRegions(State.Arch);
         _focus = true;
     }
 

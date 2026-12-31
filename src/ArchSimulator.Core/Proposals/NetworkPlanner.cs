@@ -85,30 +85,110 @@ public static class NetworkPlanner
     /// <summary>La red completa. Vacía si no falta nada que se pueda preparar; lo que no se puede queda como pregunta.</summary>
     public static Proposal Plan(Architecture a, NetworkChoices? choices = null) => new Work(a, choices ?? Recommended(a)).Run();
 
+    /// <summary>Solo la VNet que un servicio necesita en su región, conectada con la que ya hay.</summary>
+    internal static Proposal InRegion(Architecture a, string id) => new Work(a, new(new HashSet<string>(), false, Recommended(a).Exit), id).Run();
+
+    /// <summary>Regiones que necesitarán su propia VNet, además de la principal, y quién las obliga.</summary>
+    public static List<(string Region, List<Node> For)> ExtraRegions(Architecture a)
+    {
+        var ix = new ArchIndex(a);
+        var main = ix.Has("vnet") ? null : MainRegion(ix);
+        return [.. Missing(ix).Where(m => m.Region != main)];
+    }
+
+    /// <summary>Por qué hace falta una VNet más.</summary>
+    public static string Why(ArchIndex ix, string region, IReadOnlyCollection<Node> services)
+    {
+        var agents = services.Where(n => n.Service == "agentService").Select(n => ix.Host(n).Name).Distinct().ToList();
+        var others = services.Where(n => n.Service != "agentService").Select(n => n.Name).ToList();
+        string[] who = [.. agents.Select(x => $"los agentes de {x}"), .. others];
+        return $"{string.Join(", ", who)} {(agents.Count > 0 || who.Length > 1 ? "usan" : "usa")} red propia, y Azure la exige en su misma región ({RegionCatalog.NameOf(region)})";
+    }
+
+    private static Node? Central(ArchIndex ix) =>
+        ix.Of("vnet").FirstOrDefault(v => ix.Descendants(v).Any(n => n.Service == "azureFirewall"))
+        ?? ix.Of("vnet").FirstOrDefault(v => v.Name.Contains("hub", StringComparison.OrdinalIgnoreCase));
+
+    private static bool Loose(ArchIndex ix, Node n) =>
+        ServiceCatalog.Find(n.Service) is { Placement: Placement.Injected } d
+        && d.Parents?.Contains("subnet") == true
+        && ix.Subnet(n) is null
+        && ix.Ancestor(n, "virtualHub") is null
+        // A los que exigen una subnet delegada ya los coloca su propio patrón.
+        && !NetworkProfiles.Of(n.Service, NetKind.Injection).Any(m => m.Delegation is not null);
+
+    /// <summary>¿Necesita una subnet y aún no la tiene? Azure solo admite una de su misma región.</summary>
+    private static bool Bound(ArchIndex ix, Node n) =>
+        Loose(ix, n) ? !Gateways.Contains(n.Service) && n.Service is not ("privateEndpoint" or "loadBalancer") : NetworkAdvisor.NeedsSubnet(ix, n);
+
+    /// <summary>VNets donde se trabaja: la central solo cuenta si no hay otra.</summary>
+    private static List<Node> Spokes(ArchIndex ix)
+    {
+        var all = ix.Of("vnet").ToList();
+        var hub = Central(ix);
+        return [.. all.Where(v => v != hub || all.Count == 1)];
+    }
+
+    /// <summary>Regiones con servicios que necesitan una subnet y sin ninguna VNet.</summary>
+    private static List<(string Region, List<Node> For)> Missing(ArchIndex ix)
+    {
+        var there = Spokes(ix).Select(ix.Region).ToHashSet();
+        // Una VNet sin región declarada puede ser la que falta.
+        return there.Contains(null)
+            ? []
+            :
+            [
+                .. ix
+                    .Arch.Nodes.Where(n => Bound(ix, n))
+                    .GroupBy(ix.Region)
+                    .Where(g => g.Key is not null && !there.Contains(g.Key))
+                    .Select(g => (g.Key!, g.ToList())),
+            ];
+    }
+
+    /// <summary>Donde está la aplicación. Los agentes de Foundry pueden estar en otra región por sus modelos: no deciden si hay algo más.</summary>
+    private static string? MainRegion(ArchIndex ix)
+    {
+        var bound = ix.Arch.Nodes.Where(n => Bound(ix, n)).ToList();
+        var app = bound.Where(n => n.Service != "agentService").ToList();
+        List<Node> near =
+            app.Count > 0 ? app
+            : bound.Count > 0 ? bound
+            : [.. ix.Arch.Nodes.Where(n => ServiceCatalog.Find(n.Service)?.Placement == Placement.Paas)];
+        var primary = RegionCatalog.Code(ix.Arch.Meta.PrimaryRegion);
+        return near.Select(ix.Region).OfType<string>().GroupBy(r => r).OrderByDescending(g => g.Count()).ThenBy(g => g.Key != primary).FirstOrDefault()?.Key;
+    }
+
     /// <summary>Aplica cada paso a una copia y, al final, devuelve la diferencia.</summary>
-    private sealed class Work(Architecture source, NetworkChoices c)
+    private sealed class Work(Architecture source, NetworkChoices c, string? only = null)
     {
         private Architecture _a = source.Clone();
         private ArchIndex _ix = new(source);
         private readonly List<string> _assumptions = [],
             _questions = [];
-        private string? _table;
+        private Node? _firewall;
 
         private bool Old(string id) => source.Find(id) is not null;
 
         public Proposal Run()
         {
             Refresh();
+            if (only is not null)
+            {
+                Region(only);
+                return Difference();
+            }
             AddressPlanner.Assign(_a, _a.Nodes.Select(n => n.Id).ToHashSet());
             Refresh();
-            var loose = _a.Nodes.Where(Loose).Select(n => n.Id).ToList();
+            var loose = _a.Nodes.Where(n => Loose(_ix, n)).Select(n => n.Id).ToList();
             var paas = Services();
             if (loose.Count > 0 || paas.Any(n => Step(n, false) is { } s && (!s.Changes.IsEmpty || s.Steps.Any(x => x.State == StepState.Blocked))))
             {
                 if (!_ix.Has("vnet"))
-                    Vnet("vnet-principal", [.. loose.Select(id => _a.Find(id)!), .. paas], c.Range);
+                    Vnet("vnet-principal", [.. loose.Select(id => _a.Find(id)!), .. paas], c.Range, MainRegion(_ix));
                 if (c.Hub)
                     Hub();
+                Regions(false);
                 if (c.Exit == NetworkExit.Firewall)
                     Firewall();
                 // El balanceador va donde estén los equipos que reparte.
@@ -116,14 +196,20 @@ public static class NetworkPlanner
                     Put(_a.Find(id)!);
                 foreach (var n in Services())
                     Apply(n, false);
+                Reach();
                 // El acceso público se cierra cuando ya están todos los caminos privados.
                 CloseTogether();
                 foreach (var n in Services())
                     Apply(n, true);
                 Rules();
+                Tidy();
             }
-            else if (c.Hub && _ix.Has("vnet"))
-                Hub();
+            else
+            {
+                if (c.Hub && _ix.Has("vnet"))
+                    Hub();
+                Reach();
+            }
             return Difference();
         }
 
@@ -133,21 +219,128 @@ public static class NetworkPlanner
         private List<Node> Services() =>
             [.. _a.Nodes.Where(n => ServiceCatalog.Find(n.Service)?.IsGroup != true).OrderBy(n => _ix.LinksOf(n, LinkKind.Traffic).Any(l => l.To == n.Id))];
 
-        private bool Loose(Node n) =>
-            ServiceCatalog.Find(n.Service) is { Placement: Placement.Injected } d
-            && d.Parents?.Contains("subnet") == true
-            && _ix.Subnet(n) is null
-            && _ix.Ancestor(n, "virtualHub") is null
-            // A los que exigen una subnet delegada ya los coloca su propio patrón.
-            && !NetworkProfiles.Of(n.Service, NetKind.Injection).Any(m => m.Delegation is not null);
-
-        private (Proposal Changes, IReadOnlyList<NetworkStep> Steps)? Step(Node n, bool close) =>
-            NetworkAdvisor.Partial(
+        private (Proposal Changes, IReadOnlyList<NetworkStep> Steps)? Step(Node n, bool close)
+        {
+            var at = Where(n);
+            return NetworkAdvisor.Partial(
                 _ix,
                 n,
-                Where(n)?.Id,
-                new(c.Private.Contains(n.Id) || !close && HasEndpoint(n), close && c.Private.Contains(n.Id), c.Exit != NetworkExit.None, _table)
+                at?.Id,
+                new(
+                    c.Private.Contains(n.Id) || !close && HasEndpoint(n),
+                    close && c.Private.Contains(n.Id),
+                    c.Exit != NetworkExit.None,
+                    at is null ? null : Table(at)
+                )
             );
+        }
+
+        // ---- otras regiones
+
+        /// <summary>El servicio pedido y su VNet, sin tocar nada más.</summary>
+        private void Region(string id)
+        {
+            // Si estaba en la VNet de otra región, esa integración no se puede desplegar.
+            if (_ix.IntegrationLink(_a.Find(id)!) is { } wrong)
+            {
+                _a.Links.RemoveAll(l => l.Id == wrong.Id);
+                Refresh();
+            }
+            Regions(true);
+            if (c.Exit == NetworkExit.Firewall)
+                Firewall();
+            Apply(_a.Find(id)!, false);
+            Reach();
+            Rules();
+            Tidy();
+        }
+
+        /// <summary>Una VNet por cada región que la necesite, no por cada región dibujada.</summary>
+        private void Regions(bool join)
+        {
+            foreach (var (region, services) in Missing(_ix))
+            {
+                List<Node> mine = only is null ? services : [.. services.Where(n => n.Id == only)];
+                if (mine.Count == 0)
+                    continue;
+                var others = Spokes(_ix);
+                var hub = Central(_ix);
+                var wan = _ix.Of("vnet").Select(v => _ix.HubOf(v)?.Hub).FirstOrDefault(h => h is not null);
+                _assumptions.Add(
+                    $"vnet-{region} hace falta porque {Why(_ix, region, mine)}. El tráfico entre regiones se cobra y tarda más que dentro de una."
+                );
+                var v = Vnet("vnet-" + region, mine, null, region);
+                if (wan is not null)
+                    Peer(_a.Find(wan.Id)!, v);
+                else if (hub is not null && (c.Hub || _ix.Peers(_a.Find(hub.Id)!).Any()))
+                    Peer(_a.Find(hub.Id)!, v);
+                else if (join && others.Count == 1)
+                    Peer(_a.Find(others[0].Id)!, v);
+            }
+        }
+
+        private void Peer(Node from, Node to) => Join(LinkKind.Peering, from, to, ("allowForwardedTraffic", "true"));
+
+        /// <summary>El peering no es transitivo: entre dos VNets de un mismo centro, algo tiene que reenviar el tráfico.</summary>
+        private bool Connected(Node one, Node other) =>
+            _ix.Peers(one).Any(p => p.Vnet == other)
+            || _ix.HubOf(one)?.Hub is { } a && _ix.HubOf(other)?.Hub is { } b && _ix.HubsWith(a).Contains(b)
+            || _ix.Peers(one)
+                .Select(p => p.Vnet)
+                .Intersect(_ix.Peers(other).Select(p => p.Vnet))
+                .Any(h => _ix.Descendants(h).Any(n => n.Service == "azureFirewall"));
+
+        /// <summary>Lo dibujado entre dos VNets necesita que estén conectadas y que quien llama resuelva el nombre privado.</summary>
+        private void Reach()
+        {
+            foreach (var l in _a.Links.Where(l => l.Kind is LinkKind.Traffic or LinkKind.AgentTool && (only is null || l.From == only)).ToList())
+            {
+                if (_ix.Node(l.From) is not { } from || _ix.Node(l.To) is not { } drawn || Inside(from) is not { } here)
+                    continue;
+                var to = _ix.Host(drawn);
+                var endpoints = _ix.PrivateEndpointsOf(to).Where(p => _ix.Vnet(p) is not null).ToList();
+                if (
+                    (
+                        _ix.Subnet(to) is not null
+                            ? _ix.Vnet(to)
+                            : endpoints.Select(_ix.Vnet).FirstOrDefault(v => v == here) ?? endpoints.Select(_ix.Vnet).FirstOrDefault()
+                    )
+                    is not { } there
+                )
+                    continue;
+                if (there != here && !Connected(here, there))
+                    Peer(there, here);
+                if (_ix.Subnet(to) is not null)
+                    continue;
+                var resolver = NetworkAdvisor.Resolver(_ix, here);
+                var known = _ix.Linked(resolver, LinkKind.DnsLink, "privateDnsZone").Select(z => z.Get("zoneName")).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                foreach (var zone in endpoints.SelectMany(p => _ix.Linked(p, LinkKind.DnsLink, "privateDnsZone")).Distinct().ToList())
+                    // Una VNet no admite dos zonas con el mismo nombre.
+                    if (known.Add(zone.Get("zoneName")))
+                        Join(LinkKind.DnsLink, zone, resolver);
+            }
+        }
+
+        /// <summary>La VNet desde la que sale.</summary>
+        private Node? Inside(Node n) =>
+            _ix.Subnet(n) is not null ? _ix.Vnet(n)
+            : _ix.IntegrationSubnet(n) is { } s ? _ix.Vnet(s)
+            : _ix.Subnet(_ix.Host(n)) is { } h ? _ix.Vnet(h)
+            : null;
+
+        /// <summary>Un NSG, una tabla de rutas o un NAT Gateway solo valen para la región de su VNet.</summary>
+        private void Tidy()
+        {
+            foreach (var n in _a.Nodes.Where(n => !Old(n.Id) && n.Service is ("nsg" or "routeTable" or "natGateway")).ToList())
+            {
+                var subnet = _ix.Linked(n, LinkKind.Association, "subnet").FirstOrDefault();
+                if (subnet is null && n.Service == "routeTable")
+                    _a.Nodes.Remove(n);
+                else if (subnet is not null && _ix.Vnet(subnet) is { } v && _ix.Region(v) is { } region && _ix.Region(n) != region)
+                    n.Props["region"] = region;
+            }
+            Refresh();
+        }
 
         /// <summary>Casi siempre se pueden cerrar todos, y comprobarlo de una vez es mucho más rápido. Si algo se cortara, se mira uno a uno.</summary>
         private void CloseTogether()
@@ -214,9 +407,8 @@ public static class NetworkPlanner
 
         private string? Beside(Node n, string service) => _ix.Ancestors(n).FirstOrDefault(p => ServiceCatalog.CanContain(p.Service, service))?.Id;
 
-        private Node Vnet(string name, List<Node> near, string? range)
+        private Node Vnet(string name, List<Node> near, string? range, string? region)
         {
-            var region = near.Select(_ix.Region).OfType<string>().GroupBy(r => r).MaxBy(g => g.Count())?.Key;
             var home = near.Where(n => region is null || _ix.Region(n) == region)
                 .Select(n => Beside(n, "vnet"))
                 .OfType<string>()
@@ -233,16 +425,12 @@ public static class NetworkPlanner
             return v;
         }
 
-        private Node? Central() =>
-            _ix.Of("vnet").FirstOrDefault(v => _ix.Descendants(v).Any(n => n.Service == "azureFirewall"))
-            ?? _ix.Of("vnet").FirstOrDefault(v => v.Name.Contains("hub", StringComparison.OrdinalIgnoreCase));
-
         private void Hub()
         {
             // Una Virtual WAN ya es el centro.
             if (_ix.Has("virtualHub"))
                 return;
-            var hub = Central() ?? Vnet("vnet-hub", [.. _ix.Of("vnet")], null);
+            var hub = Central(_ix) ?? Vnet("vnet-hub", [.. _ix.Of("vnet")], null, _ix.Of("vnet").Select(_ix.Region).FirstOrDefault(r => r is not null));
             foreach (var spoke in _ix.Of("vnet").Where(v => v != hub && _ix.Peers(v).All(p => p.Vnet != hub)).ToList())
                 Join(LinkKind.Peering, hub, spoke, ("allowForwardedTraffic", "true"));
         }
@@ -263,7 +451,7 @@ public static class NetworkPlanner
             var fw = _ix.Of("azureFirewall").FirstOrDefault();
             if (fw is null)
             {
-                if ((Central() ?? _ix.Of("vnet").FirstOrDefault()) is not { } at || Subnet(at, "AzureFirewallSubnet", 26) is not { } s)
+                if ((Central(_ix) ?? _ix.Of("vnet").FirstOrDefault()) is not { } at || Subnet(at, "AzureFirewallSubnet", 26) is not { } s)
                     return;
                 fw = Add(
                     "azureFirewall",
@@ -282,40 +470,98 @@ public static class NetworkPlanner
                 Put(fw);
             if (_ix.IpOf(fw) is not { } ip)
                 return;
-            var hop = Cidr.Ip(ip);
-            _table = _ix.Of("routeTable").FirstOrDefault(t => RuleText.Routes(t.Get("routes")).Rules.Any(r => r.Prefix.Prefix == 0 && r.Ip == hop))?.Id
-                ?? Add("routeTable", "rt-salida", Beside(_ix.Vnet(fw)!, "routeTable"), ("routes", $"0.0.0.0/0 VirtualAppliance {hop}")).Id;
+            _firewall = _a.Find(fw.Id);
+            var home = _ix.Vnet(fw)!;
+            // Las VNets que se acaban de crear también salen por él.
+            foreach (var v in _ix.Of("vnet").Where(v => !Old(v.Id) && v != home && !Connected(v, home)).ToList())
+                Peer(home, v);
+            foreach (var v in _ix.Of("vnet").Where(v => Exits(v)).ToList())
+                if (Table(v) is null)
+                {
+                    var name = _ix.Region(v) == _ix.Region(home) ? "rt-salida" : "rt-salida-" + _ix.Region(v);
+                    var t = Add("routeTable", name, Beside(v, "routeTable"), ("routes", $"0.0.0.0/0 VirtualAppliance {Cidr.Ip(ip)}"));
+                    if (_ix.Region(v) is { } region && _ix.Region(t) != region)
+                        t.Props["region"] = region;
+                    Refresh();
+                }
         }
 
-        /// <summary>La VNet de aquello con lo que habla o, si no, la única donde se trabaja.</summary>
+        private bool Exits(Node vnet) =>
+            _firewall is { } fw && _ix.Vnet(_ix.Node(fw.Id)!) is { } home && (vnet == home || _ix.Peers(vnet).Any(p => p.Vnet == home));
+
+        /// <summary>La tabla de rutas hacia el firewall de la región de la VNet. Azure no admite una de otra región.</summary>
+        private string? Table(Node vnet) =>
+            Exits(vnet) && _ix.IpOf(_ix.Node(_firewall!.Id)!) is { } ip
+                ? _ix.Of("routeTable")
+                    .FirstOrDefault(t =>
+                        _ix.Region(t) == _ix.Region(vnet) && RuleText.Routes(t.Get("routes")).Rules.Any(r => r.Prefix.Prefix == 0 && r.Ip == Cidr.Ip(ip))
+                    )
+                    ?.Id
+                : null;
+
+        /// <summary>
+        /// Lo que necesita una subnet va a una VNet de su región. Un servicio que solo recibe un private endpoint, a la de quien lo llama:
+        /// el endpoint va en la región de su VNet, aunque el servicio esté en otra.
+        /// </summary>
         private Node? Where(Node n)
         {
-            var hub = Central();
-            var all = _ix.Of("vnet").ToList();
+            var hub = Central(_ix);
             if (Gateways.Contains(n.Service) && hub is not null)
                 return hub;
-            Node? Of(Node x) =>
-                _ix.Vnet(x)
-                ?? (_ix.IntegrationSubnet(x) is { } s ? _ix.Vnet(s) : _ix.PrivateEndpointsOf(x).Select(_ix.Vnet).FirstOrDefault(v => v is not null));
-            if (Of(n) is { } mine)
-                return mine;
-            var near = _ix.LinksOf(n, LinkKind.Traffic)
-                .Select(l => _ix.Node(l.From == n.Id ? l.To : l.From))
-                .OfType<Node>()
-                .Select(Of)
-                .OfType<Node>()
-                .Distinct()
-                .ToList();
+            var spokes = Spokes(_ix);
             var region = _ix.Region(n);
-            var spokes = all.Where(v => v != hub || all.Count == 1).ToList();
-            if (near.Count == 1 && _ix.Region(near[0]) == region)
-                return near[0];
+            if (Inside(n) is { } inside)
+                return inside;
+            var bound = Bound(_ix, n);
+            if (!bound && _ix.PrivateEndpointsOf(n).Select(_ix.Vnet).FirstOrDefault(v => v is not null) is { } mine)
+                return mine;
+            var near = Links(n).Select(x => Home(x.Other)).OfType<Node>().Distinct().ToList();
             var local = spokes.Where(v => _ix.Region(v) == region).ToList();
-            return local.Count == 1 ? local[0]
+            if (bound && region is not null && spokes.All(v => _ix.Region(v) is not null))
+                return local.Count == 1 ? local[0]
+                    : local.Intersect(near).ToList() is [var both] ? both
+                    : null;
+            if (
+                !bound
+                && Links(n)
+                    .Where(x => x.Calls)
+                    .Select(x => Home(x.Other))
+                    .OfType<Node>()
+                    .GroupBy(v => v)
+                    .OrderByDescending(g => g.Count())
+                    .ThenBy(g => _ix.Region(g.Key) != region)
+                    .FirstOrDefault()
+                    is { } callers
+            )
+                return callers.Key;
+            return near.Count == 1 && _ix.Region(near[0]) == region ? near[0]
+                : local.Count == 1 ? local[0]
                 : near.Count == 1 ? near[0]
                 : spokes.Count == 1 ? spokes[0]
                 : null;
         }
+
+        /// <summary>Con quién habla, también a través de lo que ejecuta: a un modelo se llega por su cuenta.</summary>
+        private IEnumerable<(Node Other, bool Calls)> Links(Node n) =>
+            _ix.Children(n)
+                .Where(k => _ix.Host(k) == n)
+                .Prepend(n)
+                .SelectMany(k =>
+                    _ix.LinksOf(k, LinkKind.Traffic)
+                        .Concat(_ix.LinksOf(k, LinkKind.AgentTool))
+                        .Select(l => (Other: _ix.Node(l.From == k.Id ? l.To : l.From)!, Calls: l.To == k.Id))
+                )
+                .Where(x => _ix.Host(x.Other) != n)
+                .DistinctBy(x => (x.Other.Id, x.Calls));
+
+        /// <summary>La VNet donde está o donde va a estar.</summary>
+        private Node? Home(Node n) =>
+            Inside(n)
+            ?? (
+                Bound(_ix, n) && _ix.Region(n) is { } region && Spokes(_ix).Where(v => _ix.Region(v) == region).ToList() is [var one]
+                    ? one
+                    : _ix.PrivateEndpointsOf(_ix.Host(n)).Select(_ix.Vnet).FirstOrDefault(v => v is not null)
+            );
 
         /// <summary>Da subnet a un recurso que tiene que vivir en una.</summary>
         private void Put(Node n)
@@ -391,9 +637,9 @@ public static class NetworkPlanner
         {
             if (c.Exit == NetworkExit.None)
                 return;
-            if (_table is not null)
+            if (Table(vnet) is { } table)
             {
-                Join(LinkKind.Association, _a.Find(_table)!, subnet);
+                Join(LinkKind.Association, _a.Find(table)!, subnet);
                 return;
             }
             if (c.Exit == NetworkExit.Firewall)
@@ -411,7 +657,7 @@ public static class NetworkPlanner
         {
             foreach (
                 var id in _a
-                    .Nodes.Where(n => RuleAdvisor.Guards(n) && (!Old(n.Id) || n.Service == "azureFirewall" && _table is not null))
+                    .Nodes.Where(n => RuleAdvisor.Guards(n) && (!Old(n.Id) || n.Service == "azureFirewall" && _firewall is not null))
                     .Select(n => n.Id)
                     .ToList()
             )
@@ -422,14 +668,21 @@ public static class NetworkPlanner
                 _a = ProposalApplier.Apply(_a, p, arrange: false).Result;
                 Refresh();
                 if (!Old(id))
-                    _assumptions.AddRange(advice.Notes.Skip(advice.Notes[0].StartsWith("El resto", StringComparison.Ordinal) ? 1 : 0));
+                    _assumptions.AddRange(advice.Notes.Skip(advice.Notes is [var first, ..] && first.StartsWith("El resto", StringComparison.Ordinal) ? 1 : 0));
             }
         }
 
         // ---- resultado
+        // Un enlace nuevo puede reutilizar el identificador de uno que se quita.
+        private static bool Same(Link a, Link b) => (a.Id, a.From, a.To) == (b.Id, b.From, b.To);
+
         private Proposal Difference()
         {
-            var p = new Proposal { Summary = "Red preparada a partir de los servicios dibujados." };
+            var p = new Proposal
+            {
+                Summary = only is null ? "Red preparada a partir de los servicios dibujados." : $"VNet en la región de {source.Find(only)!.Name}.",
+                Remove = [.. source.Links.Where(l => !_a.Links.Exists(x => Same(x, l))).Select(l => l.Id)],
+            };
             foreach (var n in _a.Nodes)
             {
                 var old = source.Find(n.Id);
@@ -449,7 +702,7 @@ public static class NetworkPlanner
                     Set(p, n.Id, k, v);
             }
             foreach (var l in _a.Links)
-                if (source.Links.FirstOrDefault(o => o.Id == l.Id) is { } old)
+                if (source.Links.FirstOrDefault(o => Same(o, l)) is { } old)
                     foreach (var (k, v) in l.Props.Where(x => old.Get(x.Key) != x.Value))
                         Set(p, l.Id, k, v);
                 else
@@ -465,7 +718,7 @@ public static class NetworkPlanner
             if (p.Add.Any(n => n.Service == "natGateway"))
                 _assumptions.Insert(0, "Se añade un NAT Gateway, que tiene coste.");
             var open = Candidates(source).Where(n => !c.Private.Contains(n.Id)).Select(n => n.Name).ToList();
-            if (open.Count > 0 && !p.IsEmpty)
+            if (only is null && open.Count > 0 && !p.IsEmpty)
                 _assumptions.Add($"Mantienen su acceso público: {string.Join(", ", open)}.");
             p.Assumptions = [.. _assumptions.Distinct()];
             p.Questions = [.. _questions.Distinct()];

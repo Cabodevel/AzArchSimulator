@@ -251,6 +251,26 @@ public static partial class BuiltInRules
             ix => ix.Of("privateEndpoint").Select(p => When(ix.PrivateEndpointTarget(p) is not null, $"{p.Name} no apunta a ningún servicio.", p))
         );
         yield return new Rule(
+            "NET-045",
+            "Un destino por private endpoint",
+            Severity.Critical,
+            Fiabilidad,
+            "network",
+            "Deja un solo servicio en el private endpoint y crea uno propio para cada uno de los demás.",
+            L + "private-link/private-endpoint-overview",
+            ix =>
+                ix.Of("privateEndpoint")
+                    .Select(p => (Pe: p, To: ix.Linked(p, LinkKind.PrivateEndpoint).Where(n => n.Service != "privateEndpoint").Distinct().ToList()))
+                    .Where(x => x.To.Count > 0)
+                    .Select(x =>
+                        When(
+                            x.To.Count == 1,
+                            $"{x.Pe.Name} apunta a {x.To.Count} servicios ({string.Join(", ", x.To.Select(n => n.Name))}) y Azure solo admite uno.",
+                            [x.Pe, .. x.To]
+                        )
+                    )
+        );
+        yield return new Rule(
             "NET-010",
             "Private endpoints con registro DNS",
             Severity.Critical,
@@ -783,6 +803,19 @@ public static partial class BuiltInRules
                     .Where(x => x.Kind == NetKind.Integration || x.N.Get("region") is not null)
                     .Select(x =>
                     {
+                        // Los agentes de Foundry tampoco admiten una VNet de otra suscripción.
+                        if (
+                            ix.Host(x.N) is { Service: "foundryAccount" } account
+                            && ix.Governance(account, "subscription") is { } here
+                            && ix.Vnet(x.S) is { } far
+                            && ix.Governance(far, "subscription") is { } there
+                            && here != there
+                        )
+                            return new Check(
+                                RuleStatus.Fail,
+                                Ids(x.N, x.S, x.Link),
+                                $"{account.Name} está en la suscripción {here.Name} y {far.Name} en {there.Name}: Foundry exige la misma suscripción."
+                            );
                         var (mine, net) = (ix.Region(x.N), ix.Region(x.S));
                         return new Check(
                             mine is null || net is null ? RuleStatus.Unknown
