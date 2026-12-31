@@ -144,7 +144,7 @@ public static class ProposalApplier
                     continue;
                 }
                 else
-                    n.Props[op.Key] = op.Value;
+                    n.Props[op.Key] = op.Key == "region" ? RegionCatalog.Canonical(op.Value)! : op.Value;
             }
             else if (a.Links.FirstOrDefault(l => l.Id == op.Id) is { } l)
             {
@@ -274,10 +274,10 @@ public static class ProposalApplier
                 m.Description = op.Value;
                 return null;
             case "primaryRegion":
-                m.PrimaryRegion = op.Value;
+                m.PrimaryRegion = RegionCatalog.Canonical(op.Value);
                 return null;
             case "secondaryRegion":
-                m.SecondaryRegion = op.Value;
+                m.SecondaryRegion = RegionCatalog.Canonical(op.Value);
                 return null;
             case "criticality" when op.Value is "low" or "medium" or "high" or "missionCritical":
                 m.Criticality = op.Value;

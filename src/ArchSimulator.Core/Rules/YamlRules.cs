@@ -120,7 +120,7 @@ public static class CustomRules
                     (ix, x) =>
                         ix.Region(x) is not { } r
                             ? new(RuleStatus.Unknown, [x.Id], $"{x.Name}: región sin declarar.", null, "region")
-                            : new(regions.Contains(r, StringComparer.OrdinalIgnoreCase) ? RuleStatus.Pass : RuleStatus.Fail, [x.Id], $"{x.Name} está en {r}.")
+                            : new(regions.Any(x => RegionCatalog.Code(x) == r) ? RuleStatus.Pass : RuleStatus.Fail, [x.Id], $"{x.Name} está en {r}.")
                 );
             if (Text(need, "nombre") is { } pattern)
             {

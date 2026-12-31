@@ -24,13 +24,15 @@
             break;
     }
     @if (_error is not null) { <p class="error">@_error</p> }
-    else if (Def.Help is not null && Def.Type != PropType.Lines) { <p class="hint">@Def.Help</p> }
+    else if ((Note ?? Def.Help) is { } hint && Def.Type != PropType.Lines) { <p class="hint">@hint</p> }
 </div>
 @code {
     [Parameter, EditorRequired] public PropDef Def { get; set; } = default!;
     [Parameter] public string? Value { get; set; }
     /// <summary>Sugerencias de un texto libre.</summary>
     [Parameter] public IReadOnlyList<OptionGroup> Options { get; set; } = [];
+    /// <summary>Lo que se sabe del valor actual. Sustituye a la ayuda.</summary>
+    [Parameter] public string? Note { get; set; }
     [Parameter] public EventCallback<string?> Changed { get; set; }
     private readonly string _id = "f" + Guid.NewGuid().ToString("n")[..8];
     private string? _error;

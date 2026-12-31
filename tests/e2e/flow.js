@@ -581,6 +581,26 @@ async (page) => {
     await open('Plan'); await page.locator('.bar h1').click(); await settle(); ok('pulsar fuera cierra la lista', await list.count() === 0);
   }
 
+  // Región: se elige por nombre, se hereda del grupo y se dice de dónde viene
+  {
+    const c = await page.locator('.canvas').boundingBox(), list = page.locator('.combo-list'), side = page.locator('.side-body');
+    const field = name => side.getByRole('combobox', { name, exact: true }), hint = async name => (await side.locator('.field', { has: page.getByRole('combobox', { name, exact: true }) }).innerText());
+    await bar('Nueva').click(); await settle(); await tab('Propiedades');
+    await field('Región principal').fill('madrid'); await settle(); ok('una ciudad no es una región', await list.count() === 0);
+    await field('Región principal').fill('españa'); await settle(); ok('la región se encuentra por país', await list.getByRole('option').count() === 1, await list.innerText().catch(() => 'sin lista'));
+    await field('Región principal').press('ArrowDown'); await field('Región principal').press('Enter'); await settle(); await field('Región principal').press('Tab'); await settle();
+    ok('y se elige con el teclado', await field('Región principal').inputValue() === 'spaincentral' && (await hint('Región principal')).includes('Spain Central, España'), await hint('Región principal'));
+    await place('Resource group', c.x + 300, c.y + 200); const group = await page.evaluate(() => document.querySelector('[data-id]').dataset.id), g = await box(group);
+    await place('Key Vault', g.x + g.width / 2, g.y + g.height / 2); const vault = await page.evaluate(x => [...document.querySelectorAll('.node[data-id]')].map(e => e.dataset.id).find(i => i !== x), group);
+    await clickNode(vault); await tab('Propiedades'); ok('hereda la de la arquitectura', (await hint('Región')).includes('La de la arquitectura: Spain Central'), await hint('Región'));
+    await page.mouse.click(g.x + 12, g.y + 12); await settle(); await field('Región').fill('Sweden Central'); await field('Región').press('Tab'); await settle();
+    ok('el nombre se guarda como código', await field('Región').inputValue() === 'swedencentral', await field('Región').inputValue());
+    await clickNode(vault); ok('y sus recursos la heredan', (await hint('Región')).includes('Heredada de') && (await hint('Región')).includes('Sweden Central'), await hint('Región'));
+    await side.getByRole('button', { name: 'Ver opciones de Región', exact: true }).click(); await settle(); ok('primero las del diseño', /^En este diseño\s+spaincentral/.test(await list.innerText()), (await list.innerText()).slice(0, 80));
+    await page.screenshot({ path: shots + '-region.png' }); await field('Región').press('Escape');
+    await field('Región').fill('marte'); await field('Región').press('Tab'); await settle(); ok('una desconocida se admite con una nota', (await hint('Región')).includes('no está en la lista'), await hint('Región'));
+  }
+
   // Actualizar datos de Azure, con respuestas simuladas (en Windows no hay peticiones que interceptar)
   {
     const open = page.locator('.sheet[open]'), button = page.getByRole('button', { name: 'Actualizar datos de Azure' });

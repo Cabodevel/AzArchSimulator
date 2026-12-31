@@ -1,0 +1,63 @@
+# Regiones públicas de Azure: código, nombre, país, continente, zona de datos de Foundry y acceso. Las lee RegionCatalog.
+# https://learn.microsoft.com/azure/reliability/regions-list (diciembre de 2026)
+# Zona de datos: eu sigue el EU Data Boundary, que incluye Noruega y Suiza pero no el Reino Unido.
+austriaeast|Austria East|Austria|Europa|eu|
+belgiumcentral|Belgium Central|Bélgica|Europa|eu|
+denmarkeast|Denmark East|Dinamarca|Europa|eu|
+francecentral|France Central|Francia|Europa|eu|
+francesouth|France South|Francia|Europa|eu|restricted
+germanynorth|Germany North|Alemania|Europa|eu|restricted
+germanywestcentral|Germany West Central|Alemania|Europa|eu|
+italynorth|Italy North|Italia|Europa|eu|
+northeurope|North Europe|Irlanda|Europa|eu|
+norwayeast|Norway East|Noruega|Europa|eu|
+norwaywest|Norway West|Noruega|Europa|eu|restricted
+polandcentral|Poland Central|Polonia|Europa|eu|
+spaincentral|Spain Central|España|Europa|eu|
+swedencentral|Sweden Central|Suecia|Europa|eu|
+switzerlandnorth|Switzerland North|Suiza|Europa|eu|
+switzerlandwest|Switzerland West|Suiza|Europa|eu|restricted
+uksouth|UK South|Reino Unido|Europa||
+ukwest|UK West|Reino Unido|Europa||
+westeurope|West Europe|Países Bajos|Europa|eu|
+brazilsouth|Brazil South|Brasil|América||
+brazilsoutheast|Brazil Southeast|Brasil|América||restricted
+canadacentral|Canada Central|Canadá|América||
+canadaeast|Canada East|Canadá|América||
+centralus|Central US|Estados Unidos|América|us|
+chilecentral|Chile Central|Chile|América||
+eastus|East US|Estados Unidos|América|us|
+eastus2|East US 2|Estados Unidos|América|us|
+mexicocentral|Mexico Central|México|América||
+northcentralus|North Central US|Estados Unidos|América|us|
+southcentralus|South Central US|Estados Unidos|América|us|
+westcentralus|West Central US|Estados Unidos|América|us|
+westus|West US|Estados Unidos|América|us|
+westus2|West US 2|Estados Unidos|América|us|
+westus3|West US 3|Estados Unidos|América|us|
+australiacentral|Australia Central|Australia|Asia-Pacífico||
+australiacentral2|Australia Central 2|Australia|Asia-Pacífico||restricted
+australiaeast|Australia East|Australia|Asia-Pacífico|apac|
+australiasoutheast|Australia Southeast|Australia|Asia-Pacífico||
+centralindia|Central India|India|Asia-Pacífico||
+eastasia|East Asia|Hong Kong|Asia-Pacífico||
+indiasouthcentral|India South Central|India|Asia-Pacífico||
+indonesiacentral|Indonesia Central|Indonesia|Asia-Pacífico||
+japaneast|Japan East|Japón|Asia-Pacífico|apac|
+japanwest|Japan West|Japón|Asia-Pacífico||
+koreacentral|Korea Central|Corea del Sur|Asia-Pacífico|apac|
+koreasouth|Korea South|Corea del Sur|Asia-Pacífico||
+malaysiawest|Malaysia West|Malasia|Asia-Pacífico||
+newzealandnorth|New Zealand North|Nueva Zelanda|Asia-Pacífico||
+southindia|South India|India|Asia-Pacífico|apac|
+southeastasia|Southeast Asia|Singapur|Asia-Pacífico|apac|
+southeastasia3|Southeast Asia 3|Malasia|Asia-Pacífico||preview
+taiwannorth|Taiwan North|Taiwán|Asia-Pacífico||
+westindia|West India|India|Asia-Pacífico||
+israelcentral|Israel Central|Israel|Oriente Medio||
+qatarcentral|Qatar Central|Catar|Oriente Medio||
+saudiarabiaeast|Saudi Arabia East|Arabia Saudí|Oriente Medio||preview
+uaecentral|UAE Central|Emiratos Árabes Unidos|Oriente Medio||restricted
+uaenorth|UAE North|Emiratos Árabes Unidos|Oriente Medio||
+southafricanorth|South Africa North|Sudáfrica|África||
+southafricawest|South Africa West|Sudáfrica|África||restricted

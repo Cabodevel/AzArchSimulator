@@ -64,6 +64,8 @@ tests/
 - Cada servicio se declara una sola vez (propiedades, puertos, subnet exigida, private DNS zone, roles, SLA). De ahí salen el formulario, la validación y el esquema para la IA.
 - Los planes y tamaños que no son una lista cerrada llevan sugerencias (`PropDef.Suggestions`), que no obligan: se admite cualquier valor.
 - `RoleCatalog` ofrece los roles según el destino de la asignación: acceso a los datos, gestión del servicio y generales. Solo sugiere. Las reglas y el trazador siguen usando `DataRoles`, así que ampliar la lista no cambia un veredicto.
+- `RegionCatalog` tiene las regiones públicas de Azure, leídas de Microsoft Learn. Solo sugiere: un código que no esté en la lista se admite con una nota.
+- **Región de un recurso** (`ArchIndex.RegionOf`), por orden: la suya, la del contenedor más cercano que la declare, la de su resource group y la de la arquitectura. Lo que hay dentro de una VNet o de una cuenta de Foundry está en la región de esta, aunque sea de otro grupo. Validación, coste, caídas, informes y exportación leen ese único dato.
 - Unos 60 servicios iniciales:
   - **Red:** VNet, subnet, NSG, UDR, Firewall, App Gateway/WAF, Front Door, Bastion, VPN/ExpressRoute, NAT, Private DNS, DNS Resolver, DDoS.
   - **Cómputo:** VM/VMSS, AKS, App Service, Functions, Container Apps, ACR.

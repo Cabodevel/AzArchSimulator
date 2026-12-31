@@ -42,7 +42,7 @@
     private string? _error, _done;
     private bool _busy;
 
-    private string? Region => State.Arch.Meta.PrimaryRegion?.Replace(" ", "", StringComparison.Ordinal).ToLowerInvariant() is { } r && CostCatalog.IsRegion(r) ? r : null;
+    private string? Region => RegionCatalog.Code(State.Arch.Meta.PrimaryRegion) is { } r && CostCatalog.IsRegion(r) ? r : null;
 
     public async Task Show()
     {

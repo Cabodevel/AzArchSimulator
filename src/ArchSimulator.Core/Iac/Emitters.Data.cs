@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using ArchSimulator.Core.Catalog;
 using ArchSimulator.Core.Model;
 using static ArchSimulator.Core.Iac.V;
 
@@ -27,9 +28,7 @@ internal static partial class Emitters
     {
         if (c.Flag(n, "geoReplication") != true)
             return null;
-        return c.Arch.Meta.SecondaryRegion?.Trim().ToLowerInvariant() is { Length: > 0 } r
-            ? r
-            : c.Param(new("secondary_location", "Región secundaria para las réplicas."));
+        return RegionCatalog.Code(c.Arch.Meta.SecondaryRegion) is { } r ? r : c.Param(new("secondary_location", "Región secundaria para las réplicas."));
     }
 
     private static string? Tls(IacContext c, Node n, string style)

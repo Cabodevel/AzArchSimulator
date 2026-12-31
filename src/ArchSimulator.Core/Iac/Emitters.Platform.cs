@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using ArchSimulator.Core.Catalog;
 using ArchSimulator.Core.Model;
 using static ArchSimulator.Core.Iac.V;
 
@@ -573,7 +574,7 @@ internal static partial class Emitters
         c.Partial(n, "Las iniciativas que corrigen recursos necesitan que des permisos a la identidad de la asignación.");
     }
 
-    private static string? Region(IacContext c) => c.Arch.Meta.PrimaryRegion?.Trim().ToLowerInvariant() is { Length: > 0 } p ? p : null;
+    private static string? Region(IacContext c) => RegionCatalog.Code(c.Arch.Meta.PrimaryRegion);
 
     /// <summary>Plan de Defender for Cloud que protege cada servicio.</summary>
     private static readonly (string Plan, string[] Services)[] DefenderPlans =

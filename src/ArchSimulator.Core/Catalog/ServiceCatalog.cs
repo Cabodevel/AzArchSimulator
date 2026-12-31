@@ -233,7 +233,11 @@ public static class ServiceCatalog
     private static readonly PropDef Tls = E("minTls", "TLS mínimo", "1.3", "1.2", "1.1", "1.0");
     private static readonly PropDef PublicIp = B("publicIp", "Tiene IP pública");
     private static readonly PropDef Ip = T("ip", "IP privada", "Vacío: se asigna automáticamente.");
-    private static readonly PropDef Region = T("region", "Región", "Vacío: hereda del contenedor o de la arquitectura.");
+    private static readonly PropDef Region = T(
+        "region",
+        "Región",
+        "Código de Azure, como spaincentral. Vacío: la de su grupo, su contenedor o la arquitectura."
+    );
     private static readonly PropDef Geo = B("geoReplication", "Réplica en otra región");
     private static readonly PropDef Cmk = B("customerManagedKey", "Clave gestionada por el cliente (CMK)");
     private static readonly PropDef Instances = I("instances", "Instancias mínimas");
@@ -249,7 +253,28 @@ public static class ServiceCatalog
     /// <summary>Servicios que no se despliegan en una región. La ubicación en red no lo dice: un NSG no tiene, y es regional.</summary>
     public static readonly string[] Worldwide = ["frontDoor", "trafficManager", "privateDnsZone", "entraId", "monitor", "defender", "policy"];
 
-    public static readonly IReadOnlyList<ServiceDefinition> All =
+    /// <summary>Viven donde lo que los contiene, no se despliegan o no tienen región.</summary>
+    private static readonly string[] NoRegion =
+    [
+        .. Worldwide,
+        "tenant",
+        "managementGroup",
+        "subscription",
+        "subnet",
+        "privateEndpoint",
+        "internet",
+        "onPremises",
+        "externalApi",
+        "pod",
+        "containerApp",
+        "foundryProject",
+        "foundryModel",
+        "agentService",
+        // Se activa sobre un área de Log Analytics.
+        "sentinel",
+    ];
+
+    private static readonly ServiceDefinition[] Declared =
     [
         // ---- Contenedores
         new("tenant", "Tenant de Entra", Contenedor, None)
@@ -301,7 +326,6 @@ public static class ServiceCatalog
                 T("dnsServers", "Servidores DNS", "Vacío o 'azure': DNS de Azure. Si no, IP o nombre del DNS Resolver o firewall."),
                 B("encryption", "Cifrado de VNet"),
                 B("flowLogs", "Flow logs de VNet"),
-                Region,
             ],
             LearnUrl = L + "virtual-network/virtual-networks-overview",
         },
@@ -337,7 +361,6 @@ public static class ServiceCatalog
             [
                 new("addressPrefix", "Rango del hub", PropType.Cidr, null, "Ejemplo: 10.100.0.0/23"),
                 E("routingIntent", "Tráfico que pasa por el firewall (routing intent)", "both", "private", "internet", "none"),
-                Region,
             ],
             LearnUrl = L + "virtual-wan/hub-settings",
         },
@@ -1110,7 +1133,7 @@ public static class ServiceCatalog
             ServiceEndpoint = "Microsoft.CognitiveServices",
             ServiceTag = "CognitiveServicesManagement",
             DataRoles = ["Cognitive Services OpenAI User", "Cognitive Services User", "Azure AI User", "Azure AI Project Manager"],
-            Props = [Pub, Nets, Local, Mi, Cmk, Region],
+            Props = [Pub, Nets, Local, Mi, Cmk],
             LearnUrl = L + "foundry/what-is-foundry",
         },
         new("foundryProject", "Proyecto de Foundry", Category.IA, None)
@@ -1325,6 +1348,11 @@ public static class ServiceCatalog
             ],
             LearnUrl = L + "backup/backup-azure-recovery-services-vault-overview",
         },
+    ];
+
+    public static readonly IReadOnlyList<ServiceDefinition> All =
+    [
+        .. Declared.Select(s => NoRegion.Contains(s.Id) || s.Id == "region" ? s : s with { Props = [Region, .. s.Props] }),
     ];
 
     private static readonly Dictionary<string, ServiceDefinition> ById = All.ToDictionary(s => s.Id);

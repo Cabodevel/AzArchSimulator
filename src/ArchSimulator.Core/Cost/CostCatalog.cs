@@ -109,7 +109,7 @@ public static partial class CostCatalog
     /// <summary>Partes del coste de un elemento. Vacío: aún no se sabe estimar.</summary>
     public static IReadOnlyList<Need> Of(ArchIndex ix, Node n)
     {
-        var region = ix.Region(n)?.Replace(" ", "", StringComparison.Ordinal) ?? NoRegion;
+        var region = ix.Region(n) ?? NoRegion;
         var needs = Parts(ix, n, region).ToList();
         if (needs.Count > 0 && n.Get("publicIp") == "true" && n.Service is "azureFirewall" or "applicationGateway" or "loadBalancer" or "bastion" or "vm")
             needs.Add(At("IP pública", Net, region, "IP Addresses", "Standard", "Standard IPv4 Static Public IP"));
