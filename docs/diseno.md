@@ -95,6 +95,9 @@ Una tabla dice qué modos de red admite cada servicio (dentro de una subnet, int
 - `Core/Proposals/NetworkAdvisor` compara cada servicio con el patrón recomendado y prepara lo que falta como propuesta revisable. Nunca cambia el plan, porque cambia el coste, ni cierra un acceso público del que dependa tráfico que hoy funciona.
 - **Reglas** (`Core/Net/RuleSheet`): se guardan como texto, una por línea, y el editor solo cambia las líneas que toca; notas y errores se conservan. Un NSG se ordena por prioridad, y mover una regla intercambia dos prioridades. En un firewall se miran antes las de red.
 - **Orígenes y destinos** (`Core/Network/RuleNames`): un elemento del diagrama se guarda por su identificador y se enseña por su nombre. Al exportar pasa a ser su prefijo o su IP; sin IP declarada se usa el rango de su subnet y se dice. Lo que no se puede traducir no se genera: Azure lo rechazaría.
+- **Reglas a partir del diagrama** (`Core/Proposals/RuleAdvisor`): traza lo dibujado y lo exigido como si el resto estuviera cerrado, y añade los permisos que faltan. Cada salto que corta un NSG o un firewall lleva la regla que lo abriría (`Hop.Needs`). No borra ni reordena nada, y una denegación propia manda.
+- **Antes de cerrar un NSG** conserva la entrada que Azure necesita (`Core/Catalog/InboundNeeds`, con sus enlaces a Learn). Si no se sabe qué necesita un servicio, no se cierra y se explica. La salida no se toca.
+- **Un Load Balancer o un gateway conserva la dirección del cliente**, así que la regla abre a quien envía, no al balanceador.
 - Fuera de alcance: App Service Environment como recurso propio y los entornos de Container Apps "solo consumo".
 
 ### Trazador (`Core/Trace`)

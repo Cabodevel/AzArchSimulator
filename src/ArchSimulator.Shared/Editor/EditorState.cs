@@ -686,8 +686,14 @@ public sealed partial class EditorState
         });
 
     // ---- propuestas
-    public void ShowProposal(Proposal p)
+    private string? _returnTo;
+
+    /// <param name="returnTo">Elemento que se vuelve a seleccionar al terminar. La propuesta se ve entonces en «Propiedades».</param>
+    public void ShowProposal(Proposal p, string? returnTo = null)
     {
+        _returnTo = returnTo;
+        if (returnTo is not null)
+            Panel = SidePanel.Properties;
         Comparison = null;
         Pending = p;
         Preview = ProposalApplier.Apply(Arch, p);
@@ -705,6 +711,7 @@ public sealed partial class EditorState
         Pending = null;
         Snapshot();
         Arch = r.Result;
+        SelectedId = Arch.Find(_returnTo)?.Id;
         Measure(Evaluate);
     }
 
@@ -712,6 +719,7 @@ public sealed partial class EditorState
     {
         Preview = null;
         Pending = null;
+        SelectedId ??= Arch.Find(_returnTo)?.Id;
         DocumentVersion++;
         Notify();
     }

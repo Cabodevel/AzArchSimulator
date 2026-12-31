@@ -7,7 +7,12 @@
             @foreach (var id in pv.Added) { <li class="add">Añade @Describe(pv.Result, id)</li> }
             @foreach (var id in pv.Changed)
             {
-                <li class="chg">Cambia @(id == "meta" ? "los datos de la arquitectura" : Describe(pv.Result, id)): @string.Join(", ", prop.Set.Where(s => s.Id == id).Select(s => $"{Guidance.Field(pv.Result, id, s.Key)?.Label ?? s.Key} = {s.Value}"))</li>
+                <li class="chg">Cambia @(id == "meta" ? "los datos de la arquitectura" : Describe(pv.Result, id)): @string.Join(", ", prop.Set.Where(s => s.Id == id).Where(s => !IsRules(s)).Select(s => $"{Guidance.Field(pv.Result, id, s.Key)?.Label ?? s.Key} = {s.Value}"))
+                    @foreach (var s in prop.Set.Where(s => s.Id == id && IsRules(s)))
+                    {
+                        <ul class="diff-rules">@foreach (var r in NewRules(pv.Result, s)) { <li>@r</li> }</ul>
+                    }
+                </li>
             }
             @foreach (var id in pv.Removed) { <li class="del">Elimina @Describe(State.Arch, id)</li> }
         </ul>
@@ -23,6 +28,22 @@
     [Parameter] public EventCallback OnAccepted { get; set; }
 
     private async Task Accept() { State.AcceptProposal(); await OnAccepted.InvokeAsync(); }
+
+    private bool IsRules(SetOp s) => s.Key == "rules" && State.Arch.Find(s.Id) is { } n && RuleAdvisor.Guards(n);
+
+    /// <summary>Solo lo que cambia, con nombres: el texto entero no se puede leer.</summary>
+    private IEnumerable<string> NewRules(Architecture after, SetOp s)
+    {
+        var guard = State.Arch.Find(s.Id)!;
+        var kind = guard.Service == "nsg" ? RuleKind.Nsg : RuleKind.Firewall;
+        var names = new RuleNames(new ArchIndex(after));
+        static RuleFields Same(RuleFields r) => r with { Priority = 0 };
+        var had = RuleSheet.Read(kind, guard.Get("rules")).Select(r => r.Rule).OfType<RuleFields>().Select(Same).ToHashSet();
+        var has = RuleSheet.Read(kind, s.Value).Select(r => r.Rule).OfType<RuleFields>().Select(Same).ToList();
+        foreach (var r in has.Where(r => !had.Contains(r))) yield return "Nueva: " + names.Describe(kind, r);
+        foreach (var r in had.Except(has)) yield return "Quita: " + names.Describe(kind, r);
+        if (had.SetEquals(has)) yield return "Cambia el orden de las reglas.";
+    }
 
     private static string Describe(Architecture a, string id) => a.Find(id) is { } n ? $"{n.Name} ({ServiceCatalog.Find(n.Service)?.Name})"
         : a.Links.FirstOrDefault(l => l.Id == id) is { } l ? $"{ServiceCatalog.Links[l.Kind].Label.ToLowerInvariant()} de {a.Find(l.From)?.Name} a {a.Find(l.To)?.Name}" : id;

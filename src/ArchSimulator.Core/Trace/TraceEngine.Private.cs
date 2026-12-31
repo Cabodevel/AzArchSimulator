@@ -335,6 +335,7 @@ public sealed partial class TraceEngine
                 hit is null ? $"Ninguna regla permite {_proto}/{_port} de {src.Node.Name} a {FinalName(target)}." : "Una regla deniega este tráfico.",
                 nva.Id
             );
+            Needs(FirewallRule(src, target, dip));
             return false;
         }
         Add(
@@ -428,6 +429,8 @@ public sealed partial class TraceEngine
                 nsg.Id,
                 subnet.Id
             );
+            if (!hit.Allow)
+                Needs(NsgRule(inbound, src, target, dip));
             return hit.Allow;
         }
         // Reglas predeterminadas 65000, 65001 y 65500.
@@ -440,6 +443,57 @@ public sealed partial class TraceEngine
             nsg.Id,
             subnet.Id
         );
+        if (!allowed)
+            Needs(NsgRule(inbound, src, target, dip));
         return allowed;
+    }
+
+    /// <summary>La regla de NSG que permite este tráfico, por subnets: las direcciones de los recursos cambian.</summary>
+    private RuleFields NsgRule(bool inbound, Source src, Node target, uint? dip)
+    {
+        var source = SourcePlace(src);
+        // Una regla de aplicación hace SNAT: a la subnet de destino llega la dirección del firewall.
+        if (inbound && _appliances.LastOrDefault(a => a.Snat).Appliance is { } firewall)
+            source = ix.Subnet(firewall) is { } fs ? $"{source},{fs.Id}" : "VirtualNetwork";
+        var destination =
+            target.Service == "onPremises" ? target.Id
+            : (inbound || dip is not null) && ix.Subnet(target) is { } s ? s.Id
+            : ix.Def(target)?.ServiceTag ?? "Internet";
+        return new(true, _proto, source, destination, InboundNeeds.Ports(ix.Host(target), _port), inbound);
+    }
+
+    private string SourcePlace(Source src) =>
+        src.Origin switch
+        {
+            Origin.Vnet => src.Subnet!.Id,
+            Origin.OnPrem => src.Node.Id,
+            Origin.Internet => "Internet",
+            _ => ix.Def(src.Node)?.ServiceTag ?? "AzureCloud",
+        };
+
+    /// <summary>La regla de firewall que permite este tráfico. Por nombre si se puede, que es lo que recomienda Microsoft también hacia private endpoints.</summary>
+    private RuleFields? FirewallRule(Source src, Node target, uint? dip)
+    {
+        var source = SourcePlace(src);
+        var isPe = target.Service == "privateEndpoint";
+        var final = isPe ? ix.PrivateEndpointTarget(target) ?? target : target;
+        var name = final.Get("fqdn") ?? (ix.Def(final)?.PublicSuffix is { } suffix ? $"{final.Name}.{suffix}" : final.Name);
+        var byName = !_proto.Equals("Tcp", StringComparison.OrdinalIgnoreCase)
+            ? null
+            : _port switch
+            {
+                443 => "Https",
+                80 => "Http",
+                1433 => "Mssql",
+                _ => null,
+            };
+        var ports = InboundNeeds.Ports(ix.Host(final), _port);
+        if (byName is not null && (dip is null || isPe) && RuleNames.IsFqdn(name))
+            return new(true, byName, source, name.ToLowerInvariant(), _port.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        if (target.Service == "onPremises")
+            return new(true, _proto, source, target.Id, ports);
+        if (dip is not null && ix.Subnet(target) is { } s)
+            return new(true, _proto, source, s.Id, ports);
+        return ix.Def(target)?.ServiceTag is { } tag ? new(true, _proto, source, tag, ports) : null;
     }
 }

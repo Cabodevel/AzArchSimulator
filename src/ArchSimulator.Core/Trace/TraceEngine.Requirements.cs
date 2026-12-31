@@ -14,7 +14,7 @@ public sealed record RequirementResult(RuleStatus Status, string Message, List<T
 public sealed partial class TraceEngine
 {
     /// <summary>Etapas posteriores a la llegada del paquete: si fallan, la red lo ha dejado pasar.</summary>
-    private static readonly string[] AfterArrival = ["Protocolo", "Cifrado", "Identidad", "Retorno"];
+    internal static readonly string[] AfterArrival = ["Protocolo", "Cifrado", "Identidad", "Retorno"];
 
     private enum Reach
     {

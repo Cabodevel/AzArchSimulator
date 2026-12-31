@@ -423,6 +423,8 @@ public sealed partial class TraceEngine(ArchIndex ix)
 
     private void Uncertain() => _r.Hops[^1] = _r.Hops[^1] with { Uncertain = true };
 
+    private void Needs(RuleFields? rule) => _r.Hops[^1] = _r.Hops[^1] with { Needs = rule };
+
     private bool Missing(string stage, Node n, string prop, string detail)
     {
         var label = ix.Def(n)?.Prop(prop)?.Label ?? prop;

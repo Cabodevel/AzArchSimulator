@@ -18,7 +18,14 @@
             @if (g.Rows.Count == 0 && !(_line == New && g.Holds)) { <p class="hint">@g.Empty</p> }
         }
         @if (_line == New && !Sections.Any(s => s.Holds)) { <div class="rule-row">@Form</div> }
-        @if (_line is null) { <button type="button" @onclick="Add">@(Kind == RuleKind.Routes ? "Añadir ruta" : "Añadir regla")</button> }
+        @if (_line is null)
+        {
+            <div class="actions">
+                <button type="button" @onclick="Add">@(Kind == RuleKind.Routes ? "Añadir ruta" : "Añadir regla")</button>
+                @if (Kind != RuleKind.Routes) { <button type="button" @onclick="FromDiagram">Crear reglas según las conexiones</button> }
+            </div>
+            @if (_notes.Count > 0) { <ul class="plain rule-notes" role="status">@foreach (var n in _notes) { <li>@n</li> }</ul> }
+        }
         @if (Kind == RuleKind.Nsg)
         {
             <details class="rule-defaults"><summary>Reglas que Azure pone siempre al final</summary>
@@ -42,6 +49,7 @@
     /// <summary>Línea que se edita, <see cref="New"/> si es una regla nueva. Null si ninguna.</summary>
     private int? _line;
     private string? _seen, _error;
+    private IReadOnlyList<string> _notes = [];
     private Architecture? _of;
     private Report? _report;
     private RuleNames _names = default!;
@@ -88,7 +96,7 @@
     {
         if (!ReferenceEquals(_of, State.Arch) || !ReferenceEquals(_report, State.Report))
         {
-            (_of, _report) = (State.Arch, State.Report);
+            (_of, _report, _notes) = (State.Arch, State.Report, []);
             var ix = new ArchIndex(State.Arch);
             (_names, _routes) = (new(ix), new(ix));
         }
@@ -163,6 +171,13 @@
         (_from, _to, _ports) = Kind == RuleKind.Routes ? ("", "", "") : ("", Kind == RuleKind.Nsg ? _names.Show("*") : "", "");
         _focus = Kind != RuleKind.Routes;
         Propose();
+    }
+
+    private void FromDiagram()
+    {
+        var advice = RuleAdvisor.For(State.Arch, Node.Id);
+        if (advice.Proposal is { } p) State.ShowProposal(p, Node.Id);
+        else _notes = advice.Notes;
     }
 
     private void Edit(RuleRow r)

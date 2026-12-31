@@ -1,3 +1,4 @@
+@if (State.Pending is not null) { <ProposalCard /> }
 @if (State.SelectedAnnotation is { } note) { <AnnotationPanel @key="note.Id" Note="note" /> }
 else if (State.IsMultiple)
 {
@@ -82,7 +83,7 @@ else if (State.SelectedLink is { } l && State.Arch.Find(l.From) is { } f && Stat
     <DecisionList @key="l.Id" Element="@l.Id" />
     <button type="button" class="danger" @onclick="State.DeleteSelected">Eliminar conexión</button>
 }
-else
+else if (State.Pending is null)
 {
     var m = State.Arch.Meta;
     <header class="panel-head"><div><h2>Arquitectura</h2><p>Varias reglas dependen de estos datos.</p></div></header>
