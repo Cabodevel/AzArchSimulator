@@ -467,7 +467,7 @@ public sealed partial class EditorState
             if (string.IsNullOrWhiteSpace(value))
                 props.Remove(key);
             else
-                props[key] = value.Trim();
+                props[key] = key == "region" ? RegionCatalog.Canonical(value)! : value.Trim();
             // Con el subrecurso ya se sabe qué DNS necesita.
             if (key == "groupId" && props.ContainsKey(key))
                 said = Complete(a, [elementId]);

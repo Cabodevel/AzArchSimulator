@@ -84,7 +84,7 @@
 
     private List<Node> Closed => [.. _services.Where(n => !_public.Contains(n.Id))];
     private string? RangeError => _vnets > 0 && !_hub || string.IsNullOrWhiteSpace(_range) ? null : NetworkPlanner.RangeError(State.Arch, _range);
-    private string? Region => State.Arch.Meta.PrimaryRegion?.Replace(" ", "", StringComparison.Ordinal).ToLowerInvariant() is { } r && CostCatalog.IsRegion(r) ? r : null;
+    private string? Region => RegionCatalog.Code(State.Arch.Meta.PrimaryRegion) is { } r && CostCatalog.IsRegion(r) ? r : null;
 
     protected override void OnInitialized()
     {

@@ -116,10 +116,10 @@ public sealed partial class ArchCanvas
         {
             "vnet" => n.Get("addressSpace"),
             "subnet" => n.Get("prefix"),
-            "region" => n.Get("region"),
+            "region" or "resourceGroup" => n.Get("region"),
             "subscription" => null,
             "privateDnsZone" => n.Get("zoneName")?.Replace("privatelink.", ""),
-            "resourceGroup" or "managementGroup" or "tenant" => null,
+            "managementGroup" or "tenant" => null,
             _ => ServiceCatalog.Find(n.Service)?.Name,
         };
 

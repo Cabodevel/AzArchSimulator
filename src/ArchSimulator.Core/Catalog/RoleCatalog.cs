@@ -1,7 +1,11 @@
 namespace ArchSimulator.Core.Catalog;
 
 /// <summary>Sugerencias que van juntas en una lista.</summary>
-public sealed record OptionGroup(string Title, IReadOnlyList<string> Values);
+public sealed record OptionGroup(string Title, IReadOnlyList<string> Values)
+{
+    /// <summary>Aclaración de cada valor. También se busca por ella.</summary>
+    public Func<string, string?> Note { get; init; } = _ => null;
+}
 
 /// <summary>
 /// Roles que se sugieren para cada servicio y sus identificadores. Solo sugiere: las reglas y el trazador

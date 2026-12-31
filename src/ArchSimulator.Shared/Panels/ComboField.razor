@@ -17,7 +17,7 @@
                     {
                         i++;
                         var n = i;
-                        <div id="@($"{ListId}-{n}")" role="option" class="combo-option @(n == _at ? "is-at" : "")" aria-selected="@(o == Value ? "true" : "false")" @onclick="() => Pick(o)">@o</div>
+                        <div id="@($"{ListId}-{n}")" role="option" class="combo-option @(n == _at ? "is-at" : "")" aria-selected="@(o == Value ? "true" : "false")" @onclick="() => Pick(o)">@o@if (g.Note(o) is { } note) { <span class="hint"> @note</span> }</div>
                     }
                 </div>
             }
@@ -47,7 +47,7 @@
 
     private void Show(string filter)
     {
-        _shown = [.. Groups.Select(g => g with { Values = [.. g.Values.Where(v => v.Contains(filter.Trim(), StringComparison.CurrentCultureIgnoreCase))] }).Where(g => g.Values.Count > 0)];
+        _shown = [.. Groups.Select(g => g with { Values = [.. g.Values.Where(v => v.Contains(filter.Trim(), StringComparison.CurrentCultureIgnoreCase) || g.Note(v) is { } note && Finder.Fold(note).Contains(Finder.Fold(filter), StringComparison.Ordinal))] }).Where(g => g.Values.Count > 0)];
         _more = Math.Max(0, _shown.Sum(g => g.Values.Count) - MaxShown);
         var room = MaxShown;
         _shown = [.. _shown.Select(g => { var v = g.Values.Take(room).ToList(); room -= v.Count; return g with { Values = v }; }).Where(g => g.Values.Count > 0)];

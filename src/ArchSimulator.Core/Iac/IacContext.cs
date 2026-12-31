@@ -122,6 +122,7 @@ internal sealed class IacContext
         foreach (var g in Ix.Of("resourceGroup"))
         {
             var sub = Ix.Governance(g, "subscription") is { } s ? Subs.First(x => x.Symbol == _symbols[s.Id]) : Subs[0];
+            Ignore(g, "region");
             var name = Clean(g, g.Name, 90, "_.-", sub.Symbol + "/rg");
             Groups.Add(byNode[g.Id] = new(_symbols[g.Id], name, sub, Location(Ix.Region(g)), g) { Tags = Tags(g) });
         }
@@ -321,14 +322,18 @@ internal sealed class IacContext
 
     private object Location(string? region)
     {
-        var primary = Arch.Meta.PrimaryRegion?.Trim().ToLowerInvariant() is { Length: > 0 } p ? p : null;
-        region = region?.Trim().ToLowerInvariant();
-        if (region is { Length: > 0 } && region != primary)
+        var primary = RegionCatalog.Code(Arch.Meta.PrimaryRegion);
+        region = RegionCatalog.Code(region);
+        if (region is not null && region != primary)
             return region;
         return Param(new("location", "Región principal.") { Default = primary });
     }
 
-    public object Loc(Node n) => Ix.Region(n) is { } r ? Location(r) : GroupOf(n).Location;
+    public object Loc(Node n)
+    {
+        Ignore(n, "region");
+        return Ix.Region(n) is { } r ? Location(r) : GroupOf(n).Location;
+    }
 
     // ---- Propiedades del diagrama
 

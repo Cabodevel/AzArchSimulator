@@ -58,7 +58,7 @@ else if (State.SelectedNode is { } n)
     }
     @foreach (var p in (def?.Props ?? []).Where(p => p.Type != PropType.Lines && ArchIndex.Applies(n, p.Key, State.Arch.Nodes)))
     {
-        <PropField @key="@(n.Id + p.Key)" Def="p" Options="Suggestions.For(State.Arch, n.Id, p, State.Catalog)" Value="@n.Get(p.Key)" Changed="v => State.SetProp(n.Id, p.Key, v)" />
+        <PropField @key="@(n.Id + p.Key)" Def="p" Options="Suggestions.For(State.Arch, n.Id, p, State.Catalog)" Note="@(p.Key == "region" ? Suggestions.RegionNote(State.Arch, n.Id) : null)" Value="@n.Get(p.Key)" Changed="v => State.SetProp(n.Id, p.Key, v)" />
     }
     <p class="hint">Arrastra el punto lateral del icono hasta otro elemento para conectarlos, o cualquiera de sus bordes o esquinas para cambiar su tamaño. Con Mayús puedes arrastrar desde un contenedor.</p>
     <DecisionList @key="n.Id" Element="@n.Id" />
@@ -93,8 +93,8 @@ else if (State.Pending is null)
     <div class="field"><label for="ad">Descripción</label><textarea id="ad" rows="3" value="@m.Description" @onchange="e => Meta(a => a.Meta.Description = Str(e))"></textarea></div>
     <div class="field @U(m.Criticality)"><label for="ac">Criticidad</label><select id="ac" value="@(m.Criticality ?? "")" @onchange="e => Meta(a => a.Meta.Criticality = Str(e))"><option value="">Sin declarar</option><option value="low">Baja</option><option value="medium">Media</option><option value="high">Alta</option><option value="missionCritical">Misión crítica</option></select></div>
     <div class="field @U(m.DataClassification)"><label for="al">Clasificación de los datos</label><select id="al" value="@(m.DataClassification ?? "")" @onchange="e => Meta(a => a.Meta.DataClassification = Str(e))"><option value="">Sin declarar</option><option value="public">Pública</option><option value="internal">Interna</option><option value="confidential">Confidencial</option><option value="restricted">Restringida</option></select></div>
-    <div class="field @U(m.PrimaryRegion)"><label for="ar">Región principal</label><input id="ar" value="@m.PrimaryRegion" placeholder="spaincentral" @onchange="e => Meta(a => a.Meta.PrimaryRegion = Str(e))" /></div>
-    <div class="field"><label for="as">Región secundaria</label><input id="as" value="@m.SecondaryRegion" @onchange="e => Meta(a => a.Meta.SecondaryRegion = Str(e))" /></div>
+    @RegionField("primaryRegion", m.PrimaryRegion, v => Meta(a => a.Meta.PrimaryRegion = v))
+    @RegionField("secondaryRegion", m.SecondaryRegion, v => Meta(a => a.Meta.SecondaryRegion = v))
     <div class="field-row">
         <div class="field @U(m.RtoHours)"><label for="rto">RTO (horas)</label><input id="rto" type="number" min="0" step="0.25" value="@Inv(m.RtoHours)" @onchange="e => Meta(a => a.Meta.RtoHours = Num(e))" /></div>
         <div class="field @U(m.RpoHours)"><label for="rpo">RPO (horas)</label><input id="rpo" type="number" min="0" step="0.25" value="@Inv(m.RpoHours)" @onchange="e => Meta(a => a.Meta.RpoHours = Num(e))" /></div>
@@ -110,6 +110,8 @@ else if (State.Pending is null)
         (AlignTo.Top, "Arriba"), (AlignTo.Middle, "Medio"), (AlignTo.Bottom, "Abajo"),
     ];
     private IEnumerable<Node> Scopes => State.Arch.Nodes.Where(x => x.Service is "resourceGroup" or "subscription");
+    private RenderFragment RegionField(string key, string? value, Action<string?> set) => @<PropField @key="@(State.Arch.Id + key)" Def="Guidance.Field(State.Arch, Guidance.Meta, key)!"
+        Options="Suggestions.For(State.Arch, Guidance.Meta, Guidance.Field(State.Arch, Guidance.Meta, key)!)" Note="@Suggestions.RegionNote(value)" Value="@value" Changed="v => set(RegionCatalog.Canonical(v))" />;
     private void Meta(Action<Architecture> f) => State.Mutate(f);
     private void Rename(string id, string? v) { if (!string.IsNullOrWhiteSpace(v)) State.Mutate(a => a.Find(id)!.Name = v.Trim()); }
     private static string? Str(ChangeEventArgs e) => e.Value?.ToString()?.Trim() is { Length: > 0 } s ? s : null;

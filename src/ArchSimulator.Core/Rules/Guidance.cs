@@ -48,6 +48,7 @@ public static class Guidance
     private static readonly Dictionary<string, PropDef> MetaProps = new[]
     {
         new PropDef("primaryRegion", "Región principal", PropType.Text, null, "Ejemplo: spaincentral"),
+        new PropDef("secondaryRegion", "Región secundaria", PropType.Text),
         new PropDef("criticality", "Criticidad", PropType.Enum, ["low", "medium", "high", "missionCritical"])
         {
             Names = ["Baja", "Media", "Alta", "Misión crítica"],
@@ -116,6 +117,7 @@ public static class Guidance
             ? key switch
             {
                 "primaryRegion" => a.Meta.PrimaryRegion,
+                "secondaryRegion" => a.Meta.SecondaryRegion,
                 "criticality" => a.Meta.Criticality,
                 "dataClassification" => a.Meta.DataClassification,
                 "rtoHours" => a.Meta.RtoHours?.ToString(System.Globalization.CultureInfo.InvariantCulture),
@@ -131,6 +133,9 @@ public static class Guidance
         {
             case "primaryRegion":
                 m.PrimaryRegion = null;
+                break;
+            case "secondaryRegion":
+                m.SecondaryRegion = null;
                 break;
             case "criticality":
                 m.Criticality = null;
@@ -163,12 +168,12 @@ public static class Guidance
         };
         if (meta.Length > 0)
             return meta.Where(k => Value(a, Meta, k) is null).Select(k => (Meta, MetaProps[k]));
+        // Sin región propia ni heredada, falta la de la arquitectura: con ella se resuelven todas.
+        if ((missing == "region" || missing.EndsWith(".region", StringComparison.Ordinal)) && a.Meta.PrimaryRegion is null)
+            return [(Meta, MetaProps["primaryRegion"])];
         // "elemento.propiedad", o solo la propiedad del primer elemento de la comprobación.
         var dot = missing.LastIndexOf('.');
         var (element, key) = dot > 0 ? (missing[..dot], missing[(dot + 1)..]) : (c.Elements.FirstOrDefault() ?? "", missing);
-        if (Field(a, element, key) is { } p)
-            return [(element, p)];
-        // La región se hereda: si el elemento no la tiene, falta la de la arquitectura.
-        return key == "region" && a.Meta.PrimaryRegion is null ? [(Meta, MetaProps["primaryRegion"])] : [];
+        return Field(a, element, key) is { } p ? [(element, p)] : [];
     }
 }

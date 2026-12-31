@@ -942,7 +942,7 @@ internal static partial class Emitters
         const string web = "@2024-11-01";
         var sku = c.Need(n, "sku", "plan de Static Web Apps.", "Standard", "Free");
         var free = sku is "Free";
-        var region = c.Ix.Region(n)?.Replace(" ", "");
+        var region = c.Ix.Region(n);
         object location = c.Loc(n);
         if (region is null || !StaticWebAppRegions.Contains(region))
         {

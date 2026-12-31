@@ -40,6 +40,7 @@ public static partial class Proposer
     private const string PropertyRules = """
         Tarea: da valor a las propiedades de los elementos. Cada entrada de set lleva id, key, value y quote. Usa solo las claves y los valores del catálogo de propiedades.
         El id especial "meta" admite criticality (low, medium, high, missionCritical), dataClassification (public, internal, confidential, restricted), primaryRegion, secondaryRegion, rtoHours, rpoHours y targetSlo (disponibilidad objetivo en %, por ejemplo 99.9).
+        region es el código de Azure, como spaincentral. Ponla solo donde sea distinta de la que se hereda: un recurso usa la de su VNet, su cuenta de Foundry, su resourceGroup o, si no la tienen, primaryRegion.
         No des valor a addressSpace ni a prefix salvo que se indiquen direcciones concretas.
         """;
 
@@ -136,18 +137,21 @@ public static partial class Proposer
     private static string Props(PropDef[] p) =>
         string.Join(
             "; ",
+            // La región está en casi todos: se explica una vez, en PropertyRules.
             p.Select(d =>
-                d.Key
-                + " "
-                + (
-                    d.Type switch
-                    {
-                        PropType.Bool => "(true|false)",
-                        PropType.Enum => $"({string.Join("|", d.Options!)})",
-                        PropType.Int => "(entero)",
-                        _ => d.Help is null ? "(texto)" : $"({d.Help})",
-                    }
-                )
+                d.Key == "region"
+                    ? d.Key
+                    : d.Key
+                        + " "
+                        + (
+                            d.Type switch
+                            {
+                                PropType.Bool => "(true|false)",
+                                PropType.Enum => $"({string.Join("|", d.Options!)})",
+                                PropType.Int => "(entero)",
+                                _ => d.Help is null ? "(texto)" : $"({d.Help})",
+                            }
+                        )
             )
         );
 }

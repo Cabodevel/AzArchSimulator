@@ -70,12 +70,25 @@ public sealed class ArchIndex
         return null;
     }
 
-    public string? Region(Node n)
+    public string? Region(Node n) => RegionOf(n)?.Code;
+
+    /// <summary>Región de un elemento y quién la declara. Sin <c>From</c>, es la de la arquitectura.</summary>
+    public (string Code, Node? From)? RegionOf(Node n)
     {
+        var place = n;
         foreach (var x in Ancestors(n).Prepend(n))
-            if (x.Get("region") is { } r)
-                return r.ToLowerInvariant();
-        return Arch.Meta.PrimaryRegion?.Trim().ToLowerInvariant() is { Length: > 0 } p ? p : null;
+        {
+            if (RegionCatalog.Code(x.Get("region")) is { } own)
+                return (own, x);
+            // Lo que hay en una VNet o en una cuenta de Foundry está en su región, aunque sea de otro grupo.
+            if (x.Service == "vnet" || Def(x)?.IsHost == true)
+                place = x;
+        }
+        if (Governance(place, "resourceGroup") is { } group)
+            foreach (var x in Ancestors(group).Prepend(group))
+                if (RegionCatalog.Code(x.Get("region")) is { } r)
+                    return (r, x);
+        return RegionCatalog.Code(Arch.Meta.PrimaryRegion) is { } p ? (p, null) : null;
     }
 
     public IEnumerable<Link> LinksOf(Node n, LinkKind? kind = null) => _links[n.Id].Where(l => kind is null || l.Kind == kind);
