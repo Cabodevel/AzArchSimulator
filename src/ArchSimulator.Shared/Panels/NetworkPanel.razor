@@ -1,8 +1,18 @@
 <header class="panel-head"><div><h2>Red</h2><p>Qué conexiones funcionan y qué patrón de red recomienda Microsoft para cada servicio.</p></div></header>
 @if (State.Preview is not null) { <ProposalCard /> }
 else if (State.Arch.Nodes.Count == 0) { <p class="hint">Añade recursos al lienzo para revisar su red.</p> }
+else if (State.Preparing) { <NetworkWizard OnDone="Prepare" OnClose="() => Wizard(false)" /> }
 else
 {
+    <section class="net-prepare" aria-label="Preparar la red">
+        <p>Crea las VNets, subnets, private endpoints, DNS y reglas que faltan. Verás el resultado antes de aplicarlo.</p>
+        <div class="actions"><button type="button" class="primary" disabled="@_busy" @onclick="() => Prepare(null)">@(_busy ? "Preparando…" : "Preparar la red")</button><button type="button" disabled="@_busy" @onclick="() => Wizard(true)">Elegir paso a paso</button></div>
+        @if (_nothing is not null && ReferenceEquals(_nothingFor, State.Report))
+        {
+            <p role="status">No hay nada más que preparar.@(_nothing.Count > 0 ? " Quedan preguntas por resolver:" : "")</p>
+            @if (_nothing.Count > 0) { <ul class="plain">@foreach (var q in _nothing) { <li>@q</li> }</ul> }
+        }
+    </section>
     <dl class="net-totals">
         <div class="is-fail"><dt>Fallan</dt><dd>@Count(RuleStatus.Fail)</dd></div>
         <div class="is-unknown"><dt>Faltan datos</dt><dd>@Count(RuleStatus.Unknown)</dd></div>
@@ -64,6 +74,29 @@ else
 @code {
     [CascadingParameter] public EditorState State { get; set; } = default!;
     private string _status = "";
+    private bool _busy;
+    private List<string>? _nothing;
+    private Report? _nothingFor;
+
+    private void Wizard(bool on)
+    {
+        State.Preparing = on;
+        State.Notify();
+    }
+
+    private async Task Prepare(NetworkChoices? choices)
+    {
+        _busy = true;
+        State.Preparing = false;
+        // Deja pintar el aviso: con muchos servicios tarda unos segundos.
+        await Task.Delay(1);
+        var p = NetworkPlanner.Plan(State.Arch, choices);
+        _busy = false;
+        (_nothing, _nothingFor) = p.IsEmpty ? (p.Questions, State.Report) : (null, null);
+        if (!p.IsEmpty) State.ShowProposal(p);
+        else State.Notify();
+    }
+
     private bool _only;
     private Report? _seen;
     private List<NetworkConnection> _rows = [];

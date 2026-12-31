@@ -27,6 +27,8 @@ public sealed class Requirement
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool AllowProxy { get; set; }
 
+    internal Requirement Copy() => (Requirement)MemberwiseClone();
+
     public bool Same(Requirement r) =>
         Kind == r.Kind && From == r.From && To == r.To && Port == r.Port && (Port is null || Protocol == r.Protocol) && AllowProxy == r.AllowProxy;
 

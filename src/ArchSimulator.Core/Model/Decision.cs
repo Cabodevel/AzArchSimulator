@@ -29,6 +29,13 @@ public sealed class Decision
     /// <summary>Nodos y conexiones a los que afecta. Vacío: ninguno en concreto.</summary>
     public List<string> Elements { get; set; } = [];
 
+    internal Decision Copy()
+    {
+        var d = (Decision)MemberwiseClone();
+        d.Elements = [.. Elements];
+        return d;
+    }
+
     /// <summary>Corrige lo que venga mal de un archivo o de un formulario.</summary>
     public void Clean(Func<string, bool> exists)
     {

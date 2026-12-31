@@ -726,6 +726,43 @@ async (page) => {
     ok('después explica el paso siguiente', (await hints.innerText()).includes('aún no llega al private endpoint'), await hints.allInnerTexts() + '');
   }
 
+  // Preparar la red
+  {
+    await bar('Nueva').click(); await settle();
+    const v = await page.locator('.canvas').boundingBox(), card = page.locator('.proposal:visible'), wizard = page.locator('.wizard'), panel = page.locator('.side-body');
+    const idOf = p => page.evaluate(p => [...document.querySelectorAll('[data-id]')].find(e => e.dataset.id.startsWith(p))?.dataset.id, p), count = () => page.locator('.node[data-id]').count();
+    const said = async l => (await l.innerText()).replace(/\s+/g, ' '), press = async (l, n) => { await l.getByRole('button', { name: n, exact: true }).click(); await settle(); };
+    await place('App Service', v.x + 200, v.y + 200); await place('Azure SQL', v.x + 480, v.y + 200); await place('Key Vault', v.x + 480, v.y + 380);
+    const app = await idOf('appservice');
+    for (const to of [await idOf('sql'), await idOf('keyvault')]) {
+      await clickNode(app); const p = await page.locator('.port').boundingBox(), t = await box(to); await drag(p.x + p.width / 2, p.y + p.height / 2, t.x + t.width / 2, t.y + 30);
+      if (await page.locator('.chooser').count()) { await page.locator('.chooser button', { hasText: 'Tráfico' }).first().click(); await settle(); }
+    }
+    await clickNode(app); await tab('Propiedades'); const plan = panel.getByLabel('SKU').or(panel.getByLabel('Plan')).first(); await plan.fill('P1V3'); await plan.press('Tab'); await settle();
+    await tab('Red'); const n0 = await count(); await press(panel, 'Preparar la red'); await card.waitFor(); ok('una lista larga sale plegada, con el botón a la vista', !await card.locator('.diff').first().isVisible() && (await card.getByRole('button', { name: 'Aplicar propuesta' }).boundingBox()).y < 860, await said(card)); await card.locator('.all-changes summary').click(); await settle();
+    ok('preparar la red propone todas las piezas', /vnet-principal.*NAT Gateway.*pe-sql.*privatelink.database.windows.net.*pe-keyvault/.test(await said(card)) && (await said(card)).includes('Mantienen su acceso público'), await said(card));
+    await page.screenshot({ path: shots + '-red-preparada.png' });
+    await press(card, 'Aplicar propuesta'); ok('se aplica de una vez', await count() === n0 + 7 && (await page.locator('.canvas').innerHTML()).includes('snet-private-endpoints'), String(await count()));
+    await press(panel, 'Preparar la red'); ok('repetirlo no añade nada', await card.count() === 0 && (await said(panel)).includes('No hay nada más que preparar'), await said(panel));
+    await bar('Deshacer').click(); await settle(); ok('un solo deshacer la quita', await count() === n0, String(await count()));
+
+    // El asistente, solo con el teclado
+    await page.keyboard.press('Control+k'); await page.locator('.finder').waitFor(); await page.keyboard.type('Preparar la red'); await settle(); await page.keyboard.press('Enter'); await settle();
+    ok('Ctrl+K abre el asistente en la primera pregunta', (await said(wizard)).includes('¿Qué se usa desde Internet?') && await page.evaluate(() => document.activeElement?.id) === 'wizard-title', await said(wizard));
+    await page.screenshot({ path: shots + '-asistente-1.png' });
+    const next = async () => { await wizard.getByRole('button', { name: 'Siguiente' }).focus(); await page.keyboard.press('Enter'); await settle(); };
+    ok('la web queda marcada como pública', await wizard.getByLabel(app).isChecked()); await next();
+    ok('los datos quedan marcados como privados', await wizard.locator('input:checked').count() === 2, await said(wizard)); await next();
+    await wizard.getByLabel('Una VNet central').focus(); await page.keyboard.press('Space'); await settle(); await next();
+    await wizard.getByLabel('Azure Firewall').focus(); await page.keyboard.press('Space'); await settle(); await page.screenshot({ path: shots + '-asistente-4.png' }); await next();
+    await wizard.getByLabel('Rango').focus(); await page.keyboard.type('8.8.0.0/16'); await settle();
+    ok('un rango público no se admite', (await said(wizard)).includes('Usa un rango privado') && await wizard.getByRole('button', { name: 'Ver la propuesta' }).isDisabled(), await said(wizard));
+    await page.keyboard.press('Control+A'); await page.keyboard.type('10.40.0.0/16'); await settle();
+    await wizard.getByRole('button', { name: 'Ver la propuesta' }).focus(); await page.keyboard.press('Enter'); await card.waitFor(); await settle(); await page.screenshot({ path: shots + '-asistente-propuesta.png' }); await card.locator('.all-changes summary').click(); await settle();
+    ok('respeta lo elegido', (await said(card)).includes('vnet-hub') && (await said(card)).includes('Azure Firewall') && !(await said(card)).includes('NAT Gateway') && (await page.locator('.canvas').innerHTML()).includes('10.40.0.0/16'), await said(card));
+    await press(card, 'Descartar'); ok('descartar no cambia nada', await count() === n0, String(await count()));
+  }
+
   // Comparar versiones
   {
     const panel = page.locator('.compare'), mark = id => page.locator(`[data-id="${id}"]`).getAttribute('class').catch(() => '');

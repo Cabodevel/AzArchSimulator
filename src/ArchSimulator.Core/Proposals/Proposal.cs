@@ -57,7 +57,8 @@ public sealed record ApplyResult(Architecture Result, List<string> Errors, HashS
 public static class ProposalApplier
 {
     /// <summary>Aplica sobre una copia. Las operaciones no válidas se omiten y se devuelven como errores.</summary>
-    public static ApplyResult Apply(Architecture source, Proposal p, HashSet<object>? rejected = null)
+    /// <param name="arrange">Recolocar el diagrama si aparece o desaparece algo.</param>
+    public static ApplyResult Apply(Architecture source, Proposal p, HashSet<object>? rejected = null, bool arrange = true)
     {
         var a = source.Clone();
         var errors = new List<string>();
@@ -202,7 +203,7 @@ public static class ProposalApplier
         }
 
         AddressPlanner.Assign(a, added);
-        if (added.Any(i => a.Find(i) is not null) || removed.Count > 0)
+        if (arrange && (added.Any(i => a.Find(i) is not null) || removed.Count > 0))
             AutoLayout.Arrange(a);
         return new(a, errors, added, changed, removed);
     }

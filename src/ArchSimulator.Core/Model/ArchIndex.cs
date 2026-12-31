@@ -177,13 +177,12 @@ public sealed class ArchIndex
     /// <summary>Azure reserva las cuatro primeras direcciones y la última de cada subnet.</summary>
     private void AssignIps()
     {
+        var inside = Arch.Nodes.Where(n => n.Service != "subnet" && Def(n) is { } d && (d.Placement == Placement.Injected || d.CanInject)).ToLookup(Subnet);
         foreach (var subnet in Of("subnet"))
         {
             if (Prefix(subnet) is not { } p)
                 continue;
-            var kids = Arch
-                .Nodes.Where(n => n.Service != "subnet" && Subnet(n) == subnet && Def(n) is { } d && (d.Placement == Placement.Injected || d.CanInject))
-                .ToList();
+            var kids = inside[subnet].ToList();
             var used = new HashSet<uint>();
             foreach (var k in kids)
                 if (Cidr.TryIp(k.Get("ip"), out var ip))

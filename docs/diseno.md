@@ -100,6 +100,7 @@ Una tabla dice qué modos de red admite cada servicio (dentro de una subnet, int
 - **Un Load Balancer o un gateway conserva la dirección del cliente**, así que la regla abre a quien envía, no al balanceador.
 - **Al conectar o colocar** (`Core/Proposals/ConnectAdvisor`) se completa solo lo que tiene una única respuesta: la zona DNS de un endpoint con su registro y su enlace, el rango libre de una VNet o subnet nueva y la delegación de una subnet vacía. `Obvious` es esa frontera. Lo que cuesta dinero, cierra accesos o admite varias opciones se ofrece como pista.
 - **No se cambia ningún valor ya declarado**, no se mueve nada de lo dibujado y todo entra en el mismo paso de deshacer.
+- **Preparar la red** (`Core/Proposals/NetworkPlanner`) encadena esos mismos pasos sobre una copia y devuelve la diferencia como una sola propuesta. Crea la VNet si no hay, da subnet a lo suelto y cierra el acceso público al final, solo si ninguna conexión empeora. El botón y el asistente usan el mismo motor. Aplicarlo dos veces no añade nada, y lo que no se puede deducir queda como pregunta.
 - Fuera de alcance: App Service Environment como recurso propio y los entornos de Container Apps "solo consumo".
 
 ### Trazador (`Core/Trace`)
