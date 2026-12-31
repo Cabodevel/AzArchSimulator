@@ -89,6 +89,10 @@ public sealed partial class ArchCanvas
         _measuring;
     private List<LinkKind>? _choices;
     private string _choiceTo = "";
+
+    private string ChoiceText(LinkKind k) =>
+        A.Find(_active) is { } from && A.Find(_choiceTo) is { } to ? LinkRules.Describe(k, from, to) : ServiceCatalog.Links[k].Label;
+
     private string? _note;
     private DotNetObjectReference<ArchCanvas>? _self;
     private int _version = -1;

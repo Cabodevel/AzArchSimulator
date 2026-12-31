@@ -1,0 +1,40 @@
+@* Lo que le falta de red al elemento seleccionado, con su arreglo. *@
+@if (State.Pending is null && Hints.Count > 0)
+{
+    <section class="net-hints" aria-label="Pistas de red">
+        @foreach (var h in Hints)
+        {
+            <p>@h.Text
+                @if (h.Action is not null) { <button type="button" @onclick="() => Do(h)">@h.Action</button> }
+            </p>
+        }
+    </section>
+}
+@code {
+    [CascadingParameter] public EditorState State { get; set; } = default!;
+    [Parameter, EditorRequired] public string Element { get; set; } = "";
+
+    private (object?, string) _seen;
+    private List<NetworkHint> _hints = [];
+
+    /// <summary>Solo se recalcula cuando cambia el diseño o la selección.</summary>
+    private List<NetworkHint> Hints
+    {
+        get
+        {
+            if (_seen.Item2 == Element && ReferenceEquals(_seen.Item1, State.Report)) return _hints;
+            _seen = (State.Report, Element);
+            return _hints = ConnectAdvisor.Hints(State.Arch, Element);
+        }
+    }
+
+    private void Do(NetworkHint h)
+    {
+        if (h.Proposal is { } p) State.ShowProposal(p, Element);
+        else if (h.Choose)
+        {
+            State.Panel = SidePanel.Network;
+            State.Notify();
+        }
+    }
+}

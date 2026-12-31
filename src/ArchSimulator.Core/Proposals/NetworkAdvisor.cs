@@ -165,20 +165,34 @@ public static class NetworkAdvisor
         }
     }
 
-    private static void Dns(Draft d, Node? pe, string peId, Node vnet)
+    /// <summary>Lo que falta para que un endpoint ya conectado se resuelva por DNS. Null si no falta nada o no se sabe.</summary>
+    internal static Proposal? Register(ArchIndex ix, Node pe)
+    {
+        if (ix.PrivateEndpointTarget(pe) is not { } target || !PrivateLink(target))
+            return null;
+        var d = new Draft(ix.Arch, ix, target);
+        Dns(d, pe, pe.Id, ix.Vnet(pe));
+        if (d.Changes.IsEmpty)
+            return null;
+        d.Changes.Summary = $"DNS privado de {pe.Name}.";
+        return d.Changes;
+    }
+
+    /// <param name="vnet">Null si el endpoint aún no está en ninguna.</param>
+    private static void Dns(Draft d, Node? pe, string peId, Node? vnet)
     {
         var (ix, n) = (d.Ix, d.Node);
         const string title = "DNS privado";
-        if (ix.ZonesFor(n).FirstOrDefault(z => !z.Contains('{')) is not { } name)
+        if (ix.ZoneFor(n, pe?.Get("groupId")) is not { } name)
         {
             d.Block(title, "Declara la región para saber qué zona privada necesita.");
             return;
         }
-        var mine = pe is null ? null : ix.Linked(pe, LinkKind.DnsLink, "privateDnsZone").FirstOrDefault(z => ix.IsZoneOf(n, z.Get("zoneName")));
-        var zone = mine ?? ix.Of("privateDnsZone").FirstOrDefault(z => ix.IsZoneOf(n, z.Get("zoneName")));
+        var mine = pe is null ? null : ix.Linked(pe, LinkKind.DnsLink, "privateDnsZone").FirstOrDefault(Fits);
+        var zone = mine ?? ix.Of("privateDnsZone").FirstOrDefault(Fits);
         // Con DNS propio, quien resuelve es la VNet del servidor.
         var resolver =
-            vnet.Get("dnsServers") is { } server
+            vnet?.Get("dnsServers") is { } server
             && ix.Of("dnsResolver", "azureFirewall", "vm")
                 .FirstOrDefault(s =>
                     s.Id == server || s.Name.Equals(server, StringComparison.OrdinalIgnoreCase) || Cidr.TryIp(server, out var ip) && ix.IpOf(s) == ip
@@ -186,23 +200,31 @@ public static class NetworkAdvisor
                 is { } host
                 ? ix.Vnet(host) ?? vnet
                 : vnet;
-        var linked = zone is not null && ix.Linked(zone, LinkKind.DnsLink, "vnet").Contains(resolver);
+        var linked = resolver is null || zone is not null && ix.Linked(zone, LinkKind.DnsLink, "vnet").Contains(resolver);
         if (mine is not null && linked)
         {
-            d.Done(title, $"{mine.Name} registra el endpoint y está enlazada a {resolver.Name}.");
+            d.Done(title, $"{mine.Name} registra el endpoint{(resolver is null ? "" : $" y está enlazada a {resolver.Name}")}.");
             return;
         }
         var zoneId = zone?.Id;
         if (zoneId is null)
         {
-            zoneId = d.Add("privateDnsZone", name, d.Group(vnet, "privateDnsZone"));
+            zoneId = d.Add("privateDnsZone", name, d.Group(vnet ?? pe!, "privateDnsZone"));
             d.Set(zoneId, "zoneName", name);
         }
         if (mine is null)
             d.Connect(LinkKind.DnsLink, peId, zoneId);
         if (!linked)
-            d.Connect(LinkKind.DnsLink, zoneId, resolver.Id);
-        d.Miss(title, $"{(zone is null ? $"Crea la zona {name}" : $"Usa la zona {zone.Name}")}, registra en ella el endpoint y enlázala a {resolver.Name}.");
+            d.Connect(LinkKind.DnsLink, zoneId, resolver!.Id);
+        d.Miss(
+            title,
+            $"{(zone is null ? $"Crea la zona {name}" : $"Usa la zona {zone.Name}")}, registra en ella el endpoint{(resolver is null ? "" : $" y enlázala a {resolver.Name}")}."
+        );
+        // Una zona de Storage solo sirve a su subrecurso. En los demás vale cualquiera de las del servicio.
+        bool Fits(Node z) =>
+            n.Service == "storage" && pe?.Get("groupId") is not null
+                ? name.Equals(z.Get("zoneName"), StringComparison.OrdinalIgnoreCase)
+                : ix.IsZoneOf(n, z.Get("zoneName"));
     }
 
     private static string? EndpointSubnet(Draft d, Node vnet)
@@ -456,11 +478,13 @@ public static class NetworkAdvisor
             [
                 .. arch
                     .Links.Where(l => l.Kind == LinkKind.Traffic && ix.Node(l.From) is not null && ix.Node(l.To) is not null)
-                    .Where(l => Works(now, l) && !Works(then, l))
+                    .Where(l => Worse(Try(now, l), Try(then, l)))
                     .Select(l => $"{ix.Node(l.From)!.Name} -> {ix.Node(l.To)!.Name}"),
             ];
-            static bool Works(TraceEngine e, Link l) =>
-                e.Trace(new(l.From, l.To, l.Get("protocol") ?? "Tcp", e.PortOf(l, 443))).Outcome == TraceOutcome.Allowed;
+            static TraceOutcome Try(TraceEngine e, Link l) => e.Trace(new(l.From, l.To, l.Get("protocol") ?? "Tcp", e.PortOf(l, 443))).Outcome;
+            // Si faltan datos no se sabe si hoy llega, pero cortarlo seguro sí es empeorar.
+            static bool Worse(TraceOutcome before, TraceOutcome after) =>
+                before == TraceOutcome.Allowed ? after != TraceOutcome.Allowed : before == TraceOutcome.Indeterminate && after == TraceOutcome.Blocked;
         }
 
         public Proposal? Finish()
