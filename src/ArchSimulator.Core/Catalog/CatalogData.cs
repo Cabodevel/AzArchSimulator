@@ -23,6 +23,12 @@ public sealed record CatalogData
     /// <summary>SVG de los iconos distintos de los de la app, por servicio.</summary>
     public Dictionary<string, string> Icons { get; init; } = [];
 
+    /// <summary>Disponibilidad de los modelos de Foundry, con las líneas de <see cref="ModelCatalog"/>.</summary>
+    public string[] Models { get; init; } = [];
+
+    /// <summary>Regiones, con las líneas de <see cref="RegionCatalog"/>.</summary>
+    public string[] Regions { get; init; } = [];
+
     /// <summary>Región de la que salen los tamaños de máquina.</summary>
     public string? Region { get; init; }
     public DateTimeOffset? At { get; init; }
@@ -40,6 +46,7 @@ public sealed record CatalogData
             text.Append(name).Append(id);
         foreach (var s in ServiceCatalog.All)
             text.Append(s.Id).Append(s.Icon).AppendJoin(',', s.Props.SelectMany(p => p.Suggestions));
+        text.AppendJoin(';', ModelCatalog.Lines).AppendJoin(';', RegionCatalog.Lines);
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString())))[..16];
     });
 
@@ -95,7 +102,50 @@ public sealed record CatalogData
         foreach (var s in ServiceCatalog.All)
             if (from.Icons.GetValueOrDefault(s.Id) != to.Icons.GetValueOrDefault(s.Id))
                 list.Add(new(UpdateKind.Changed, "Iconos", s.Name));
+        list.AddRange(RegionChanges(from, to));
+        list.AddRange(ModelChanges(from, to));
         return list;
+    }
+
+    private static IEnumerable<CatalogChange> RegionChanges(CatalogData from, CatalogData to)
+    {
+        var before = RegionCatalog.Of(from).ToDictionary(r => r.Code);
+        var after = RegionCatalog.Of(to).ToDictionary(r => r.Code);
+        foreach (var r in after.Values)
+            if (!before.TryGetValue(r.Code, out var was))
+                yield return new(UpdateKind.Added, "Regiones", $"{r.Label} ({r.Code})");
+            else if ((was.Restricted, was.Soon) != (r.Restricted, r.Soon))
+                yield return new(
+                    UpdateKind.Changed,
+                    "Regiones",
+                    $"{r.Name}: {(r.Restricted ? "acceso restringido" : r.Soon ? "aún sin abrir" : "abierta a todos")}"
+                );
+        foreach (var r in before.Values.Where(r => !after.ContainsKey(r.Code)))
+            yield return new(UpdateKind.Removed, "Regiones", $"{r.Name} ({r.Code})");
+    }
+
+    private static IEnumerable<CatalogChange> ModelChanges(CatalogData from, CatalogData to)
+    {
+        static string Places(IEnumerable<string> codes) => string.Join(", ", codes.Select(RegionCatalog.NameOf));
+        var before = ModelCatalog.Of(from).ToDictionary(o => (o.Name, o.Type));
+        var after = ModelCatalog.Of(to).ToDictionary(o => (o.Name, o.Type));
+        foreach (var (key, o) in after)
+        {
+            var label = $"{o.Name}, {Proposals.FoundryAdvisor.TypeName(o.Type)}";
+            if (!before.TryGetValue(key, out var was))
+            {
+                yield return new(UpdateKind.Added, "Modelos de Foundry", $"{label}: {Places(o.Regions)}");
+                continue;
+            }
+            string[] more = [.. o.Regions.Except(was.Regions)],
+                less = [.. was.Regions.Except(o.Regions)];
+            if (more.Length > 0)
+                yield return new(UpdateKind.Changed, "Modelos de Foundry", $"{label}: ahora en {Places(more)}");
+            if (less.Length > 0)
+                yield return new(UpdateKind.Changed, "Modelos de Foundry", $"{label}: ya no en {Places(less)}");
+        }
+        foreach (var o in before.Where(b => !after.ContainsKey(b.Key)).Select(b => b.Value))
+            yield return new(UpdateKind.Removed, "Modelos de Foundry", $"{o.Name}, {Proposals.FoundryAdvisor.TypeName(o.Type)}");
     }
 
     private static string[] Known(string key) => key.Split('.') is [var service, var prop] ? ServiceCatalog.Find(service)?.Prop(prop)?.Suggestions ?? [] : [];
@@ -109,7 +159,7 @@ public enum UpdateKind
 }
 
 /// <summary>Una diferencia entre dos versiones de los datos, tal como se enseña.</summary>
-/// <param name="Group">Roles, planes o iconos.</param>
+/// <param name="Group">Roles, planes, iconos, regiones o modelos.</param>
 public sealed record CatalogChange(UpdateKind Kind, string Group, string Text);
 
 /// <summary>Resultado de buscar cambios. Aún no se ha aplicado nada.</summary>

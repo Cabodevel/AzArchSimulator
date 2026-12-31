@@ -58,7 +58,7 @@ else if (State.SelectedNode is { } n)
     }
     @foreach (var p in (def?.Props ?? []).Where(p => p.Type != PropType.Lines && ArchIndex.Applies(n, p.Key, State.Arch.Nodes)))
     {
-        <PropField @key="@(n.Id + p.Key)" Def="p" Options="Suggestions.For(State.Arch, n.Id, p, State.Catalog)" Note="@(p.Key == "region" ? Suggestions.RegionNote(State.Arch, n.Id) : null)" Value="@n.Get(p.Key)" Changed="v => State.SetProp(n.Id, p.Key, v)" />
+        <PropField @key="@(n.Id + p.Key)" Def="p" Options="Suggestions.For(State.Arch, n.Id, p, State.Catalog)" Note="@(p.Key == "region" ? Suggestions.RegionNote(State.Arch, n.Id, State.Catalog) : null)" Value="@n.Get(p.Key)" Changed="v => State.SetProp(n.Id, p.Key, v)" />
     }
     <p class="hint">Arrastra el punto lateral del icono hasta otro elemento para conectarlos, o cualquiera de sus bordes o esquinas para cambiar su tamaño. Con Mayús puedes arrastrar desde un contenedor.</p>
     <DecisionList @key="n.Id" Element="@n.Id" />
@@ -111,7 +111,7 @@ else if (State.Pending is null)
     ];
     private IEnumerable<Node> Scopes => State.Arch.Nodes.Where(x => x.Service is "resourceGroup" or "subscription");
     private RenderFragment RegionField(string key, string? value, Action<string?> set) => @<PropField @key="@(State.Arch.Id + key)" Def="Guidance.Field(State.Arch, Guidance.Meta, key)!"
-        Options="Suggestions.For(State.Arch, Guidance.Meta, Guidance.Field(State.Arch, Guidance.Meta, key)!)" Note="@Suggestions.RegionNote(value)" Value="@value" Changed="v => set(RegionCatalog.Canonical(v))" />;
+        Options="Suggestions.For(State.Arch, Guidance.Meta, Guidance.Field(State.Arch, Guidance.Meta, key)!, State.Catalog)" Note="@Suggestions.RegionNote(value, State.Catalog)" Value="@value" Changed="v => set(RegionCatalog.Canonical(v))" />;
     private void Meta(Action<Architecture> f) => State.Mutate(f);
     private void Rename(string id, string? v) { if (!string.IsNullOrWhiteSpace(v)) State.Mutate(a => a.Find(id)!.Name = v.Trim()); }
     private static string? Str(ChangeEventArgs e) => e.Value?.ToString()?.Trim() is { Length: > 0 } s ? s : null;

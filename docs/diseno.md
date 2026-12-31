@@ -66,6 +66,7 @@ tests/
 - `RoleCatalog` ofrece los roles según el destino de la asignación: acceso a los datos, gestión del servicio y generales. Solo sugiere. Las reglas y el trazador siguen usando `DataRoles`, así que ampliar la lista no cambia un veredicto.
 - `RegionCatalog` tiene las regiones públicas de Azure, leídas de Microsoft Learn. Solo sugiere: un código que no esté en la lista se admite con una nota.
 - **Región de un recurso** (`ArchIndex.RegionOf`), por orden: la suya, la del contenedor más cercano que la declare, la de su resource group y la de la arquitectura. Lo que hay dentro de una VNet o de una cuenta de Foundry está en la región de esta, aunque sea de otro grupo. Validación, coste, caídas, informes y exportación leen ese único dato.
+- `ModelCatalog` tiene los modelos de Foundry por versión, tipo de despliegue y región, leídos de Microsoft Learn. `FoundryAdvisor` avisa si un modelo no figura en la región de su cuenta y ordena las alternativas: primero las que no sacan los datos de su zona, después las regiones que ya usa el diseño y las globales al final. **Son avisos, no reglas**, porque estos datos caducan en semanas. Lo que no está en la lista se dice que no se conoce, nunca que no existe.
 - Unos 60 servicios iniciales:
   - **Red:** VNet, subnet, NSG, UDR, Firewall, App Gateway/WAF, Front Door, Bastion, VPN/ExpressRoute, NAT, Private DNS, DNS Resolver, DDoS.
   - **Cómputo:** VM/VMSS, AKS, App Service, Functions, Container Apps, ACR.
@@ -155,7 +156,7 @@ Eliges origen, destino, protocolo y puerto. Para cada salto muestra la regla que
 - Las cantidades se guardan en `Node.Usage`, aparte de las propiedades: no describen el diseño ni cambian el veredicto.
 
 ### Actualizar datos de Azure (`Core/Catalog/CatalogData`, `Ai/Updates`)
-- Los roles salen de las páginas de Learn, los planes de la lista pública de precios y los iconos del ZIP oficial. No hace falta iniciar sesión.
+- Los roles, las regiones y los modelos de Foundry salen de las páginas de Learn, los planes de la lista pública de precios y los iconos del ZIP oficial. No hace falta iniciar sesión.
 - **Actualizar nunca cambia un veredicto.** Los datos nuevos solo sirven para sugerir, dibujar y exportar; ninguna regla los lee. Por eso los roles de datos conservan en las listas el nombre que conocen las reglas, y al exportar sale el actual.
 - Un rol nuevo se asigna a un servicio por el proveedor de sus permisos. Si toca varios, no se adivina: se puede escribir a mano.
 - Los planes solo se añaden: que uno falte en los precios de una región no quiere decir que ya no exista. Los tamaños de máquina son los de la región principal.

@@ -12,7 +12,7 @@ using ArchSimulator.Core.Cost;
 namespace ArchSimulator.Ai.Updates;
 
 /// <summary>
-/// Lee roles, planes e iconos de las páginas públicas de Microsoft, sin identificarse. Del diseño solo sale el código de región.
+/// Lee roles, planes, iconos, regiones y modelos de Foundry de las páginas públicas de Microsoft, sin identificarse. Del diseño solo sale el código de región.
 /// Cada fuente falla por separado y conserva lo que había.
 /// </summary>
 /// <param name="appIcon">SVG que trae la app para un servicio, o nulo si no lo tiene.</param>
@@ -32,6 +32,8 @@ public sealed partial class AzureCatalog(
         AtOnce = 4;
     private const string RolePages = "https://learn.microsoft.com/en-us/azure/role-based-access-control/built-in-roles",
         IconPage = "https://learn.microsoft.com/en-us/azure/architecture/icons/?accept=text/markdown",
+        RegionPage = "https://learn.microsoft.com/en-us/azure/reliability/regions-list?accept=text/markdown",
+        ModelPages = "https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/",
         Prices = "https://prices.azure.com/api/retail/prices?api-version=2023-01-01-preview&$filter=";
 
     /// <summary>Los planes cambian poco entre regiones: sin una en el diseño, esta los tiene casi todos.</summary>
@@ -55,7 +57,9 @@ public sealed partial class AzureCatalog(
                 return CatalogData.Empty;
             var data = JsonSerializer.Deserialize<CatalogData>(await File.ReadAllTextAsync(FilePath, ct), Json);
             // Una versión nueva de la app trae sus propios datos.
-            return data is { Roles: not null, ServiceRoles: not null, Plans: not null, Icons: not null } && data.Base == CatalogData.AppBase
+            return
+                data is { Roles: not null, ServiceRoles: not null, Plans: not null, Icons: not null, Regions: not null, Models: not null }
+                && data.Base == CatalogData.AppBase
                 ? data
                 : CatalogData.Empty;
         }
@@ -77,7 +81,9 @@ public sealed partial class AzureCatalog(
             var roles = Source("los roles", () => RolesAsync(now, ct));
             var plans = Source("los planes", () => PlansAsync(now, region, ct));
             var icons = Source("los iconos", () => IconsAsync(now, ct));
-            await Task.WhenAll(roles, plans, icons);
+            var regions = Source("las regiones", () => RegionsAsync(now, ct));
+            var models = Source("los modelos de Foundry", () => ModelsAsync(now, ct));
+            await Task.WhenAll(roles, plans, icons, regions, models);
             var next = now with
             {
                 Roles = (await roles).Roles,
@@ -85,6 +91,8 @@ public sealed partial class AzureCatalog(
                 Plans = (await plans).Plans,
                 Region = (await plans).Region,
                 Icons = (await icons).Icons,
+                Regions = (await regions).Regions,
+                Models = (await models).Models,
                 At = _time.GetUtcNow(),
                 Base = CatalogData.AppBase,
             };
@@ -315,6 +323,36 @@ public sealed partial class AzureCatalog(
         using var reader = XmlReader.Create(new StringReader(text), new() { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
         return XDocument.Load(reader).Root?.Name.LocalName == "svg" ? text : throw new InvalidDataException("No es un SVG.");
     }
+
+    // Regiones y modelos de Foundry
+
+    private async Task<CatalogData> RegionsAsync(CatalogData now, CancellationToken ct)
+    {
+        var found = RegionCatalog.Read(await Text(RegionPage, ct));
+        return Complete(found, RegionCatalog.Lines) ? now with { Regions = found } : throw new InvalidDataException("Faltan regiones.");
+    }
+
+    private async Task<CatalogData> ModelsAsync(CatalogData now, CancellationToken ct)
+    {
+        const string text = "?accept=text/markdown";
+        var pages = await Task.WhenAll(
+            Text($"{ModelPages}models-sold-directly-by-azure-region-availability{text}", ct),
+            Text($"{ModelPages}models-from-partners{text}", ct)
+        );
+        // Por separado: si a una le faltan tablas, la otra no lo tapa.
+        var (own, partners) = (ModelCatalog.Read(pages[0]), ModelCatalog.Read(pages[1]));
+        string[] found = [.. own.Concat(partners).Order(StringComparer.Ordinal)];
+        var types = ServiceCatalog.Get("foundryModel").Prop("deploymentType")!.Options!;
+        return partners.Length > 0 && Complete(found, ModelCatalog.Lines) && types.All(t => found.Any(l => l.Split('|')[2] == t))
+            ? now with
+            {
+                Models = found,
+            }
+            : throw new InvalidDataException("Faltan modelos.");
+    }
+
+    /// <summary>Con una página a medias parecería que Microsoft ha retirado lo que falta.</summary>
+    private static bool Complete(string[] found, string[] own) => found.Length >= own.Length * 3 / 4;
 
     // Descargas
 

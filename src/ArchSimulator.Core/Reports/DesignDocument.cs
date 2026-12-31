@@ -6,6 +6,7 @@ using ArchSimulator.Core.Availability;
 using ArchSimulator.Core.Catalog;
 using ArchSimulator.Core.Cost;
 using ArchSimulator.Core.Model;
+using ArchSimulator.Core.Proposals;
 using ArchSimulator.Core.Rules;
 using ArchSimulator.Core.Trace;
 
@@ -133,6 +134,31 @@ public static class DesignDocument
                     ]
                 )
             );
+        var models = ix.Of("foundryModel").ToList();
+        if (models.Count > 0)
+        {
+            b.Add(new Title("Modelos de IA y residencia de los datos"));
+            b.Add(
+                new Table(
+                    ["Despliegue", "Modelo", "Tipo", "Región", "Las peticiones se procesan", "Lo guardado queda en"],
+                    [
+                        .. models.Select(n =>
+                        {
+                            var data = FoundryAdvisor.Residency(ix, n);
+                            return new[]
+                            {
+                                n.Name,
+                                n.Get("model") ?? Undeclared,
+                                n.Get("deploymentType") is { } t ? FoundryAdvisor.TypeName(t) : Undeclared,
+                                ix.Region(n) ?? Undeclared,
+                                data?.Processed ?? Undeclared,
+                                data?.Stored ?? Undeclared,
+                            };
+                        }),
+                    ]
+                )
+            );
+        }
         if (outside.Count > 0)
         {
             b.Add(new Title("Sistemas externos"));

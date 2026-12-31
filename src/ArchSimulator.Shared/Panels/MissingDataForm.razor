@@ -37,7 +37,7 @@
 
     private Task Toggle(bool open) => OpenChanged.InvokeAsync(open);
 
-    private string? Note(MissingData f) => f.Prop.Key == "primaryRegion" ? Suggestions.RegionNote(State.Arch.Meta.PrimaryRegion) : null;
+    private string? Note(MissingData f) => f.Prop.Key == "primaryRegion" ? Suggestions.RegionNote(State.Arch.Meta.PrimaryRegion, State.Catalog) : null;
 
     private string Name(string id) => State.Arch.Find(id)?.Name
         ?? (State.Arch.Links.FirstOrDefault(l => l.Id == id) is { } l ? $"{ServiceCatalog.Links[l.Kind].Label} de {State.Arch.Find(l.From)?.Name} a {State.Arch.Find(l.To)?.Name}" : id);

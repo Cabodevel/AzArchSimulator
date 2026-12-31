@@ -37,6 +37,9 @@ public sealed class CatalogUpdateTests : IDisposable
             new { serviceName = "Redis Cache", armSkuName = "Azure_Managed_Redis_Memory_Optimized_M700" },
         ];
         public string Next { get; set; } = "";
+        public string[] Regions { get; set; } = RegionCatalog.Lines;
+        public string[] Models { get; set; } = ModelCatalog.Lines;
+        public Func<string, string> Edit { get; set; } = page => page;
         public string? Down { get; set; }
         public List<Uri> Calls { get; } = [];
 
@@ -55,8 +58,56 @@ public sealed class CatalogUpdateTests : IDisposable
                     ? new StringContent(RoleText + string.Join('\n', Roles.Select(Block)))
                 : u.AbsolutePath.EndsWith("/built-in-roles/storage", StringComparison.Ordinal) ? new StringContent("Sin roles.\n```json\n{ \"otro\": 1 }\n```")
                 : u.AbsolutePath.Contains("/icons/", StringComparison.Ordinal) && u.Host == "learn.microsoft.com" ? new StringContent($"[Descargar]({ZipUrl})")
+                : u.AbsolutePath.EndsWith("/regions-list", StringComparison.Ordinal) ? new StringContent(Edit(RegionPage()))
+                : u.AbsolutePath.EndsWith("/models-sold-directly-by-azure-region-availability", StringComparison.Ordinal)
+                    ? new StringContent(Edit(ModelPage(Models.Where(l => !l.StartsWith("claude", StringComparison.Ordinal)))))
+                : u.AbsolutePath.EndsWith("/models-from-partners", StringComparison.Ordinal)
+                    ? new StringContent(ModelPage(Models.Where(l => l.StartsWith("claude", StringComparison.Ordinal))))
                 : new ByteArrayContent(Zip);
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = body });
+        }
+
+        private string RegionPage()
+        {
+            var tabs = new Dictionary<string, string>
+            {
+                ["Europa"] = "Europe",
+                ["América"] = "Americas",
+                ["Asia-Pacífico"] = "Asia Pacific",
+                ["Oriente Medio"] = "Middle East",
+                ["África"] = "Africa",
+            };
+            return string.Join(
+                '\n',
+                Regions
+                    .Select(l => l.Split('|'))
+                    .Select(f =>
+                        $"# [{tabs[f[3]]}](#tab/x)\n| Region | Availability zones | Paired region | Physical location | Geography | Programmatic name |\n| --- | --- | --- | --- | --- | --- |\n"
+                        + $"| {(f[5] == "restricted" ? "![Icon that shows that access to this region is restricted.](a.svg) " : f[5] == "preview" ? "![Icon that shows that this region is coming soon.](b.svg) " : "")}{f[1]} | 3 | N/A | X | Somewhere | {f[0]} |"
+                    )
+            );
+        }
+
+        private static string ModelPage(IEnumerable<string> lines)
+        {
+            var titles = new Dictionary<string, string>
+            {
+                ["globalStandard"] = "Global Standard",
+                ["dataZoneStandard"] = "Data Zone Standard",
+                ["standard"] = "Standard/Regional",
+                ["globalProvisioned"] = "Global Provisioned Managed",
+                ["dataZoneProvisioned"] = "Data Zone Provisioned Managed",
+                ["provisioned"] = "Regional Provisioned Managed",
+            };
+            return string.Join(
+                '\n',
+                lines
+                    .Select(l => l.Split('|'))
+                    .Select(f =>
+                        $"## {titles[f[2]]}\n| **Model** | **Version** | {string.Join(" | ", f[3].Split(',').Select(r => $"**{r}**"))} |\n| --- | --- |{string.Concat(f[3].Split(',').Select(_ => " --- |"))}\n"
+                        + $"| {f[0]} | {f[1]} |{string.Concat(f[3].Split(',').Select(_ => " ✅ |"))}\n"
+                    )
+            );
         }
 
         private List<object> Items(Uri u) =>
@@ -201,6 +252,10 @@ public sealed class CatalogUpdateTests : IDisposable
             "sin https",
             "página ajena",
             "precios sin lista",
+            "faltan regiones",
+            "región rara",
+            "faltan modelos",
+            "columna de modelos rara",
         ];
 
     [Theory]
@@ -244,6 +299,18 @@ public sealed class CatalogUpdateTests : IDisposable
             case "página ajena":
                 web.Next = "https://example.com/";
                 break;
+            case "faltan regiones":
+                web.Regions = [.. web.Regions.Take(20)];
+                break;
+            case "región rara":
+                web.Edit = p => p.Replace("| Spain Central |", "| <b>Spain</b> |", StringComparison.Ordinal);
+                break;
+            case "faltan modelos":
+                web.Models = [.. web.Models.Where(l => !l.Contains("|provisioned|", StringComparison.Ordinal))];
+                break;
+            case "columna de modelos rara":
+                web.Edit = p => p.Replace("| **Version** |", "| **Lifecycle** |", StringComparison.Ordinal);
+                break;
             case "precios sin lista":
                 web.Next = "https://prices.azure.com/api/retail/prices?otra";
                 break;
@@ -253,6 +320,37 @@ public sealed class CatalogUpdateTests : IDisposable
         Assert.Single(check.Problems);
         Assert.Empty(check.Changes);
         Assert.DoesNotContain(web.Calls, c => c.Host == "example.com" || c.Scheme != "https");
+    }
+
+    [Fact]
+    public async Task Los_modelos_y_regiones_nuevos_se_ensenan_y_se_ofrecen()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var web = new Microsoft { Zip = Pack(_ => Svg) };
+        web.Prices.Clear();
+        web.Regions = [.. web.Regions, "atlantisnorth|Atlantis North|x|Europa||"];
+        web.Models =
+        [
+            .. web.Models.Select(l => l.StartsWith("gpt-5.1|2025-11-13|standard|", StringComparison.Ordinal) ? l + ",spaincentral" : l),
+            "gpt-99|2027-01-01|standard|spaincentral",
+        ];
+        using var u = Updater(web);
+        var a = Templates.All.First(t => t.Id == "agent-rag").Create();
+        var before = new Core.Rules.Evaluator().Evaluate(a, new DateOnly(2026, 12, 31));
+        var check = await u.CheckAsync(null, ct);
+        Assert.Empty(check.Problems);
+        Assert.Equal(
+            [
+                (UpdateKind.Added, "Atlantis North, Somewhere (atlantisnorth)"),
+                (UpdateKind.Changed, "gpt-5.1 2025-11-13, Standard: ahora en Spain Central"),
+                (UpdateKind.Added, "gpt-99 2027-01-01, Standard: Spain Central"),
+            ],
+            check.Changes.Select(c => (c.Kind, c.Text))
+        );
+        var data = await u.ApplyAsync(check.Id, ct);
+        Assert.Contains("atlantisnorth", Suggestions.For(a, "foundry", ServiceCatalog.Get("foundryAccount").Prop("region")!, data).SelectMany(g => g.Values));
+        Assert.Contains("gpt-99 2027-01-01", Suggestions.For(a, "model", ServiceCatalog.Get("foundryModel").Prop("model")!, data).SelectMany(g => g.Values));
+        Assert.Equal(before.Verdict, new Core.Rules.Evaluator().Evaluate(a, new DateOnly(2026, 12, 31)).Verdict);
     }
 
     [Fact]

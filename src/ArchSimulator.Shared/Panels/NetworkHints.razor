@@ -1,7 +1,7 @@
-@* Lo que le falta de red al elemento seleccionado, con su arreglo. *@
+@* Lo que le falta de red al elemento seleccionado, con su arreglo. En Foundry, también si el modelo está en su región. *@
 @if (State.Pending is null && Hints.Count > 0)
 {
-    <section class="net-hints" aria-label="Pistas de red">
+    <section class="net-hints" aria-label="Pistas">
         @foreach (var h in Hints)
         {
             <p>@h.Text
@@ -14,7 +14,7 @@
     [CascadingParameter] public EditorState State { get; set; } = default!;
     [Parameter, EditorRequired] public string Element { get; set; } = "";
 
-    private (object?, string) _seen;
+    private (object?, string, object?) _seen;
     private List<NetworkHint> _hints = [];
 
     /// <summary>Solo se recalcula cuando cambia el diseño o la selección.</summary>
@@ -22,9 +22,9 @@
     {
         get
         {
-            if (_seen.Item2 == Element && ReferenceEquals(_seen.Item1, State.Report)) return _hints;
-            _seen = (State.Report, Element);
-            return _hints = ConnectAdvisor.Hints(State.Arch, Element);
+            if (_seen.Item2 == Element && ReferenceEquals(_seen.Item1, State.Report) && ReferenceEquals(_seen.Item3, State.Catalog)) return _hints;
+            _seen = (State.Report, Element, State.Catalog);
+            return _hints = [.. ConnectAdvisor.Hints(State.Arch, Element), .. FoundryAdvisor.Hints(State.Arch, Element, State.Catalog)];
         }
     }
 
