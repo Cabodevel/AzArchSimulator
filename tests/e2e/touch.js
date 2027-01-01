@@ -10,16 +10,29 @@ async (page) => {
   // Sin contar los tiradores, que solo salen al seleccionarlo.
   const mid = async id => { const b = await box(id); return [b.x + b.width / 2, b.y + b.height / 2]; };
   const bar = t => page.locator('.bar').getByRole('button', { name: t, exact: true });
+  const more = async t => { await bar('Más').click(); await page.locator('.more').getByRole('menuitem', { name: t, exact: true }).click(); await settle(); };
+  const palette = page.locator('.palette'), side = page.locator('.side'), services = bar('Mostrar u ocultar servicios'), panel = bar('Mostrar u ocultar el panel lateral');
   const scale = () => page.evaluate(() => +document.querySelector('svg.canvas > g').getAttribute('transform').match(/scale\(([\d.]+)/)[1]);
 
   await page.locator('.canvas').waitFor({ timeout: 40000 }); await settle(1000);
   const later = page.getByRole('button', { name: 'Decidir más tarde' }); if (await later.isVisible()) await later.click();
   await page.evaluate(() => { window.confirm = () => true; });
-  // Los paneles tapan el lienzo.
-  for (const [panel, button] of [['.palette', 'Mostrar u ocultar servicios'], ['.side', 'Mostrar u ocultar el panel lateral']])
-    if (await page.locator(panel).isVisible()) { await page.getByRole('button', { name: button }).click(); await settle(); }
-  await bar('Nueva').click(); await settle();
+
+  // Pantalla estrecha: los paneles se abren encima, de uno en uno
+  ok('al empezar se ve el diagrama', !await palette.isVisible() && !await side.isVisible());
+  await services.click(); await settle(); ok('abrir los servicios', await palette.isVisible());
+  await panel.click(); await settle(); ok('abrir el panel cierra los servicios', await side.isVisible() && !await palette.isVisible());
+  await page.getByRole('button', { name: 'Cerrar panel' }).click(); await settle(); ok('cerrar el panel', !await side.isVisible());
+  await more('Nueva');
+  const wide = await page.evaluate(() => { const b = document.querySelector('.bar'); return [b.scrollWidth, b.clientWidth]; });
+  ok('la barra cabe entera', wide[0] <= wide[1], wide.join(' de '));
+  const cut = await page.evaluate(() => [...document.querySelectorAll('.bar button')].filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.innerText));
+  ok('ningún botón de la barra se recorta', cut.length === 0, cut.join());
+  const small = await page.evaluate(() => [...document.querySelectorAll('button')].filter(e => e.offsetParent).map(e => [e.innerText || e.ariaLabel, e.getBoundingClientRect()]).filter(([, r]) => r.width < 43.5 || r.height < 43.5).map(([t, r]) => `${t} ${Math.round(r.width)}x${Math.round(r.height)}`));
+  ok('los botones son grandes para el dedo', small.length === 0, small.join(', '));
   await page.locator('.template', { hasText: 'Web zonal' }).click(); await settle(600);
+  const covered = await page.evaluate(() => { const t = document.querySelector('.canvas-tools').getBoundingClientRect().top; return [...document.querySelectorAll('.node')].filter(e => e.getBoundingClientRect().bottom > t).length; });
+  ok('los controles no tapan el diagrama', covered === 0, covered);
   const id = await page.evaluate(() => [...document.querySelectorAll('.node[data-id]')].map(e => e.dataset.id).find(i => i.startsWith('app')));
   const c = await page.locator('.canvas').boundingBox(), cx = c.x + c.width / 2, cy = c.y + c.height / 2;
 
@@ -77,12 +90,19 @@ async (page) => {
   ok('conectar con el dedo', await links() === l0 + 1, `${l0} -> ${await links()}`);
 
   // Notas: doble toque para escribir
-  await page.getByRole('button', { name: 'Mostrar u ocultar servicios' }).click(); await settle(); await page.locator('.service', { hasText: 'Nota' }).first().click(); await settle();
-  if (await page.locator('.palette').isVisible()) { await page.getByRole('button', { name: 'Mostrar u ocultar servicios' }).click(); await settle(); }
+  await services.click(); await settle(); await page.locator('.service', { hasText: 'Nota' }).first().click(); await settle();
+  ok('al elegir un servicio se ve dónde colocarlo', !await palette.isVisible());
   const spot = [cx, c.y + c.height * .7]; await send('touchStart', [spot]); await settle(800); ok('con algo por colocar, la pulsación larga no lo cancela', await menu.count() === 0 && await page.locator('.canvas-note').count() === 1);
   await send('touchEnd', []); await settle(); await page.locator('.note-editor').fill('Hola'); await tap(empty); ok('colocar una nota', await page.locator('.anno').count() === 1 && await page.locator('.note-editor').count() === 0);
   const note = await page.locator('.anno').boundingBox(), n = [note.x + note.width / 2, note.y + note.height / 2];
   await tap(n); await settle(600); for (let i = 0; i < 2; i++) { await send('touchStart', [n]); await send('touchEnd', []); await page.waitForTimeout(60); } await settle();
   ok('un doble toque edita la nota', await page.locator('.note-editor').count() === 1);
+  await tap(empty);
+
+  // Cambiar el tamaño de una VNet por el borde derecho, sin acertar de lleno
+  const vnet = () => page.locator('[data-id^="vnet"] > .box-frame').first().boundingBox(); let v = await vnet();
+  await tap([v.x + 60, v.y + 12]); await send('touchStart', [[v.x + v.width + 8, v.y + v.height / 2]]);
+  await slide([[v.x + v.width + 8, v.y + v.height / 2]], [[v.x + v.width + 38, v.y + v.height / 2]]); await send('touchEnd', []); await settle();
+  const w = await vnet(); ok('redimensionar una VNet con el dedo', Math.abs(w.width - v.width - 30) < 4 && Math.abs(w.x - v.x) < 2, JSON.stringify([v, w]));
   return log;
 }

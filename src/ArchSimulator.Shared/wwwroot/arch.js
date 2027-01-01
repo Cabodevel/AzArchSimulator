@@ -1,4 +1,4 @@
-export function rect(el) { const r = el.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; }
+export function rect(el) { const r = el.getBoundingClientRect(); return [r.left, r.top, r.width, r.height, el.parentElement.querySelector(".canvas-tools")?.offsetHeight ?? 0]; }
 export function watch(el, net) {
   const send = () => { if (el.isConnected) net.invokeMethodAsync("Resized", rect(el)).catch(() => {}); };
   new ResizeObserver(send).observe(el);
@@ -137,6 +137,18 @@ export function shortcuts(net) {
 const ask = e => e.preventDefault();
 /** Con cambios sin guardar, el navegador pregunta antes de cerrar la página. */
 export function guardClose(on) { (on ? addEventListener : removeEventListener)("beforeunload", ask); }
+/** Avisa de si caben los paneles junto al diagrama: ahora y cada vez que cambie. */
+export function watchWidth(net) {
+  const q = matchMedia("(max-width: 900px)"), send = () => net.invokeMethodAsync("Narrow", q.matches).catch(() => {});
+  q.addEventListener("change", send);
+  send();
+}
+/** Cierra el diálogo de encima. Falso si no hay ninguno. */
+export function closeTopDialog() {
+  const top = [...document.querySelectorAll("dialog[open]")].at(-1);
+  top?.close();
+  return !!top;
+}
 export function showDialog(el) { if (!el.open) el.showModal(); }
 export function closeDialog(el) { el.close(); }
 export function focusCanvas() { document.querySelector("svg.canvas")?.focus({ preventScroll: true }); }

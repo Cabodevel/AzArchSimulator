@@ -5,6 +5,7 @@ using ArchSimulator.Core.Abstractions;
 using ArchSimulator.Core.Model;
 using ArchSimulator.Core.Reports;
 using ArchSimulator.Core.Rules;
+using ArchSimulator.Shared.Canvas;
 using ArchSimulator.Shared.Editor;
 using ArchSimulator.Shared.Panels;
 using Microsoft.AspNetCore.Components;
@@ -48,6 +49,8 @@ public sealed partial class Home
     protected override async Task OnInitializedAsync()
     {
         State.Changed += Refresh;
+        Events.Back = GoBack;
+        Events.Pause = KeepDraft;
         _drafts = new(Store, State, TimeSpan.FromSeconds(2));
         _drafts.Changed += Refresh;
         await Guard(async () => State.SetCustomRules(CustomRules.Parse(await Store.LoadRulesAsync()).Rules));
@@ -119,6 +122,7 @@ public sealed partial class Home
             _mod = await Js.InvokeAsync<IJSObjectReference>("import", "./_content/ArchSimulator.Shared/arch.js");
             _self = DotNetObjectReference.Create(this);
             await _mod.InvokeVoidAsync("shortcuts", _self);
+            await _mod.InvokeVoidAsync("watchWidth", _self);
             if (Host.Share is not null)
                 await _mod.InvokeVoidAsync("shareWith", _self);
             await AskRecover();
@@ -130,10 +134,91 @@ public sealed partial class Home
         }
     }
 
-    private void Refresh() => InvokeAsync(StateHasChanged);
+    private void Refresh()
+    {
+        // La paleta taparía el sitio donde colocarlo.
+        if (_narrow && State.IsArmed)
+            _palette = false;
+        InvokeAsync(StateHasChanged);
+    }
+
+    private ArchCanvas? _canvas;
+
+    /// <summary>No caben los paneles junto al diagrama: se abren encima, de uno en uno.</summary>
+    private bool _narrow;
+    private bool _more;
+
+    [JSInvokable]
+    public void Narrow(bool narrow)
+    {
+        // La primera vez manda el diagrama. Al girar la tablet se queda lo que se estaba usando.
+        if (narrow && _sized)
+            _palette &= !_side;
+        else if (narrow)
+            _palette = _side = false;
+        _sized = true;
+        _narrow = narrow;
+        StateHasChanged();
+    }
+
+    private bool _sized;
+
+    private void ShowPalette(bool on)
+    {
+        _palette = on;
+        _side &= !(_narrow && on);
+    }
+
+    private void ShowSide(bool on)
+    {
+        _side = on;
+        _palette &= !(_narrow && on);
+    }
+
+    private async Task FromMore(Func<Task> action)
+    {
+        _more = false;
+        await action();
+    }
+
+    private Task KeepDraft() => InvokeAsync(_drafts.FlushAsync);
+
+    private async Task<bool> GoBack()
+    {
+        var closed = false;
+        await InvokeAsync(async () =>
+        {
+            closed = await CloseFirst();
+            StateHasChanged();
+        });
+        return closed;
+    }
+
+    /// <summary>De lo que está más encima a lo que está más abajo.</summary>
+    private async Task<bool> CloseFirst()
+    {
+        if (_mod is not null && await _mod.InvokeAsync<bool>("closeTopDialog"))
+            return true;
+        if (_more)
+            _more = false;
+        else if (_canvas?.CloseFloating() == true)
+            return true;
+        else if (_narrow && (_palette || _side))
+            _palette = _side = false;
+        else if (State.Tracing)
+            State.CloseTrace();
+        else
+            return false;
+        return true;
+    }
 
     public void Dispose()
     {
+        // Si Android ya ha creado otra pantalla, los avisos son para ella.
+        if (Events.Back == GoBack)
+            Events.Back = null;
+        if (Events.Pause == KeepDraft)
+            Events.Pause = null;
         State.Changed -= Refresh;
         _drafts.Changed -= Refresh;
         _drafts.Dispose();
@@ -258,7 +343,7 @@ public sealed partial class Home
     private void Show(SidePanel p)
     {
         State.Panel = p;
-        _side = true;
+        ShowSide(true);
         State.Notify();
     }
 
@@ -355,7 +440,7 @@ public sealed partial class Home
         _compareError = await Try(async () =>
         {
             State.Compare(await load(), name);
-            _side = true;
+            ShowSide(true);
         });
         if (_compareError is null)
             await CloseCompare();

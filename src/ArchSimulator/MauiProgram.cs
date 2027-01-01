@@ -16,6 +16,7 @@ public static class MauiProgram
         builder.UseMauiApp<App>();
 
         builder.Services.AddMauiBlazorWebView();
+        builder.Services.AddSingleton<HostEvents>();
 
         var root = Environment.GetEnvironmentVariable("ARCHSIMULATOR_DATA") ?? FileProjectStore.DefaultRoot;
         var store = new FileProjectStore(root);

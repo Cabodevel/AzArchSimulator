@@ -4,33 +4,46 @@
 @inject ICatalogUpdater Updater
 @inject IJSRuntime Js
 @inject HostFeatures Host
+@inject HostEvents Events
 <PageTitle>@State.Arch.Name - ArchSimulator</PageTitle>
 
 <CascadingValue Value="State">
 <div class="app @(_palette ? "" : "no-palette") @(_side ? "" : "no-side")">
     <header class="bar">
-        <button type="button" class="icon" aria-label="Mostrar u ocultar servicios" title="Servicios" @onclick="() => _palette = !_palette">☰</button>
+        <button type="button" class="icon" aria-label="Mostrar u ocultar servicios" title="Servicios" aria-expanded="@(_palette ? "true" : "false")" @onclick="() => ShowPalette(!_palette)">☰</button>
         <h1>@State.Arch.Name</h1>
         <span class="save-state @(_drafts.Failed ? "is-failed" : "")" role="status">@SaveState()</span>
-        <button type="button" class="find" title="Buscar elementos, servicios y acciones (Ctrl+K)" @onclick="() => Finder.Show()">Buscar <kbd>Ctrl+K</kbd></button>
+        <button type="button" class="find" aria-label="Buscar" title="Buscar elementos, servicios y acciones (Ctrl+K)" @onclick="() => Finder.Show()"><span class="word">Buscar</span><span class="sign" aria-hidden="true">⌕</span> <kbd>Ctrl+K</kbd></button>
         <nav aria-label="Archivo">
-            <button type="button" @onclick="New">Nueva</button>
-            <button type="button" @onclick="ShowOpen">Abrir</button>
+            <button type="button" class="more-button" aria-expanded="@(_more ? "true" : "false")" @onclick="() => _more = !_more">Más</button>
+            <button type="button" class="wide" @onclick="New">Nueva</button>
+            <button type="button" class="wide" @onclick="ShowOpen">Abrir</button>
             <button type="button" @onclick="Save" disabled="@(State.IsEmpty)" title="Guardar (Ctrl+S)">Guardar</button>
-            <button type="button" @onclick="ShowSaveAs" disabled="@(State.IsEmpty || State.Preview is not null)">Guardar como</button>
-            <button type="button" @onclick="ShowCompare" disabled="@(State.IsEmpty || State.Preview is not null)">Comparar</button>
+            <button type="button" class="wide" @onclick="ShowSaveAs" disabled="@(State.IsEmpty || State.Preview is not null)">Guardar como</button>
+            <button type="button" class="wide" @onclick="ShowCompare" disabled="@(State.IsEmpty || State.Preview is not null)">Comparar</button>
             <button type="button" @onclick="ShowExport" disabled="@(State.IsEmpty || State.Preview is not null)">Exportar</button>
-            <button type="button" @onclick="State.Undo" disabled="@(!State.CanUndo)">Deshacer</button>
-            <button type="button" @onclick="State.Redo" disabled="@(!State.CanRedo)">Rehacer</button>
+            <button type="button" aria-label="Deshacer" title="Deshacer" @onclick="State.Undo" disabled="@(!State.CanUndo)"><span class="word">Deshacer</span><span class="sign" aria-hidden="true">↶</span></button>
+            <button type="button" aria-label="Rehacer" title="Rehacer" @onclick="State.Redo" disabled="@(!State.CanRedo)"><span class="word">Rehacer</span><span class="sign" aria-hidden="true">↷</span></button>
         </nav>
         <button type="button" class="send" disabled="@(State.Comparison is not null)" @onclick="ToggleTrace" aria-pressed="@(State.Tracing ? "true" : "false")">Trazar tráfico</button>
         <button type="button" class="verdict-chip verdict-@State.Report.Verdict.ToString().ToLowerInvariant()" disabled="@(State.Comparison is not null)" @onclick="() => Show(SidePanel.Validation)">@ReportWriter.Label(State.Report.Verdict)</button>
-        <button type="button" class="icon" aria-label="Mostrar u ocultar el panel lateral" title="Panel lateral" @onclick="() => _side = !_side">◨</button>
+        <button type="button" class="icon" aria-label="Mostrar u ocultar el panel lateral" title="Panel lateral" aria-expanded="@(_side ? "true" : "false")" @onclick="() => ShowSide(!_side)">◨</button>
     </header>
+    @if (_more)
+    {
+        <div class="more-back" @onclick="() => _more = false"></div>
+        <div class="more" role="menu" aria-label="Más acciones">
+            <button type="button" role="menuitem" @onclick="() => FromMore(New)">Nueva</button>
+            <button type="button" role="menuitem" @onclick="() => FromMore(ShowOpen)">Abrir</button>
+            <button type="button" role="menuitem" @onclick="() => FromMore(ShowSaveAs)" disabled="@(State.IsEmpty || State.Preview is not null)">Guardar como</button>
+            <button type="button" role="menuitem" @onclick="() => FromMore(ShowCompare)" disabled="@(State.IsEmpty || State.Preview is not null)">Comparar</button>
+        </div>
+    }
     @if (_message is not null) { <p class="toast" role="status">@_message <button type="button" class="quiet" @onclick="() => _message = null">Cerrar</button></p> }
-    <Palette OnUpdate="@(_updatable ? EventCallback.Factory.Create(this, ShowUpdate) : default)" />
-    <main><ArchCanvas />@if (State.Tracing) { <TraceStrip /> }</main>
+    <Palette OnClose="() => ShowPalette(false)" OnUpdate="@(_updatable ? EventCallback.Factory.Create(this, ShowUpdate) : default)" />
+    <main><ArchCanvas @ref="_canvas" />@if (State.Tracing) { <TraceStrip /> }</main>
     <aside class="side">
+        <button type="button" class="quiet panel-close" @onclick="() => ShowSide(false)">Cerrar panel</button>
         <div class="tabs" role="tablist" hidden="@(State.Comparison is not null)">
             @foreach (var (p, label) in TabsFor(Host)) { <button type="button" role="tab" aria-selected="@(State.Panel == p ? "true" : "false")" @onclick="() => Show(p)">@label</button> }
         </div>

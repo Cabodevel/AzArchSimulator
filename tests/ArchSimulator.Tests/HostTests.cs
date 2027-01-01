@@ -43,4 +43,32 @@ public class HostTests
             var json = ArchJson.Serialize(t.Create());
             Assert.Equal(json, ArchJson.Serialize(ArchJson.Deserialize(json)));
         });
+
+    [Fact]
+    public async Task Atras_solo_se_atiende_si_hay_algo_que_cerrar()
+    {
+        var host = new HostEvents();
+        Assert.False(await host.GoBackAsync());
+        host.Back = () => Task.FromResult(true);
+        Assert.True(await host.GoBackAsync());
+    }
+
+    [Fact]
+    public async Task Pausar_sin_interfaz_no_falla() => await new HostEvents().PauseAsync();
+
+    [Fact]
+    public async Task Pausar_avisa_a_la_interfaz()
+    {
+        var saved = false;
+        var host = new HostEvents
+        {
+            Pause = () =>
+            {
+                saved = true;
+                return Task.CompletedTask;
+            },
+        };
+        await host.PauseAsync();
+        Assert.True(saved);
+    }
 }
