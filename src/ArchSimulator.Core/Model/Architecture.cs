@@ -4,9 +4,15 @@ using System.Text.Json.Serialization;
 namespace ArchSimulator.Core.Model;
 
 /// <summary>Documento completo de una arquitectura. Un dato que no figura en Props es "no declarado", nunca "correcto".</summary>
-public sealed class Architecture
+public sealed class Architecture : IJsonOnDeserialized
 {
     public const int CurrentSchema = 1;
+
+    /// <summary>Muy por encima de lo que se puede dibujar. Un servidor compartido no puede aceptar cualquier tamaño.</summary>
+    public const int MaxNodes = 2000;
+
+    /// <summary>Contenedores uno dentro de otro.</summary>
+    public const int MaxDepth = 50;
     public int SchemaVersion { get; set; } = CurrentSchema;
     public string Id { get; set; } = Guid.NewGuid().ToString("n");
     public string Name { get; set; } = "Arquitectura sin título";
@@ -27,6 +33,9 @@ public sealed class Architecture
     /// <summary>Las líneas automáticas van en ángulos rectos y rodean los iconos.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool CleanLines { get; set; }
+
+    /// <summary>Así se revisa siempre, también cuando el diseño va dentro de una petición.</summary>
+    void IJsonOnDeserialized.OnDeserialized() => ArchJson.Check(this);
 
     public Node? Find(string? id) => id is null ? null : Nodes.FirstOrDefault(n => n.Id == id);
 
