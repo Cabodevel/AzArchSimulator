@@ -149,6 +149,10 @@ main { grid-area: main; display: flex; flex-direction: column; min-width: 0; min
   .app, .no-side, .no-palette, .no-palette.no-side { grid-template-columns: 1fr; grid-template-areas: "bar" "main"; }
   .palette, .side { position: fixed; z-index: 10; top: 48px; bottom: 0; } .palette { left: 0; width: 224px; } .side { right: 0; width: min(372px, 88vw); }
 }
+@media (pointer: coarse) {
+  .port, .route circle { transform-box: fill-box; transform-origin: center; scale: 1.7; }
+  .bar kbd, .menu kbd { display: none; }
+}
 @media (prefers-reduced-motion: reduce) { .packet { display: none; } }
 .panel-head p a { margin-left: 6px; }
 .text-format { border: 0; padding: 0; margin: 0 0 11px; min-width: 0; } .text-format legend { padding: 0; margin-bottom: 3px; }

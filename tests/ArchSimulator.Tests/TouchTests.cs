@@ -35,6 +35,46 @@ public class TouchTests
         Assert.Null(t.Move(2, 200, 0));
     }
 
+    [Theory]
+    [InlineData("touch", 2.2)]
+    [InlineData("mouse", 1)]
+    [InlineData("pen", 1)]
+    public void Solo_el_dedo_necesita_mas_sitio(string pointer, double reach) => Assert.Equal(reach, Geometry.Reach(pointer));
+
+    [Theory]
+    [InlineData("touch")]
+    [InlineData("mouse")]
+    public void El_centro_de_un_icono_pequeno_se_puede_mover(string pointer)
+    {
+        var n = new Node
+        {
+            Service = "sqlDatabase",
+            X = 0,
+            Y = 0,
+            W = 60,
+            H = 60,
+        };
+        Assert.Equal(Edge.None, Geometry.EdgeAt(n, 30, 30, Geometry.Reach(pointer)));
+        Assert.False(Geometry.OnPort(n, 30, Geometry.Port(n)!.Value.Y, Geometry.Reach(pointer)));
+    }
+
+    [Fact]
+    public void Al_dedo_le_basta_con_acercarse_al_punto_de_conexion()
+    {
+        var n = new Node
+        {
+            Service = "sqlDatabase",
+            X = 0,
+            Y = 0,
+            W = 60,
+            H = 60,
+        };
+        var y = Geometry.Port(n)!.Value.Y;
+        Assert.True(Geometry.OnPort(n, 85, y, Geometry.Reach("touch")));
+        Assert.False(Geometry.OnPort(n, 85, y, Geometry.Reach("mouse")));
+        Assert.True(Geometry.OnPort(n, 72, y, Geometry.Reach("mouse")));
+    }
+
     [Fact]
     public void Revertir_devuelve_el_elemento_y_no_deja_rastro()
     {

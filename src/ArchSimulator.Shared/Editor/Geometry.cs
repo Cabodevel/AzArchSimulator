@@ -239,6 +239,19 @@ public static class Geometry
         : ServiceCatalog.Find(n.Service)?.IsHost == true ? (n.X + n.W, n.Y + n.H / 2)
         : null;
 
+    /// <summary>Cuánto crecen las zonas que se pulsan: un dedo es menos preciso que un ratón o un lápiz.</summary>
+    public static double Reach(string pointerType) => pointerType == "touch" ? 2.2 : 1;
+
+    /// <summary>El punto de conexión está bajo el puntero. Hacia dentro crece menos, para poder mover los elementos pequeños.</summary>
+    public static bool OnPort(Node n, double x, double y, double reach)
+    {
+        const double size = 14;
+        if (Port(n) is not { } p)
+            return false;
+        var inside = Math.Min(size * reach, Math.Max(size, n.W / 3));
+        return x > p.X - inside && x < p.X + size * reach && Math.Abs(y - p.Y) < size * reach;
+    }
+
     /// <summary>Coloca un elemento nuevo en el hueco libre más cercano a otro, sin mover nada.</summary>
     public static void PlaceNear(Architecture a, Node n, Node near)
     {

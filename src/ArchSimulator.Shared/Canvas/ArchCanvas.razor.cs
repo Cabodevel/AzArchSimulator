@@ -76,6 +76,20 @@ public sealed partial class ArchCanvas
 
     /// <summary>Ha habido dos dedos: lo que quede del gesto no edita nada.</summary>
     private bool _pinched;
+
+    /// <summary>Cuánto crecen las zonas sensibles con el puntero de este gesto.</summary>
+    private double _reach = 1;
+
+    /// <summary>Cambia cuando la pulsación en curso deja de poder ser larga.</summary>
+    private int _press;
+    private double _pressX,
+        _pressY;
+    private DateTime _touchedAt;
+
+    /// <summary>Diseño en el que se está eligiendo varios. Al abrir otro, deja de valer.</summary>
+    private string? _pickingIn;
+
+    private bool Picking => _pickingIn == A.Id;
     private List<Annotation> _carried = [];
 
     // Arrastre: siempre se calcula desde donde empezó, para que los ajustes no acumulen error.
@@ -389,10 +403,16 @@ public sealed partial class ArchCanvas
     private Node? HitNode(double x, double y) => Ordered.Reverse().OrderBy(AutoLayout.IsContainer).FirstOrDefault(n => Geometry.Contains(n, x, y));
 
     private Link? HitLink(double x, double y) =>
-        VisibleLinks.Select(l => (l, d: LinkPath.DistanceTo(Legs(l), x, y))).Where(t => t.d < 7 / _z).OrderBy(t => t.d).Select(t => t.l).FirstOrDefault();
+        VisibleLinks
+            .Select(l => (l, d: LinkPath.DistanceTo(Legs(l), x, y)))
+            .Where(t => t.d < 7 * _reach / _z)
+            .OrderBy(t => t.d)
+            .Select(t => t.l)
+            .FirstOrDefault();
 
     public async ValueTask DisposeAsync()
     {
+        _press++;
         _self?.Dispose();
         _self = null;
         _routesOf = 0;

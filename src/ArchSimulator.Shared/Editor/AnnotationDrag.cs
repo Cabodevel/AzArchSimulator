@@ -27,13 +27,13 @@ public sealed class AnnotationDrag
     public Node? Drop { get; private set; }
 
     /// <summary>Tiradores de la anotación seleccionada.</summary>
-    public bool OnHandle(EditorState st, double x, double y, double z)
+    public bool OnHandle(EditorState st, double x, double y, double z, double reach = 1)
     {
         _snapped = false;
         Drop = null;
         if (st.SelectedAnnotation is not { } a || st.HideAnnotations)
             return false;
-        bool Near((double X, double Y) p) => Math.Abs(p.X - x) < 10 / z && Math.Abs(p.Y - y) < 10 / z;
+        bool Near((double X, double Y) p) => Math.Abs(p.X - x) < 10 * reach / z && Math.Abs(p.Y - y) < 10 * reach / z;
         _grab =
             a.End is { } e && Near(AnnotationGeometry.At(st.Arch, e)) ? Grab.End
             : a.Start is { } s && Near(AnnotationGeometry.At(st.Arch, s)) ? Grab.Start
@@ -45,11 +45,14 @@ public sealed class AnnotationDrag
         return Active;
     }
 
-    public bool OnBody(EditorState st, double x, double y, double z, bool behind)
+    public bool OnBody(EditorState st, double x, double y, double z, bool behind, double reach = 1)
     {
         _snapped = false;
         Drop = null;
-        if (st.HideAnnotations || st.Arch.Annotations.LastOrDefault(a => a.Behind == behind && AnnotationGeometry.Hit(st.Arch, a, x, y, 7 / z)) is not { } hit)
+        if (
+            st.HideAnnotations
+            || st.Arch.Annotations.LastOrDefault(a => a.Behind == behind && AnnotationGeometry.Hit(st.Arch, a, x, y, 7 * reach / z)) is not { } hit
+        )
             return false;
         _grab = Grab.Move;
         st.Select(hit.Id, st.Panel is not (SidePanel.Validation or SidePanel.Network));

@@ -45,5 +45,44 @@ async (page) => {
   await send('touchStart', [p]); await slide([p], [[p[0] + 40, p[1] + 40]]); await send('touchEnd', []); await settle();
   ok('un arrastre completo se queda', Math.abs((await mid(id))[0] - m0[0]) > 20 && !(await bar('Deshacer').isDisabled()));
   await bar('Deshacer').click(); await settle();
+
+  // Pulsación larga
+  const tap = async q => { await send('touchStart', [q]); await send('touchEnd', []); await settle(); };
+  const empty = [c.x + c.width - 14, c.y + 90], menu = page.locator('.menu');
+  await send('touchStart', [p]); await settle(900);
+  ok('la pulsación larga abre el menú', await menu.count() === 1 && (await menu.innerText()).includes('Traer al frente'));
+  await send('touchEnd', []); await settle(1200);
+  ok('levantar el dedo no lo cierra', await menu.count() === 1);
+  await tap(empty); ok('tocar fuera lo cierra', await menu.count() === 0);
+  await send('touchStart', [p]); await slide([p], [[p[0] + 40, p[1] + 40]]); await settle(900);
+  ok('arrastrar despacio no abre el menú', await menu.count() === 0);
+  await send('touchEnd', []); await settle(); await bar('Deshacer').click(); await settle();
+
+  // Elegir varios
+  const many = page.getByRole('button', { name: 'Elegir varios' }), pick = () => page.evaluate(() => [...document.querySelectorAll('.node.is-selected')].map(e => e.dataset.id));
+  const others = await page.evaluate(x => [...document.querySelectorAll('.node[data-id]')].map(e => e.dataset.id).filter(i => i !== x).slice(0, 2), id), three = [id, ...others];
+  await tap(empty); await many.click(); await settle();
+  for (const t of three) await tap(await mid(t));
+  ok('elegir tres tocándolos', (await pick()).sort().join() === [...three].sort().join(), (await pick()).join());
+  await many.click(); await settle(); ok('al desactivarlo siguen elegidos', (await pick()).length === 3);
+  const was = await Promise.all(three.map(mid)); await send('touchStart', [was[0]]); await slide([was[0]], [[was[0][0] + 50, was[0][1] + 30]]); await send('touchEnd', []); await settle();
+  const now = await Promise.all(three.map(mid)); ok('se mueven juntos', now.every((n, i) => n[0] - was[i][0] > 20), JSON.stringify([was, now]));
+  await bar('Deshacer').click(); await settle(); await tap(empty);
+
+  // Conectar desde el punto, sin acertar de lleno
+  const links = () => page.locator('.link').count(), l0 = await links(), target = await page.evaluate(() => [...document.querySelectorAll('.node[data-id]')].map(e => e.dataset.id).find(i => i.startsWith('kv')));
+  await tap(await mid(id)); const port = await page.locator('.port').boundingBox(), from = [port.x + port.width / 2 + 16, port.y + port.height / 2], to = await mid(target);
+  await send('touchStart', [from]); await slide([from], [to]); await settle(); ok('sale una línea del punto', await page.locator('.rubber').count() === 1);
+  await send('touchEnd', []); await settle(); const choose = page.locator('.chooser button').first(); if (await choose.isVisible()) await choose.click(); await settle();
+  ok('conectar con el dedo', await links() === l0 + 1, `${l0} -> ${await links()}`);
+
+  // Notas: doble toque para escribir
+  await page.getByRole('button', { name: 'Mostrar u ocultar servicios' }).click(); await settle(); await page.locator('.service', { hasText: 'Nota' }).first().click(); await settle();
+  if (await page.locator('.palette').isVisible()) { await page.getByRole('button', { name: 'Mostrar u ocultar servicios' }).click(); await settle(); }
+  const spot = [cx, c.y + c.height * .7]; await send('touchStart', [spot]); await settle(800); ok('con algo por colocar, la pulsación larga no lo cancela', await menu.count() === 0 && await page.locator('.canvas-note').count() === 1);
+  await send('touchEnd', []); await settle(); await page.locator('.note-editor').fill('Hola'); await tap(empty); ok('colocar una nota', await page.locator('.anno').count() === 1 && await page.locator('.note-editor').count() === 0);
+  const note = await page.locator('.anno').boundingBox(), n = [note.x + note.width / 2, note.y + note.height / 2];
+  await tap(n); await settle(600); for (let i = 0; i < 2; i++) { await send('touchStart', [n]); await send('touchEnd', []); await page.waitForTimeout(60); } await settle();
+  ok('un doble toque edita la nota', await page.locator('.note-editor').count() === 1);
   return log;
 }
