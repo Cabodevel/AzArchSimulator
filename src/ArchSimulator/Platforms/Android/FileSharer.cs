@@ -12,11 +12,11 @@ public static class FileSharer
         string path;
         try
         {
-            var root = Directory.CreateDirectory(Path.Combine(FileSystem.CacheDirectory, "compartir"));
+            var root = Directory.CreateDirectory(Path.Join(FileSystem.CacheDirectory, "compartir"));
             // La aplicación que recibió el anterior puede seguir leyéndolo: solo se borran los antiguos.
             foreach (var old in root.EnumerateDirectories().Where(d => d.CreationTimeUtc < DateTime.UtcNow - Keep))
                 old.Delete(true);
-            path = Path.Combine(root.CreateSubdirectory(Guid.NewGuid().ToString("n")).FullName, name);
+            path = Path.Join(root.CreateSubdirectory(Guid.NewGuid().ToString("n")).FullName, name);
             await File.WriteAllBytesAsync(path, data);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
