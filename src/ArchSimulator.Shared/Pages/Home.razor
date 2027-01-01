@@ -3,39 +3,53 @@
 @inject IProjectStore Store
 @inject ICatalogUpdater Updater
 @inject IJSRuntime Js
+@inject HostFeatures Host
+@inject HostEvents Events
 <PageTitle>@State.Arch.Name - ArchSimulator</PageTitle>
 
 <CascadingValue Value="State">
 <div class="app @(_palette ? "" : "no-palette") @(_side ? "" : "no-side")">
     <header class="bar">
-        <button type="button" class="icon" aria-label="Mostrar u ocultar servicios" title="Servicios" @onclick="() => _palette = !_palette">☰</button>
+        <button type="button" class="icon" aria-label="Mostrar u ocultar servicios" title="Servicios" aria-expanded="@(_palette ? "true" : "false")" @onclick="() => ShowPalette(!_palette)">☰</button>
         <h1>@State.Arch.Name</h1>
         <span class="save-state @(_drafts.Failed ? "is-failed" : "")" role="status">@SaveState()</span>
-        <button type="button" class="find" title="Buscar elementos, servicios y acciones (Ctrl+K)" @onclick="() => Finder.Show()">Buscar <kbd>Ctrl+K</kbd></button>
+        <button type="button" class="find" aria-label="Buscar" title="Buscar elementos, servicios y acciones (Ctrl+K)" @onclick="() => Finder.Show()"><span class="word">Buscar</span><span class="sign" aria-hidden="true">⌕</span> <kbd>Ctrl+K</kbd></button>
         <nav aria-label="Archivo">
-            <button type="button" @onclick="New">Nueva</button>
-            <button type="button" @onclick="ShowOpen">Abrir</button>
+            <button type="button" class="more-button" aria-expanded="@(_more ? "true" : "false")" @onclick="() => _more = !_more">Más</button>
+            <button type="button" class="wide" @onclick="New">Nueva</button>
+            <button type="button" class="wide" @onclick="ShowOpen">Abrir</button>
             <button type="button" @onclick="Save" disabled="@(State.IsEmpty)" title="Guardar (Ctrl+S)">Guardar</button>
-            <button type="button" @onclick="ShowSaveAs" disabled="@(State.IsEmpty || State.Preview is not null)">Guardar como</button>
-            <button type="button" @onclick="ShowCompare" disabled="@(State.IsEmpty || State.Preview is not null)">Comparar</button>
+            <button type="button" class="wide" @onclick="ShowSaveAs" disabled="@(State.IsEmpty || State.Preview is not null)">Guardar como</button>
+            <button type="button" class="wide" @onclick="ShowCompare" disabled="@(State.IsEmpty || State.Preview is not null)">Comparar</button>
             <button type="button" @onclick="ShowExport" disabled="@(State.IsEmpty || State.Preview is not null)">Exportar</button>
-            <button type="button" @onclick="State.Undo" disabled="@(!State.CanUndo)">Deshacer</button>
-            <button type="button" @onclick="State.Redo" disabled="@(!State.CanRedo)">Rehacer</button>
+            <button type="button" aria-label="Deshacer" title="Deshacer" @onclick="State.Undo" disabled="@(!State.CanUndo)"><span class="word">Deshacer</span><span class="sign" aria-hidden="true">↶</span></button>
+            <button type="button" aria-label="Rehacer" title="Rehacer" @onclick="State.Redo" disabled="@(!State.CanRedo)"><span class="word">Rehacer</span><span class="sign" aria-hidden="true">↷</span></button>
         </nav>
         <button type="button" class="send" disabled="@(State.Comparison is not null)" @onclick="ToggleTrace" aria-pressed="@(State.Tracing ? "true" : "false")">Trazar tráfico</button>
         <button type="button" class="verdict-chip verdict-@State.Report.Verdict.ToString().ToLowerInvariant()" disabled="@(State.Comparison is not null)" @onclick="() => Show(SidePanel.Validation)">@ReportWriter.Label(State.Report.Verdict)</button>
-        <button type="button" class="icon" aria-label="Mostrar u ocultar el panel lateral" title="Panel lateral" @onclick="() => _side = !_side">◨</button>
+        <button type="button" class="icon" aria-label="Mostrar u ocultar el panel lateral" title="Panel lateral" aria-expanded="@(_side ? "true" : "false")" @onclick="() => ShowSide(!_side)">◨</button>
     </header>
+    @if (_more)
+    {
+        <div class="more-back" @onclick="() => _more = false"></div>
+        <div class="more" role="menu" aria-label="Más acciones">
+            <button type="button" role="menuitem" @onclick="() => FromMore(New)">Nueva</button>
+            <button type="button" role="menuitem" @onclick="() => FromMore(ShowOpen)">Abrir</button>
+            <button type="button" role="menuitem" @onclick="() => FromMore(ShowSaveAs)" disabled="@(State.IsEmpty || State.Preview is not null)">Guardar como</button>
+            <button type="button" role="menuitem" @onclick="() => FromMore(ShowCompare)" disabled="@(State.IsEmpty || State.Preview is not null)">Comparar</button>
+        </div>
+    }
     @if (_message is not null) { <p class="toast" role="status">@_message <button type="button" class="quiet" @onclick="() => _message = null">Cerrar</button></p> }
-    <Palette OnUpdate="@(_updatable ? EventCallback.Factory.Create(this, ShowUpdate) : default)" />
-    <main><ArchCanvas />@if (State.Tracing) { <TraceStrip /> }</main>
+    <Palette OnClose="() => ShowPalette(false)" OnUpdate="@(_updatable ? EventCallback.Factory.Create(this, ShowUpdate) : default)" />
+    <main><ArchCanvas @ref="_canvas" />@if (State.Tracing) { <TraceStrip /> }</main>
     <aside class="side">
+        <button type="button" class="quiet panel-close" @onclick="() => ShowSide(false)">Cerrar panel</button>
         <div class="tabs" role="tablist" hidden="@(State.Comparison is not null)">
-            @foreach (var (p, label) in Tabs) { <button type="button" role="tab" aria-selected="@(State.Panel == p ? "true" : "false")" @onclick="() => Show(p)">@label</button> }
+            @foreach (var (p, label) in TabsFor(Host)) { <button type="button" role="tab" aria-selected="@(State.Panel == p ? "true" : "false")" @onclick="() => Show(p)">@label</button> }
         </div>
         <div class="side-body">
             @* El asistente conserva su estado al cambiar de pestaña. *@
-            <div hidden="@(State.Panel != SidePanel.Assistant || State.Comparison is not null)"><AssistantPanel /></div>
+            @if (Host.Assistant) { <div hidden="@(State.Panel != SidePanel.Assistant || State.Comparison is not null)"><AssistantPanel /></div> }
             @if (State.Comparison is not null) { <ComparePanel /> }
             else { @switch (State.Panel) { case SidePanel.Properties: <PropertiesPanel /> break; case SidePanel.Validation: <ValidationPanel /> break; case SidePanel.Network: <NetworkPanel /> break; case SidePanel.Analysis: <AnalysisPanel /> break; case SidePanel.Rules: <RulesPanel /> break; } }
         </div>
@@ -71,7 +85,7 @@
         }
     </ul>
     <h3>Desde un archivo</h3>
-    <InputFile OnChange="Import" accept=".json" aria-label="Archivo de arquitectura" />
+    <InputFile OnChange="Import" accept=".json,application/json" aria-label="Archivo de arquitectura" />
     <h3>Desde una plantilla</h3>
     <ul class="projects">@foreach (var t in Templates.All) { <li><button type="button" class="linkish" @onclick="async () => { State.Open(t.Create()); await Close(); }">@t.Name</button></li> }</ul>
     <div class="actions"><button type="button" class="quiet" @onclick="Close">Cerrar</button></div>
@@ -85,15 +99,15 @@
     <p><label class="check"><input type="checkbox" @bind="_marks" /> Incluir los avisos de validación</label></p>
     <div class="field"><label for="ex-scale">Resolución</label><select id="ex-scale" @bind="Scale"><option value="1">Normal</option><option value="2">Alta (x2)</option><option value="4">Muy alta (x4)</option></select></div>
     @if (_exportError is not null) { <p class="error" role="alert">@_exportError</p> }
-    <div class="actions"><button type="button" class="primary" disabled="@_exporting" @onclick="ExportImage">Descargar imagen PNG</button></div>
+    <div class="actions"><button type="button" class="primary" disabled="@_exporting" @onclick="ExportImage">@Host.Deliver imagen PNG</button></div>
     <h3>Documento de diseño</h3>
-    <p>Diagrama, inventario, direcciones, flujos, requisitos, disponibilidad, coste, decisiones, riesgos y pendientes. El HTML es un solo archivo y se imprime a PDF desde el navegador.</p>
+    <p>Diagrama, inventario, direcciones, flujos, requisitos, disponibilidad, coste, decisiones, riesgos y pendientes. El HTML es un solo archivo@(Host.Share is null ? " y se imprime a PDF desde el navegador" : "").</p>
     @if (_documentError is not null) { <p class="error" role="alert">@_documentError</p> }
-    <div class="actions"><button type="button" disabled="@_exporting" @onclick="() => ExportDocument(true)">Descargar documento HTML</button><button type="button" disabled="@_exporting" @onclick="() => ExportDocument(false)">En Markdown (ZIP)</button></div>
+    <div class="actions"><button type="button" disabled="@_exporting" @onclick="() => ExportDocument(true)">@Host.Deliver documento HTML</button><button type="button" disabled="@_exporting" @onclick="() => ExportDocument(false)">En Markdown (ZIP)</button></div>
     @if (_iac) { <IacExport State="State" Stem="@FileStem" /> }
     <h3>Archivo del proyecto</h3>
-    <p>Para abrir el diseño en otro equipo y seguir editándolo.</p>
-    <div class="actions"><button type="button" @onclick="ExportFile">Descargar archivo JSON</button><button type="button" class="quiet" @onclick="CloseExport">Cerrar</button></div>
+    <p>Para abrir el diseño en otro equipo y seguir editándolo.@(Host.Share is null ? "" : " Envíalo al PC y ábrelo allí con Abrir > Desde un archivo.")</p>
+    <div class="actions"><button type="button" @onclick="ExportFile">@Host.Deliver archivo JSON</button><button type="button" class="quiet" @onclick="CloseExport">Cerrar</button></div>
 </dialog>
 
 <dialog @ref="_compare" class="sheet">
@@ -106,7 +120,7 @@
     </ul>
     @if (_projects.Count == 0) { <p class="hint">Aún no has guardado ningún diseño.</p> }
     <h3>Desde un archivo</h3>
-    <InputFile OnChange="CompareFile" accept=".json" aria-label="Archivo con el que comparar" />
+    <InputFile OnChange="CompareFile" accept=".json,application/json" aria-label="Archivo con el que comparar" />
     <div class="actions"><button type="button" class="quiet" @onclick="CloseCompare">Cancelar</button></div>
 </dialog>
 

@@ -1,4 +1,4 @@
-export function rect(el) { const r = el.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; }
+export function rect(el) { const r = el.getBoundingClientRect(); return [r.left, r.top, r.width, r.height, el.parentElement.querySelector(".canvas-tools")?.offsetHeight ?? 0]; }
 export function watch(el, net) {
   const send = () => { if (el.isConnected) net.invokeMethodAsync("Resized", rect(el)).catch(() => {}); };
   new ResizeObserver(send).observe(el);
@@ -85,11 +85,10 @@ async function toPng(canvas) {
   if (!png) throw new Error("PNG vacío");
   return png;
 }
-/** Descarga el diagrama en un PNG. Devuelve [ancho, alto]. */
+/** Descarga el diagrama en un PNG. Devuelve [ancho, alto], o nada si no se ha podido entregar. */
 export async function exportPng(name, transparent, marks, scale) {
   const canvas = await paintDiagram(transparent, marks, scale);
-  download(name, "image/png", await toPng(canvas));
-  return [canvas.width, canvas.height];
+  return await download(name, "image/png", await toPng(canvas)) ? [canvas.width, canvas.height] : [];
 }
 /** El diagrama para incrustarlo en un documento: nítido al imprimir, sin que el archivo pese demasiado. */
 export async function diagramPng() {
@@ -102,12 +101,18 @@ async function dataUrl(url) {
   const text = await r.text();
   return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(text);
 }
-export function download(name, type, data) {
+let host;
+/** Desde ahora los archivos se entregan a la aplicación: el navegador integrado en Android no sabe descargar. */
+export function shareWith(net) { host = net; }
+/** Falso si no se ha podido entregar; la aplicación ya lo ha dicho. */
+export async function download(name, type, data) {
+  if (host) return await host.invokeMethodAsync("ShareFile", name, type, new Uint8Array(await new Blob([data]).arrayBuffer()));
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([data], { type }));
   a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  return true;
 }
 /** Atajos que valen en cualquier parte: Ctrl+K, ? y Ctrl+S. */
 export function shortcuts(net) {
@@ -132,6 +137,33 @@ export function shortcuts(net) {
 const ask = e => e.preventDefault();
 /** Con cambios sin guardar, el navegador pregunta antes de cerrar la página. */
 export function guardClose(on) { (on ? addEventListener : removeEventListener)("beforeunload", ask); }
+/** Avisa de si caben los paneles junto al diagrama: ahora y cada vez que cambie. */
+export function watchWidth(net) {
+  const q = matchMedia("(max-width: 900px)"), send = () => net.invokeMethodAsync("Narrow", q.matches).catch(() => {});
+  q.addEventListener("change", send);
+  send();
+}
+// El menú puede salir justo debajo del dedo que lo abre: al levantarlo no se elige nada. Con el teclado, detail es 0.
+let pressed = null;
+addEventListener("pointerdown", e => pressed = e.target, true);
+addEventListener("click", e => {
+  const menu = e.detail > 0 && e.target.closest?.(".floating");
+  if (menu && !menu.contains(pressed)) { e.stopPropagation(); e.preventDefault(); }
+}, true);
+// Buscar se cierra al pulsar fuera: en una tablet no hay Esc. Arrastrar desde dentro, por ejemplo al seleccionar texto, no cuenta.
+addEventListener("click", e => {
+  if (!e.target.matches?.("dialog.finder") || pressed !== e.target) return;
+  const r = e.target.getBoundingClientRect();
+  if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) e.target.close();
+});
+/** Sale del campo en el que se escribe, para que su contenido llegue al diseño. */
+export function leaveField() { if (document.activeElement?.matches("input, textarea")) document.activeElement.blur(); }
+/** Cierra el diálogo de encima. Falso si no hay ninguno. */
+export function closeTopDialog() {
+  const top = [...document.querySelectorAll("dialog[open]")].at(-1);
+  top?.close();
+  return !!top;
+}
 export function showDialog(el) { if (!el.open) el.showModal(); }
 export function closeDialog(el) { el.close(); }
 export function focusCanvas() { document.querySelector("svg.canvas")?.focus({ preventScroll: true }); }

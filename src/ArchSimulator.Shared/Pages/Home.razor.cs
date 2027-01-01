@@ -5,6 +5,7 @@ using ArchSimulator.Core.Abstractions;
 using ArchSimulator.Core.Model;
 using ArchSimulator.Core.Reports;
 using ArchSimulator.Core.Rules;
+using ArchSimulator.Shared.Canvas;
 using ArchSimulator.Shared.Editor;
 using ArchSimulator.Shared.Panels;
 using Microsoft.AspNetCore.Components;
@@ -26,6 +27,9 @@ public sealed partial class Home
         (SidePanel.Assistant, "Asistente"),
         (SidePanel.Rules, "Reglas"),
     ];
+
+    public static IReadOnlyList<(SidePanel, string)> TabsFor(HostFeatures host) => host.Assistant ? Tabs : [.. Tabs.Where(t => t.Item1 != SidePanel.Assistant)];
+
     private readonly EditorState State = new();
     private IReadOnlyList<ProjectInfo> _projects = [];
     private ElementReference _open,
@@ -45,6 +49,8 @@ public sealed partial class Home
     protected override async Task OnInitializedAsync()
     {
         State.Changed += Refresh;
+        Events.Back = GoBack;
+        Events.Pause = KeepDraft;
         _drafts = new(Store, State, TimeSpan.FromSeconds(2));
         _drafts.Changed += Refresh;
         await Guard(async () => State.SetCustomRules(CustomRules.Parse(await Store.LoadRulesAsync()).Rules));
@@ -116,6 +122,9 @@ public sealed partial class Home
             _mod = await Js.InvokeAsync<IJSObjectReference>("import", "./_content/ArchSimulator.Shared/arch.js");
             _self = DotNetObjectReference.Create(this);
             await _mod.InvokeVoidAsync("shortcuts", _self);
+            await _mod.InvokeVoidAsync("watchWidth", _self);
+            if (Host.Share is not null)
+                await _mod.InvokeVoidAsync("shareWith", _self);
             await AskRecover();
         }
         if (_mod is not null && _work != _guarded)
@@ -125,10 +134,104 @@ public sealed partial class Home
         }
     }
 
-    private void Refresh() => InvokeAsync(StateHasChanged);
+    private void Refresh()
+    {
+        // La paleta taparía el sitio donde colocarlo.
+        if (_narrow && State.IsArmed)
+            _palette = false;
+        InvokeAsync(StateHasChanged);
+    }
+
+    private ArchCanvas? _canvas;
+
+    /// <summary>No caben los paneles junto al diagrama: se abren encima, de uno en uno.</summary>
+    private bool _narrow;
+    private bool _more;
+
+    [JSInvokable]
+    public void Narrow(bool narrow)
+    {
+        // La primera vez manda el diagrama. Al girar la tablet se queda lo que se estaba usando.
+        if (narrow && _sized)
+            _palette &= !_side;
+        else if (narrow)
+            _palette = _side = false;
+        _sized = true;
+        _narrow = narrow;
+        StateHasChanged();
+    }
+
+    private bool _sized;
+
+    private void ShowPalette(bool on)
+    {
+        _palette = on;
+        _side &= !(_narrow && on);
+    }
+
+    private void ShowSide(bool on)
+    {
+        _side = on;
+        _palette &= !(_narrow && on);
+    }
+
+    private async Task FromMore(Func<Task> action)
+    {
+        _more = false;
+        await action();
+    }
+
+    private Task KeepDraft() =>
+        InvokeAsync(async () =>
+        {
+            await _drafts.FlushAsync();
+            // Lo que se está escribiendo llega al diseño al salir del campo. En el PC no: se cambia de ventana a menudo.
+            if (_mod is null || !OperatingSystem.IsAndroid())
+                return;
+            await _mod.InvokeVoidAsync("leaveField");
+            await _drafts.FlushAsync();
+        });
+
+    private async Task<bool> GoBack()
+    {
+        var closed = false;
+        await InvokeAsync(async () =>
+        {
+            closed = await CloseFirst();
+            StateHasChanged();
+        });
+        return closed;
+    }
+
+    /// <summary>De lo que está más encima a lo que está más abajo.</summary>
+    private async Task<bool> CloseFirst()
+    {
+        if (_mod is not null && await _mod.InvokeAsync<bool>("closeTopDialog"))
+            return true;
+        if (_more)
+            _more = false;
+        else if (_canvas?.CloseFloating() == true)
+            return true;
+        else if (_narrow && (_palette || _side))
+            _palette = _side = false;
+        else if (State.Comparison is not null)
+            State.CloseComparison();
+        else if (State.Preview is not null)
+            State.DiscardProposal();
+        else if (State.Tracing)
+            State.CloseTrace();
+        else
+            return false;
+        return true;
+    }
 
     public void Dispose()
     {
+        // Si Android ya ha creado otra pantalla, los avisos son para ella.
+        if (Events.Back == GoBack)
+            Events.Back = null;
+        if (Events.Pause == KeepDraft)
+            Events.Pause = null;
         State.Changed -= Refresh;
         _drafts.Changed -= Refresh;
         _drafts.Dispose();
@@ -200,7 +303,7 @@ public sealed partial class Home
         else
         {
             yield return Do(State.Tracing ? "Cerrar la traza" : "Trazar tráfico", ToggleTrace, words: "conexión ruta camino");
-            foreach (var (panel, label) in Tabs)
+            foreach (var (panel, label) in TabsFor(Host))
                 yield return Do(
                     label,
                     () => Show(panel),
@@ -253,7 +356,7 @@ public sealed partial class Home
     private void Show(SidePanel p)
     {
         State.Panel = p;
-        _side = true;
+        ShowSide(true);
         State.Notify();
     }
 
@@ -350,7 +453,7 @@ public sealed partial class Home
         _compareError = await Try(async () =>
         {
             State.Compare(await load(), name);
-            _side = true;
+            ShowSide(true);
         });
         if (_compareError is null)
             await CloseCompare();
@@ -401,9 +504,21 @@ public sealed partial class Home
 
     private async Task CloseExport() => await _mod!.InvokeVoidAsync("closeDialog", _export);
 
+    /// <summary>Entrega un archivo al sistema. Si falla, lo cuenta donde se vea.</summary>
+    [JSInvokable]
+    public async Task<bool> ShareFile(string name, string type, byte[] data)
+    {
+        var problem = await Try(() => Host.Share!(FileNames.Safe(name), type, data));
+        _message = problem ?? "Archivo listo para compartir.";
+        if (problem is not null)
+            await CloseExport();
+        StateHasChanged();
+        return problem is null;
+    }
+
     private async Task ExportFile()
     {
-        await _mod!.InvokeVoidAsync("download", $"{FileStem}.json", "application/json", ArchJson.Serialize(State.Arch));
+        await _mod!.InvokeAsync<bool>("download", $"{FileStem}.json", "application/json", ArchJson.Serialize(State.Arch));
         await CloseExport();
     }
 
@@ -414,7 +529,8 @@ public sealed partial class Home
         try
         {
             var size = await _mod!.InvokeAsync<int[]>("exportPng", $"{FileStem}.png", _transparent, _marks, Scale);
-            _message = $"Imagen descargada: {size[0]} x {size[1]} píxeles.";
+            if (Host.Share is null)
+                _message = $"Imagen descargada: {size[0]} x {size[1]} píxeles.";
             await CloseExport();
         }
         catch (JSException)
@@ -443,21 +559,23 @@ public sealed partial class Home
                 // El documento sirve sin la imagen, y lo dice.
             }
             var today = DateOnly.FromDateTime(DateTime.Now);
-            if (html)
-                await _mod!.InvokeVoidAsync(
+            var delivered = html
+                ? await _mod!.InvokeAsync<bool>(
                     "download",
                     $"{FileStem}-diseno.html",
                     "text/html",
                     DesignDocument.Html(State.Arch, State.Report, today, image, State.Cost)
-                );
-            else
-                await _mod!.InvokeVoidAsync(
+                )
+                : await _mod!.InvokeAsync<bool>(
                     "download",
                     $"{FileStem}-diseno.zip",
                     "application/zip",
                     DesignDocument.MarkdownZip(State.Arch, State.Report, today, image, State.Cost)
                 );
-            _message = image is null ? "Documento descargado, sin la imagen del diagrama: no se ha podido crear." : "Documento de diseño descargado.";
+            if (image is null && delivered)
+                _message = $"Documento {(Host.Share is null ? "descargado" : "listo")}, sin la imagen del diagrama: no se ha podido crear.";
+            else if (Host.Share is null)
+                _message = "Documento de diseño descargado.";
             await CloseExport();
         }
         catch (JSException)

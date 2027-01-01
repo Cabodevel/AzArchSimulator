@@ -3,7 +3,10 @@
   <PropertyGroup>
     <!-- Hoy solo Windows. Para compilar móvil: dotnet build -p:IncludeMobile=true -->
     <TargetFrameworks>net10.0-windows10.0.19041.0</TargetFrameworks>
+    <TargetFrameworks Condition="'$(BuildingInsideVisualStudio)' == 'true' and '$(IncludeMobile)' != 'true'">$(TargetFrameworks);net10.0-android</TargetFrameworks>
     <TargetFrameworks Condition="'$(IncludeMobile)' == 'true'">$(TargetFrameworks);net10.0-android;net10.0-ios;net10.0-maccatalyst</TargetFrameworks>
+    <!-- Solo Android, también desde Linux: dotnet build -p:AndroidOnly=true -->
+    <TargetFrameworks Condition="'$(AndroidOnly)' == 'true'">net10.0-android</TargetFrameworks>
 
     <!-- Note for MacCatalyst:
       The default runtime is maccatalyst-x64, except in Release config, in which case the default is maccatalyst-x64;maccatalyst-arm64.
@@ -57,6 +60,12 @@
 
     <!-- Splash Screen -->
     <MauiSplashScreen Include="Resources\Splash\splash.svg" Color="#17313A" BaseSize="128,128" />
+  </ItemGroup>
+
+  <!-- Lo indica scripts/Publish-Android.ps1: las licencias van dentro del APK. -->
+  <ItemGroup Condition="'$(ThirdPartyNotices)' != ''">
+    <MauiAsset Include="$(ThirdPartyNotices)" LogicalName="LICENCIAS-DE-TERCEROS.txt" />
+    <MauiAsset Include="..\..\LICENSE.md;..\..\NOTICE.md" LogicalName="%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>

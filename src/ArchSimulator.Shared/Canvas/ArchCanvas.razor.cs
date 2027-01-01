@@ -69,9 +69,42 @@ public sealed partial class ArchCanvas
 
     /// <summary>Las esquinas al empezar a arrastrar un tramo. Nulo: se arrastra un punto de curva.</summary>
     private List<(double X, double Y)>? _corners;
-    private double[] _rect = [0, 0, 1000, 600];
+
+    /// <summary>Cierra el menú, el selector o lo que se iba a colocar. Falso si no había nada.</summary>
+    public bool CloseFloating()
+    {
+        if (_menu is null && _choices is null && !State.IsArmed)
+            return false;
+        _menu = null;
+        _choices = null;
+        State.Arm(null);
+        return true;
+    }
+
+    private double[] _rect = [0, 0, 1000, 600, 0];
+
+    /// <summary>Alto que queda libre por encima de los controles del lienzo.</summary>
+    private double FreeHeight => _rect[3] - Math.Max(96, _rect[4] + 40);
     private Node? _drop;
     private readonly AnnotationDrag _anno = new();
+    private readonly TouchPoints _touches = new();
+
+    /// <summary>Ha habido dos dedos: lo que quede del gesto no edita nada.</summary>
+    private bool _pinched;
+
+    /// <summary>Cuánto crecen las zonas sensibles con el puntero de este gesto.</summary>
+    private double _reach = 1;
+
+    /// <summary>Cambia cuando la pulsación en curso deja de poder ser larga.</summary>
+    private int _press;
+    private double _pressX,
+        _pressY;
+    private DateTime _touchedAt;
+
+    /// <summary>Diseño en el que se está eligiendo varios. Al abrir otro, deja de valer.</summary>
+    private string? _pickingIn;
+
+    private bool Picking => _pickingIn == A.Id && A.Nodes.Count > 0;
     private List<Annotation> _carried = [];
 
     // Arrastre: siempre se calcula desde donde empezó, para que los ajustes no acumulen error.
@@ -324,7 +357,7 @@ public sealed partial class ArchCanvas
                 y0 = boxes.Min(b => b.Y0),
                 x1 = boxes.Max(b => b.X1),
                 y1 = boxes.Max(b => b.Y1);
-            _z = Math.Clamp(Math.Min((_rect[2] - 48) / Math.Max(1, x1 - x0), (_rect[3] - 96) / Math.Max(1, y1 - y0)), .15, 1.25);
+            _z = Math.Clamp(Math.Min((_rect[2] - 48) / Math.Max(1, x1 - x0), FreeHeight / Math.Max(1, y1 - y0)), .15, 1.25);
             _tx = (_rect[2] - (x1 - x0) * _z) / 2 - x0 * _z;
             _ty = 24 - y0 * _z;
         }
@@ -353,7 +386,7 @@ public sealed partial class ArchCanvas
             return;
         // Abajo están los botones del lienzo.
         double w = _rect[2],
-            h = _rect[3] - 96;
+            h = FreeHeight;
         double left = _tx + box.X * _z,
             top = _ty + box.Y * _z;
         var visible = left >= 0 && top >= 0 && left + box.W * _z <= w && top + box.H * _z <= h;
@@ -385,10 +418,16 @@ public sealed partial class ArchCanvas
     private Node? HitNode(double x, double y) => Ordered.Reverse().OrderBy(AutoLayout.IsContainer).FirstOrDefault(n => Geometry.Contains(n, x, y));
 
     private Link? HitLink(double x, double y) =>
-        VisibleLinks.Select(l => (l, d: LinkPath.DistanceTo(Legs(l), x, y))).Where(t => t.d < 7 / _z).OrderBy(t => t.d).Select(t => t.l).FirstOrDefault();
+        VisibleLinks
+            .Select(l => (l, d: LinkPath.DistanceTo(Legs(l), x, y)))
+            .Where(t => t.d < 7 * _reach / _z)
+            .OrderBy(t => t.d)
+            .Select(t => t.l)
+            .FirstOrDefault();
 
     public async ValueTask DisposeAsync()
     {
+        _press++;
         _self?.Dispose();
         _self = null;
         _routesOf = 0;

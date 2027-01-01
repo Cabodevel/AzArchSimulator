@@ -4,7 +4,7 @@
 [![Seguridad](https://github.com/Cabodevel/AzArchSimulator/actions/workflows/security.yml/badge.svg)](https://github.com/Cabodevel/AzArchSimulator/actions/workflows/security.yml)
 [![Licencia: Sustainable Use](https://img.shields.io/badge/licencia-Sustainable%20Use-blue)](LICENSE.md)
 
-Un «Packet Tracer» para Azure: dibujas una arquitectura, trazas el tráfico salto a salto y ves qué le falta para estar lista para producción. Funciona en Windows y en el navegador.
+Un «Packet Tracer» para Azure: dibujas una arquitectura, trazas el tráfico salto a salto y ves qué le falta para estar lista para producción. Funciona en Windows, en tablets Android y en el navegador.
 
 *English: an Azure architecture simulator with traffic tracing and enterprise-readiness checks. The interface is in Spanish.*
 
@@ -30,6 +30,14 @@ Un motor de reglas decide el veredicto. La IA solo propone y nada se aplica sin 
 ### Descargar para Windows
 
 Descarga el ZIP de la última versión en [Releases](https://github.com/Cabodevel/AzArchSimulator/releases), descomprímelo entero y abre `ArchSimulator.exe`. No necesita .NET; sí WebView2, incluido en Windows 11. El ejecutable no está firmado, así que Windows puede mostrar un aviso la primera vez.
+
+### Instalar en una tablet Android
+
+Descarga el APK de la última versión en [Releases](https://github.com/Cabodevel/AzArchSimulator/releases) y ábrelo en la tablet. Android pedirá permiso para instalar aplicaciones de ese origen. Necesita Android 7 o posterior y un procesador de 64 bits. Está pensada para tablets: en un teléfono se instala, pero la pantalla se queda pequeña.
+
+Es la misma aplicación y funciona sin conexión. En la tablet no están el asistente de IA ni la compilación y simulación de Bicep y Terraform; el código sí se puede generar y compartir.
+
+Los proyectos se guardan en la tablet. Para seguir en el PC, pulsa **Exportar**, **Compartir archivo JSON** y envíatelo; en el PC, **Abrir** y «Desde un archivo». Al revés funciona igual.
 
 ### Compilar desde el código
 
@@ -60,6 +68,15 @@ pwsh scripts/Publish-Windows.ps1
 
 El ejecutable queda en `artifacts/windows/ArchSimulator.exe`. Necesita WebView2, incluido en Windows 11.
 
+#### Aplicación de Android
+
+```powershell
+dotnet workload install maui-android
+dotnet build src/ArchSimulator -p:AndroidOnly=true -t:Run
+```
+
+Instala la aplicación en el dispositivo o emulador conectado. Para crear el APK firmado, consulta [CONTRIBUTING.md](CONTRIBUTING.md#publicar-una-versión).
+
 En Windows, las dos versiones comparten los proyectos, guardados en `%LOCALAPPDATA%\ArchSimulator`.
 
 ## Usar
@@ -72,6 +89,15 @@ En Windows, las dos versiones comparten los proyectos, guardados en `%LOCALAPPDA
 4. Abre **Red** para ver el estado de cada conexión y el patrón de red que recomienda Microsoft para cada servicio. «Ver propuesta» enseña los cambios antes de aplicarlos.
 5. En la misma pestaña, añade **requisitos**: qué tráfico debe llegar y cuál no, como «Internet no debe llegar a la base de datos». Se comprueban con cada cambio.
 6. Cambia algo, como permitir el acceso público de la base de datos, y observa el veredicto.
+
+### Con los dedos
+
+| Para | Haz esto |
+|---|---|
+| Moverte y ampliar | Un dedo sobre el fondo mueve la vista. Dos dedos amplían. |
+| Abrir el menú | Mantén el dedo sobre un elemento. |
+| Conectar | Toca un elemento y arrastra desde su punto azul. |
+| Elegir varios | Pulsa **Elegir varios** y toca los elementos, o rodéalos con un recuadro. |
 
 ### Editar
 
@@ -182,7 +208,7 @@ Con `User`, cada persona llama a Foundry con sus propios permisos. Hay una sola 
 
 ## Estado
 
-Se han probado la web local, la aplicación de Windows, Claude y LM Studio. En cada cambio, la CI compila con Bicep y Terraform las plantillas y un diseño con todo el catálogo. **No se han probado** la simulación del código contra una suscripción real, el despliegue en Azure, Foundry ni las versiones móviles. `-p:IncludeMobile=true` activa Android, iOS y Mac, pero falta que usen la IA y los proyectos a través del servidor.
+Se han probado la web local, la aplicación de Windows, Claude y LM Studio. En cada cambio, la CI compila con Bicep y Terraform las plantillas y un diseño con todo el catálogo. **No se han probado** la simulación del código contra una suscripción real, el despliegue en Azure, Foundry ni las versiones de iOS y Mac, que se activan con `-p:IncludeMobile=true`. La de Android se ha probado en un emulador con pantalla de tablet.
 
 ## Contribuir
 

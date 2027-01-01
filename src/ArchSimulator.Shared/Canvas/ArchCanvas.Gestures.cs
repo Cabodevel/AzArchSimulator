@@ -17,6 +17,11 @@ public partial class ArchCanvas
     private const double NudgeStep = 8,
         SnapDistance = 6;
 
+    /// <summary>Lo que se puede mover el puntero sin que sea un arrastre. El dedo nunca está quieto del todo.</summary>
+    private const double Slop = 4,
+        TouchSlop = 10;
+    private static readonly TimeSpan LongPress = TimeSpan.FromMilliseconds(500);
+
     private (double X, double Y, double W, double H) MarqueeBox =>
         (Math.Min(_fromX, _px), Math.Min(_fromY, _py), Math.Abs(_px - _fromX), Math.Abs(_py - _fromY));
 
@@ -35,6 +40,13 @@ public partial class ArchCanvas
     // Síncrono a propósito: con una espera aquí, «soltar» podría procesarse antes de acabar «pulsar».
     private void Down(PointerEventArgs e)
     {
+        _reach = Geometry.Reach(e.PointerType);
+        if (IsTouch(e))
+        {
+            if (SecondFinger(e))
+                return;
+            _ = HoldToOpenMenu(e);
+        }
         _choices = null;
         _menu = null;
         _note = null;
@@ -54,13 +66,13 @@ public partial class ArchCanvas
         }
 
         // Ctrl elige varios: clic a clic o con un recuadro, que también puede empezar dentro de un contenedor.
-        if (e.CtrlKey || e.MetaKey)
+        if (e.CtrlKey || e.MetaKey || Picking)
         {
             _mode = Mode.Marquee;
             _active = HitNode(x, y)?.Id;
             return;
         }
-        if (_anno.OnHandle(State, x, y, _z))
+        if (_anno.OnHandle(State, x, y, _z, _reach))
         {
             _mode = Mode.Annotate;
             return;
@@ -72,14 +84,14 @@ public partial class ArchCanvas
         }
         if (State.SelectedNode is { } s && !State.IsMultiple)
         {
-            if (Geometry.Port(s) is { } port && Math.Abs(x - port.X) < 14 && Math.Abs(y - port.Y) < 14)
+            if (Geometry.OnPort(s, x, y, _reach))
             {
                 _mode = Mode.Connect;
                 _active = s.Id;
                 return;
             }
             // Con Mayúsculas se conecta, también desde el borde de un contenedor.
-            if (!e.ShiftKey && Geometry.EdgeAt(s, x, y, 1 / _z) is var edge and not Edge.None)
+            if (!e.ShiftKey && Geometry.EdgeAt(s, x, y, _reach / _z) is var edge and not Edge.None)
             {
                 _mode = Mode.Resize;
                 _edge = edge;
@@ -90,7 +102,7 @@ public partial class ArchCanvas
                 return;
             }
         }
-        if (!e.ShiftKey && _anno.OnBody(State, x, y, _z, false))
+        if (!e.ShiftKey && _anno.OnBody(State, x, y, _z, false, _reach))
         {
             _mode = Mode.Annotate;
             return;
@@ -104,7 +116,7 @@ public partial class ArchCanvas
                 State.Select(link.Id, true);
                 return;
             }
-            if (!e.ShiftKey && _anno.OnBody(State, x, y, _z, true))
+            if (!e.ShiftKey && _anno.OnBody(State, x, y, _z, true, _reach))
             {
                 _mode = Mode.Annotate;
                 return;
@@ -133,18 +145,99 @@ public partial class ArchCanvas
         _moving = [.. _dragged.SelectMany(n => Geometry.Descendants(A, n).Append(n)).Select(n => n.Id)];
     }
 
+    private static bool IsTouch(PointerEventArgs e) => e.PointerType == "touch";
+
+    /// <summary>Anota el dedo. Si es el segundo, el gesto pasa a ser de zoom.</summary>
+    private bool SecondFinger(PointerEventArgs e)
+    {
+        // El primero de un gesto nuevo: lo que quedara anotado ya no está en la pantalla.
+        if (e.IsPrimary)
+        {
+            _touches.Clear();
+            _pinched = false;
+        }
+        _touches.Down(e.PointerId, e.ClientX, e.ClientY);
+        if (_touches.Count < 2)
+            return false;
+        _press++;
+        Abandon();
+        _pinched = true;
+        return true;
+    }
+
+    /// <summary>Con el dedo no hay botón derecho: el menú sale al mantenerlo quieto.</summary>
+    private async Task HoldToOpenMenu(PointerEventArgs e)
+    {
+        var press = ++_press;
+        (_pressX, _pressY) = (e.ClientX, e.ClientY);
+        await Task.Delay(LongPress);
+        // Con algo por colocar, mantener el dedo sirve para apuntar.
+        if (press != _press || State.IsArmed)
+            return;
+        ShowMenu(e.ClientX, e.ClientY);
+        StateHasChanged();
+    }
+
+    /// <summary>Retira el dedo. Cierto si formaba parte de un zoom.</summary>
+    private bool LiftFinger(PointerEventArgs e)
+    {
+        _touches.Up(e.PointerId);
+        _press++;
+        _touchedAt = DateTime.UtcNow;
+        var zooming = _pinched;
+        if (_touches.Count == 0)
+            _pinched = false;
+        return zooming;
+    }
+
+    private void PinchTo(PointerEventArgs e)
+    {
+        if (_touches.Move(e.PointerId, e.ClientX, e.ClientY) is not { } p)
+            return;
+        _tx += p.Dx;
+        _ty += p.Dy;
+        ZoomAt(p.Factor, p.X - _rect[0], p.Y - _rect[1]);
+    }
+
+    /// <summary>Deja el gesto en curso y devuelve a su sitio lo que hubiera movido.</summary>
+    private void Abandon()
+    {
+        var changed = _mode switch
+        {
+            Mode.Annotate => _anno.Changed,
+            Mode.Drag or Mode.Resize or Mode.LinkStart or Mode.LinkEnd or Mode.Bend => _snapped,
+            _ => false,
+        };
+        Stop();
+        // Apuntan al diseño anterior.
+        _dragged = [];
+        _carried = [];
+        _moving = [];
+        _snapped = false;
+        if (changed)
+            State.Revert();
+    }
+
     private void Move(PointerEventArgs e)
     {
+        if (IsTouch(e))
+        {
+            PinchTo(e);
+            if (Math.Abs(e.ClientX - _pressX) + Math.Abs(e.ClientY - _pressY) >= TouchSlop)
+                _press++;
+            if (_pinched)
+                return;
+        }
         if (_mode == Mode.None)
             return;
         if (e.Buttons == 0)
         {
-            Cancel(e);
+            Stop();
             return;
         }
         double dx = e.ClientX - _lastX,
             dy = e.ClientY - _lastY;
-        if (!_moved && Math.Abs(dx) + Math.Abs(dy) < 4)
+        if (!_moved && Math.Abs(dx) + Math.Abs(dy) < (IsTouch(e) ? TouchSlop : Slop))
             return;
         _moved = true;
         _lastX = e.ClientX;
@@ -215,6 +308,8 @@ public partial class ArchCanvas
 
     private void Up(PointerEventArgs e)
     {
+        if (IsTouch(e) && LiftFinger(e))
+            return;
         var mode = _mode;
         var target = _drop;
         _mode = Mode.None;
@@ -355,7 +450,7 @@ public partial class ArchCanvas
     {
         var legs = Legs(l);
         var bends = l.Route?.Bends ?? [];
-        bool Near((double X, double Y) p, double r) => Math.Abs(p.X - x) < r / _z && Math.Abs(p.Y - y) < r / _z;
+        bool Near((double X, double Y) p, double r) => Math.Abs(p.X - x) < r * _reach / _z && Math.Abs(p.Y - y) < r * _reach / _z;
         if (Near(legs[0][0], 10))
         {
             _mode = Mode.LinkStart;
@@ -472,7 +567,16 @@ public partial class ArchCanvas
             State.SetRoute(l.Id, r with { Bends = [.. r.Bends.Where((_, j) => j != i)] });
     }
 
+    /// <summary>El sistema se queda con el puntero, por ejemplo para su gesto de Atrás.</summary>
     private void Cancel(PointerEventArgs e)
+    {
+        if (!IsTouch(e))
+            Stop();
+        else if (!LiftFinger(e))
+            Abandon();
+    }
+
+    private void Stop()
     {
         _mode = Mode.None;
         _guides = [];
@@ -506,6 +610,7 @@ public partial class ArchCanvas
                 _choices = null;
                 _menu = null;
                 _note = null;
+                _pickingIn = null;
                 State.Arm(null);
                 break;
             case "ArrowLeft":

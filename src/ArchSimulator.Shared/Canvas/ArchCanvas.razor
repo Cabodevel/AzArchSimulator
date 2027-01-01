@@ -93,7 +93,7 @@
     {
         <div class="canvas-empty">
             <h2>Monta tu arquitectura</h2>
-            <p>Elige un servicio de la izquierda y haz clic aquí para colocarlo, o parte de un diseño que ya cumple:</p>
+            <p>Elige un servicio de la izquierda y toca o haz clic aquí para colocarlo, o parte de un diseño que ya cumple:</p>
             @foreach (var t in Templates.All)
             {
                 <button type="button" class="template" @onclick="() => { State.Open(t.Create()); }"><strong>@t.Name</strong><span>@t.Description</span></button>
@@ -102,18 +102,18 @@
     }
     @if (_choices is not null)
     {
-        <div class="chooser" style="left:@(N(_cx))px;top:@(N(_cy))px" role="menu">
+        <div class="floating" style="--x:@(N(_cx))px;--y:@(N(_cy))px"><div class="chooser" role="menu">
             <p>Tipo de conexión</p>
             @foreach (var k in _choices)
             {
                 <button type="button" role="menuitem" @onclick="() => Choose(k)">@ChoiceText(k)</button>
             }
             <button type="button" class="quiet" @onclick="() => _choices = null">Cancelar</button>
-        </div>
+        </div></div>
     }
     @if (_menu is { } menu)
     {
-        <div class="chooser menu" style="left:@(N(_cx))px;top:@(N(_cy))px" role="menu" @oncontextmenu:preventDefault="true">
+        <div class="floating" style="--x:@(N(_cx))px;--y:@(N(_cy))px"><div class="chooser menu" role="menu" @oncontextmenu:preventDefault="true">
             @if (menu is { Id: { } id, Stacks: true })
             {
                 <button type="button" role="menuitem" @onclick="() => Run(() => State.Stack(id, true))">Traer al frente</button>
@@ -122,19 +122,20 @@
             }
             @if (State.CanPaste && menu.Stacks) { <button type="button" role="menuitem" @onclick="() => Run(() => State.Paste(menu.X, menu.Y))">Pegar aquí</button> }
             @if (menu.Id is not null) { <button type="button" role="menuitem" class="danger" @onclick="() => Run(State.DeleteSelected)">@(State.IsMultiple ? $"Eliminar {State.Selection.Count} elementos" : "Eliminar") <kbd>Supr</kbd></button> }
-        </div>
+        </div></div>
     }
     @if (_note is not null) { <p class="canvas-note" role="status">@_note</p> }
     else if (State.Notice.Length > 0) { <p class="canvas-note" role="status">@State.Notice <button type="button" class="linkish" @onclick="State.Undo">Deshacer</button></p> }
-    @if (State.Armed is { } armed) { <p class="canvas-note" role="status">Haz clic donde quieras colocar @ServiceCatalog.Get(armed).Name. Intro lo pone en el centro y Esc cancela.</p> }
+    @if (State.Armed is { } armed) { <p class="canvas-note" role="status">Toca o haz clic donde quieras colocar @ServiceCatalog.Get(armed).Name. Intro lo pone en el centro y Esc cancela.</p> }
 
-    @if (State.ArmedAnnotation is { } ak) { <p class="canvas-note" role="status">Haz clic donde quieras colocar: @AnnotationGeometry.Name(ak). Intro lo pone en el centro y Esc cancela.</p> }
+    @if (State.ArmedAnnotation is { } ak) { <p class="canvas-note" role="status">Toca o haz clic donde quieras colocar: @AnnotationGeometry.Name(ak). Intro lo pone en el centro y Esc cancela.</p> }
 
     <div class="canvas-tools">
         <button type="button" title="Alejar" aria-label="Alejar" @onclick="() => Zoom(1 / 1.2)">−</button>
         <button type="button" title="Ajustar a la ventana" @onclick="Fit">Ajustar</button>
         <button type="button" title="Acercar" aria-label="Acercar" @onclick="() => Zoom(1.2)">+</button>
         <button type="button" title="Recolocar todos los elementos" disabled="@(State.Preview is not null || A.Nodes.Count == 0)" @onclick="Arrange">Ordenar</button>
+        <button type="button" title="Tocar elementos o rodearlos con un recuadro, como con Ctrl" aria-pressed="@(Picking ? "true" : "false")" disabled="@(State.Preview is not null || A.Nodes.Count == 0)" @onclick="() => _pickingIn = Picking ? null : A.Id">Elegir varios</button>
         <button type="button" title="Líneas rectas que rodean los iconos" aria-pressed="@(A.CleanLines ? "true" : "false")" disabled="@(State.Preview is not null)" @onclick="() => State.Mutate(a => a.CleanLines = !a.CleanLines)">Líneas limpias</button>
         <button type="button" title="Mostrar la cuadrícula y ajustar a ella. Con Alt no se ajusta" aria-pressed="@(State.Grid ? "true" : "false")" @onclick="() => { State.Grid = !State.Grid; State.Notify(); }">Cuadrícula</button>
         <span class="layers">

@@ -1,8 +1,11 @@
 @inject IJSRuntime Js
 <dialog @ref="_dialog" class="sheet finder" aria-label="Buscar">
+    <div class="finder-top">
     <input id="finder-q" type="text" role="combobox" autofocus autocomplete="off" spellcheck="false" placeholder="Buscar elementos, servicios y acciones" aria-label="Buscar elementos, servicios y acciones"
            aria-expanded="@(_flat.Count > 0 ? "true" : "false")" aria-controls="finder-list" aria-autocomplete="list" aria-activedescendant="@(_flat.Count > 0 ? $"finder-{_at}" : null)"
            @bind:get="_q" @bind:set="Search" @bind:event="oninput" @onkeydown="Key" />
+    <button type="button" class="quiet" @onclick="Close">Cerrar</button>
+    </div>
     <div id="finder-list" role="listbox" aria-label="Resultados">
         @{ var i = 0; }
         @foreach (var g in _groups)
@@ -20,7 +23,7 @@
             </div>
         }
     </div>
-    <p class="hint" role="status">@(_flat.Count == 0 ? $"Nada coincide con «{_q}»." : "Flechas para moverte, Intro para elegir y Esc para cerrar.")</p>
+    <p class="hint" role="status">@(_flat.Count == 0 ? $"Nada coincide con «{_q}»." : "Flechas para moverte, Intro para elegir y Esc o un toque fuera para cerrar.")</p>
 </dialog>
 @code {
     [CascadingParameter] public EditorState State { get; set; } = default!;
@@ -62,6 +65,12 @@
             (_at, _scroll) = ((_at + (e.Key == "ArrowDown" ? 1 : _flat.Count - 1)) % _flat.Count, true);
         else if (e.Key == "Enter")
             await Run(_flat[_at]);
+    }
+
+    private async Task Close()
+    {
+        if (_mod is not null)
+            await _mod.InvokeVoidAsync("closeDialog", _dialog);
     }
 
     private async Task Run(FinderItem item)
