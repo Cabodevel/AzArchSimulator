@@ -25,7 +25,7 @@ public static class MauiProgram
         builder.Services.AddSingleton<ICatalogUpdater>(catalog);
 #if ANDROID
         // Sin IA ni compilación: dependen de programas de escritorio.
-        builder.Services.AddSingleton(new HostFeatures(Assistant: false));
+        builder.Services.AddSingleton(new HostFeatures(Assistant: false, FileSharer.ShareAsync));
         builder.Services.AddSingleton<IIacRunner, NoIacRunner>();
 #else
         builder.Services.AddSingleton(new HostFeatures());

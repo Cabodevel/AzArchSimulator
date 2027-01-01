@@ -1,4 +1,5 @@
 @inject IJSRuntime Js
+@inject HostFeatures Host
 @{ var r = State.Report; }
 <header class="verdict verdict-@r.Verdict.ToString().ToLowerInvariant()">
     <h2>@ReportWriter.Label(r.Verdict)</h2>
@@ -86,7 +87,7 @@ else if (r.Verdict != Verdict.Vacia)
         </ul>
     }
     <div class="actions">
-        <button type="button" @onclick='() => Export("html")'>Descargar informe</button>
+        <button type="button" @onclick='() => Export("html")'>@Host.Deliver informe</button>
         <button type="button" @onclick='() => Export("md")'>En Markdown</button>
     </div>
     <p class="hint">@ReportWriter.Disclaimer</p>

@@ -85,11 +85,10 @@ async function toPng(canvas) {
   if (!png) throw new Error("PNG vacío");
   return png;
 }
-/** Descarga el diagrama en un PNG. Devuelve [ancho, alto]. */
+/** Descarga el diagrama en un PNG. Devuelve [ancho, alto], o nada si no se ha podido entregar. */
 export async function exportPng(name, transparent, marks, scale) {
   const canvas = await paintDiagram(transparent, marks, scale);
-  download(name, "image/png", await toPng(canvas));
-  return [canvas.width, canvas.height];
+  return await download(name, "image/png", await toPng(canvas)) ? [canvas.width, canvas.height] : [];
 }
 /** El diagrama para incrustarlo en un documento: nítido al imprimir, sin que el archivo pese demasiado. */
 export async function diagramPng() {
@@ -102,12 +101,18 @@ async function dataUrl(url) {
   const text = await r.text();
   return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(text);
 }
-export function download(name, type, data) {
+let host;
+/** Desde ahora los archivos se entregan a la aplicación: el navegador integrado en Android no sabe descargar. */
+export function shareWith(net) { host = net; }
+/** Falso si no se ha podido entregar; la aplicación ya lo ha dicho. */
+export async function download(name, type, data) {
+  if (host) return await host.invokeMethodAsync("ShareFile", name, type, new Uint8Array(await new Blob([data]).arrayBuffer()));
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([data], { type }));
   a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  return true;
 }
 /** Atajos que valen en cualquier parte: Ctrl+K, ? y Ctrl+S. */
 export function shortcuts(net) {

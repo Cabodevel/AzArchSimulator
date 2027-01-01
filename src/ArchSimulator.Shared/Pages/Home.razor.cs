@@ -119,6 +119,8 @@ public sealed partial class Home
             _mod = await Js.InvokeAsync<IJSObjectReference>("import", "./_content/ArchSimulator.Shared/arch.js");
             _self = DotNetObjectReference.Create(this);
             await _mod.InvokeVoidAsync("shortcuts", _self);
+            if (Host.Share is not null)
+                await _mod.InvokeVoidAsync("shareWith", _self);
             await AskRecover();
         }
         if (_mod is not null && _work != _guarded)
@@ -404,9 +406,21 @@ public sealed partial class Home
 
     private async Task CloseExport() => await _mod!.InvokeVoidAsync("closeDialog", _export);
 
+    /// <summary>Entrega un archivo al sistema. Si falla, lo cuenta donde se vea.</summary>
+    [JSInvokable]
+    public async Task<bool> ShareFile(string name, string type, byte[] data)
+    {
+        var problem = await Try(() => Host.Share!(FileNames.Safe(name), type, data));
+        _message = problem ?? "Archivo listo para compartir.";
+        if (problem is not null)
+            await CloseExport();
+        StateHasChanged();
+        return problem is null;
+    }
+
     private async Task ExportFile()
     {
-        await _mod!.InvokeVoidAsync("download", $"{FileStem}.json", "application/json", ArchJson.Serialize(State.Arch));
+        await _mod!.InvokeAsync<bool>("download", $"{FileStem}.json", "application/json", ArchJson.Serialize(State.Arch));
         await CloseExport();
     }
 
@@ -417,7 +431,8 @@ public sealed partial class Home
         try
         {
             var size = await _mod!.InvokeAsync<int[]>("exportPng", $"{FileStem}.png", _transparent, _marks, Scale);
-            _message = $"Imagen descargada: {size[0]} x {size[1]} píxeles.";
+            if (Host.Share is null)
+                _message = $"Imagen descargada: {size[0]} x {size[1]} píxeles.";
             await CloseExport();
         }
         catch (JSException)
@@ -446,21 +461,23 @@ public sealed partial class Home
                 // El documento sirve sin la imagen, y lo dice.
             }
             var today = DateOnly.FromDateTime(DateTime.Now);
-            if (html)
-                await _mod!.InvokeVoidAsync(
+            var delivered = html
+                ? await _mod!.InvokeAsync<bool>(
                     "download",
                     $"{FileStem}-diseno.html",
                     "text/html",
                     DesignDocument.Html(State.Arch, State.Report, today, image, State.Cost)
-                );
-            else
-                await _mod!.InvokeVoidAsync(
+                )
+                : await _mod!.InvokeAsync<bool>(
                     "download",
                     $"{FileStem}-diseno.zip",
                     "application/zip",
                     DesignDocument.MarkdownZip(State.Arch, State.Report, today, image, State.Cost)
                 );
-            _message = image is null ? "Documento descargado, sin la imagen del diagrama: no se ha podido crear." : "Documento de diseño descargado.";
+            if (image is null && delivered)
+                _message = $"Documento {(Host.Share is null ? "descargado" : "listo")}, sin la imagen del diagrama: no se ha podido crear.";
+            else if (Host.Share is null)
+                _message = "Documento de diseño descargado.";
             await CloseExport();
         }
         catch (JSException)

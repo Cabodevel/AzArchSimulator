@@ -72,7 +72,7 @@
         }
     </ul>
     <h3>Desde un archivo</h3>
-    <InputFile OnChange="Import" accept=".json" aria-label="Archivo de arquitectura" />
+    <InputFile OnChange="Import" accept=".json,application/json" aria-label="Archivo de arquitectura" />
     <h3>Desde una plantilla</h3>
     <ul class="projects">@foreach (var t in Templates.All) { <li><button type="button" class="linkish" @onclick="async () => { State.Open(t.Create()); await Close(); }">@t.Name</button></li> }</ul>
     <div class="actions"><button type="button" class="quiet" @onclick="Close">Cerrar</button></div>
@@ -86,15 +86,15 @@
     <p><label class="check"><input type="checkbox" @bind="_marks" /> Incluir los avisos de validación</label></p>
     <div class="field"><label for="ex-scale">Resolución</label><select id="ex-scale" @bind="Scale"><option value="1">Normal</option><option value="2">Alta (x2)</option><option value="4">Muy alta (x4)</option></select></div>
     @if (_exportError is not null) { <p class="error" role="alert">@_exportError</p> }
-    <div class="actions"><button type="button" class="primary" disabled="@_exporting" @onclick="ExportImage">Descargar imagen PNG</button></div>
+    <div class="actions"><button type="button" class="primary" disabled="@_exporting" @onclick="ExportImage">@Host.Deliver imagen PNG</button></div>
     <h3>Documento de diseño</h3>
-    <p>Diagrama, inventario, direcciones, flujos, requisitos, disponibilidad, coste, decisiones, riesgos y pendientes. El HTML es un solo archivo y se imprime a PDF desde el navegador.</p>
+    <p>Diagrama, inventario, direcciones, flujos, requisitos, disponibilidad, coste, decisiones, riesgos y pendientes. El HTML es un solo archivo@(Host.Share is null ? " y se imprime a PDF desde el navegador" : "").</p>
     @if (_documentError is not null) { <p class="error" role="alert">@_documentError</p> }
-    <div class="actions"><button type="button" disabled="@_exporting" @onclick="() => ExportDocument(true)">Descargar documento HTML</button><button type="button" disabled="@_exporting" @onclick="() => ExportDocument(false)">En Markdown (ZIP)</button></div>
+    <div class="actions"><button type="button" disabled="@_exporting" @onclick="() => ExportDocument(true)">@Host.Deliver documento HTML</button><button type="button" disabled="@_exporting" @onclick="() => ExportDocument(false)">En Markdown (ZIP)</button></div>
     @if (_iac) { <IacExport State="State" Stem="@FileStem" /> }
     <h3>Archivo del proyecto</h3>
-    <p>Para abrir el diseño en otro equipo y seguir editándolo.</p>
-    <div class="actions"><button type="button" @onclick="ExportFile">Descargar archivo JSON</button><button type="button" class="quiet" @onclick="CloseExport">Cerrar</button></div>
+    <p>Para abrir el diseño en otro equipo y seguir editándolo.@(Host.Share is null ? "" : " Envíalo al PC y ábrelo allí con Abrir > Desde un archivo.")</p>
+    <div class="actions"><button type="button" @onclick="ExportFile">@Host.Deliver archivo JSON</button><button type="button" class="quiet" @onclick="CloseExport">Cerrar</button></div>
 </dialog>
 
 <dialog @ref="_compare" class="sheet">
@@ -107,7 +107,7 @@
     </ul>
     @if (_projects.Count == 0) { <p class="hint">Aún no has guardado ningún diseño.</p> }
     <h3>Desde un archivo</h3>
-    <InputFile OnChange="CompareFile" accept=".json" aria-label="Archivo con el que comparar" />
+    <InputFile OnChange="CompareFile" accept=".json,application/json" aria-label="Archivo con el que comparar" />
     <div class="actions"><button type="button" class="quiet" @onclick="CloseCompare">Cancelar</button></div>
 </dialog>
 

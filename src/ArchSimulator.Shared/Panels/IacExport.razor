@@ -18,7 +18,7 @@
         <p class="hint">PENDIENTE.md tiene la lista completa, con los datos que faltan y los nombres que cambian.</p>
     </details>
 }
-<div class="actions"><button type="button" class="primary" @onclick="Download">Descargar proyecto</button></div>
+<div class="actions"><button type="button" class="primary" @onclick="Download">@Host.Deliver proyecto</button></div>
 @if (!Host.Assistant) { <p class="hint">En la tablet no se puede compilar ni simular el código, ni usar el asistente. Comparte el proyecto y ábrelo en el PC.</p> }
 @if (_tools is { } t)
 {

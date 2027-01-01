@@ -1,4 +1,5 @@
 using ArchSimulator.Core.Abstractions;
+using ArchSimulator.Core.Model;
 using ArchSimulator.Shared;
 using ArchSimulator.Shared.Editor;
 using ArchSimulator.Shared.Pages;
@@ -17,4 +18,29 @@ public class HostTests
         Assert.DoesNotContain(Home.TabsFor(new(Assistant: false)), t => t.Item1 == SidePanel.Assistant);
         Assert.Equal(6, Home.TabsFor(new()).Count);
     }
+
+    [Theory]
+    [InlineData("Portal: pedidos/2027.json", "Portal--pedidos-2027.json")]
+    [InlineData("Diseño.png", "Diseño.png")]
+    [InlineData(".json", "arquitectura.json")]
+    public void El_nombre_del_archivo_es_valido(string name, string safe) => Assert.Equal(safe, FileNames.Safe(name));
+
+    [Fact]
+    public void Un_nombre_largo_conserva_la_extension()
+    {
+        var safe = FileNames.Safe(new string('a', 300) + ".json");
+        Assert.Equal(100, safe.Length);
+        Assert.EndsWith(".json", safe);
+    }
+
+    [Fact]
+    public void Un_nombre_largo_en_otro_alfabeto_cabe_en_el_disco() =>
+        Assert.InRange(System.Text.Encoding.UTF8.GetByteCount(FileNames.Safe(new string('網', 300) + ".json")), 1, 255);
+
+    [Fact]
+    public void Todas_las_plantillas_vuelven_iguales_de_un_archivo() => Assert.All(Templates.All, t =>
+        {
+            var json = ArchJson.Serialize(t.Create());
+            Assert.Equal(json, ArchJson.Serialize(ArchJson.Deserialize(json)));
+        });
 }
