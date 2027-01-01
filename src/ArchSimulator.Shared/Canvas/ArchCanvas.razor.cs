@@ -72,6 +72,10 @@ public sealed partial class ArchCanvas
     private double[] _rect = [0, 0, 1000, 600];
     private Node? _drop;
     private readonly AnnotationDrag _anno = new();
+    private readonly TouchPoints _touches = new();
+
+    /// <summary>Ha habido dos dedos: lo que quede del gesto no edita nada.</summary>
+    private bool _pinched;
     private List<Annotation> _carried = [];
 
     // Arrastre: siempre se calcula desde donde empezó, para que los ajustes no acumulen error.

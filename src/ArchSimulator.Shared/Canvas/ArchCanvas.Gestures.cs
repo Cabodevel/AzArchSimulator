@@ -35,6 +35,8 @@ public partial class ArchCanvas
     // Síncrono a propósito: con una espera aquí, «soltar» podría procesarse antes de acabar «pulsar».
     private void Down(PointerEventArgs e)
     {
+        if (IsTouch(e) && SecondFinger(e))
+            return;
         _choices = null;
         _menu = null;
         _note = null;
@@ -133,13 +135,76 @@ public partial class ArchCanvas
         _moving = [.. _dragged.SelectMany(n => Geometry.Descendants(A, n).Append(n)).Select(n => n.Id)];
     }
 
+    private static bool IsTouch(PointerEventArgs e) => e.PointerType == "touch";
+
+    /// <summary>Anota el dedo. Si es el segundo, el gesto pasa a ser de zoom.</summary>
+    private bool SecondFinger(PointerEventArgs e)
+    {
+        // El primero de un gesto nuevo: lo que quedara anotado ya no está en la pantalla.
+        if (e.IsPrimary)
+        {
+            _touches.Clear();
+            _pinched = false;
+        }
+        _touches.Down(e.PointerId, e.ClientX, e.ClientY);
+        if (_touches.Count < 2)
+            return false;
+        Abandon();
+        _pinched = true;
+        return true;
+    }
+
+    /// <summary>Retira el dedo. Cierto si formaba parte de un zoom.</summary>
+    private bool LiftFinger(PointerEventArgs e)
+    {
+        _touches.Up(e.PointerId);
+        var zooming = _pinched;
+        if (_touches.Count == 0)
+            _pinched = false;
+        return zooming;
+    }
+
+    private void PinchTo(PointerEventArgs e)
+    {
+        if (_touches.Move(e.PointerId, e.ClientX, e.ClientY) is not { } p)
+            return;
+        _tx += p.Dx;
+        _ty += p.Dy;
+        ZoomAt(p.Factor, p.X - _rect[0], p.Y - _rect[1]);
+    }
+
+    /// <summary>Deja el gesto en curso y devuelve a su sitio lo que hubiera movido.</summary>
+    private void Abandon()
+    {
+        var changed = _mode switch
+        {
+            Mode.Annotate => _anno.Changed,
+            Mode.Drag or Mode.Resize or Mode.LinkStart or Mode.LinkEnd or Mode.Bend => _snapped,
+            _ => false,
+        };
+        Stop();
+        // Apuntan al diseño anterior.
+        _dragged = [];
+        _carried = [];
+        _moving = [];
+        _snapped = false;
+        if (changed)
+            State.Revert();
+    }
+
     private void Move(PointerEventArgs e)
     {
+        if (IsTouch(e))
+        {
+            PinchTo(e);
+            if (_pinched)
+                return;
+        }
         if (_mode == Mode.None)
             return;
         if (e.Buttons == 0)
         {
-            Cancel(e);
+            Stop();
             return;
         }
         double dx = e.ClientX - _lastX,
@@ -215,6 +280,8 @@ public partial class ArchCanvas
 
     private void Up(PointerEventArgs e)
     {
+        if (IsTouch(e) && LiftFinger(e))
+            return;
         var mode = _mode;
         var target = _drop;
         _mode = Mode.None;
@@ -472,7 +539,16 @@ public partial class ArchCanvas
             State.SetRoute(l.Id, r with { Bends = [.. r.Bends.Where((_, j) => j != i)] });
     }
 
+    /// <summary>El sistema se queda con el puntero, por ejemplo para su gesto de Atrás.</summary>
     private void Cancel(PointerEventArgs e)
+    {
+        if (!IsTouch(e))
+            Stop();
+        else if (!LiftFinger(e))
+            Abandon();
+    }
+
+    private void Stop()
     {
         _mode = Mode.None;
         _guides = [];

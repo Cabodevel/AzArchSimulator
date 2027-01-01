@@ -154,6 +154,16 @@ public sealed partial class EditorState
         _redo.Clear();
     }
 
+    /// <summary>Deshace un gesto interrumpido, como si no hubiera empezado: no queda en Deshacer ni en Rehacer.</summary>
+    public void Revert()
+    {
+        if (_undo.Count == 0)
+            return;
+        Arch = ArchJson.Deserialize(_undo[^1]);
+        _undo.RemoveAt(_undo.Count - 1);
+        Evaluate();
+    }
+
     /// <summary>Lo que se acaba de completar solo. Vacío después de cualquier otro cambio.</summary>
     public string Notice { get; private set; } = "";
 

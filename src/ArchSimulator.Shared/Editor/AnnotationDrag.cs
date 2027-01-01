@@ -20,6 +20,9 @@ public sealed class AnnotationDrag
 
     public bool Active => _grab != Grab.None;
 
+    /// <summary>El gesto en curso ya ha cambiado algo.</summary>
+    public bool Changed => Active && _snapped;
+
     /// <summary>Elemento al que se enganchará la punta si se suelta ahora.</summary>
     public Node? Drop { get; private set; }
 
