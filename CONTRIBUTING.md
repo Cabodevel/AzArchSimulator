@@ -14,7 +14,7 @@ dotnet test tests/ArchSimulator.Tests
 
 La CI comprueba el formato, compila sin avisos y pasa los tests.
 
-Si tocas la interfaz, pasa también `tests/e2e/flow.js` con la web en marcha. Es una función que recibe una página de [Playwright](https://playwright.dev/) y devuelve la lista de comprobaciones.
+Si tocas la interfaz, pasa también `tests/e2e/flow.js` con la web en marcha. Es una función que recibe una página de [Playwright](https://playwright.dev/) y devuelve la lista de comprobaciones. `tests/e2e/touch.js` comprueba los gestos con los dedos y necesita una página táctil de 800 x 1280 (`hasTouch`).
 
 ## Dónde está cada cosa
 
@@ -22,9 +22,29 @@ Si tocas la interfaz, pasa también `tests/e2e/flow.js` con la web en marcha. Es
 |---|---|
 | `src/ArchSimulator.Core` | Modelo, catálogo de servicios, reglas y trazador. Sin entrada ni salida de datos. |
 | `src/ArchSimulator.Ai` | Proveedores de IA, propuestas y lectura de documentos |
-| `src/ArchSimulator.Shared` | Toda la interfaz, común a web y Windows |
+| `src/ArchSimulator.Shared` | Toda la interfaz, común a web, Windows y Android |
 | `src/ArchSimulator.Web`, `Web.Client` | Servidor y cliente web |
-| `src/ArchSimulator` | Aplicación de Windows (.NET MAUI) |
+| `src/ArchSimulator` | Aplicación de Windows y Android (.NET MAUI) |
+
+## Publicar una versión
+
+Al subir una etiqueta `vX.Y.Z`, GitHub Actions crea un borrador con el ZIP de Windows y el APK de Android.
+
+El APK va firmado. La clave se crea una sola vez, fuera del repositorio:
+
+```powershell
+keytool -genkeypair -storetype PKCS12 -keystore archsimulator.keystore -alias archsimulator -keyalg RSA -keysize 4096 -validity 10000
+```
+
+Guarda una copia del archivo y de su contraseña: sin ellos, Android no deja actualizar la aplicación ya instalada. Después, crea estos secretos en GitHub (Settings > Secrets and variables > Actions):
+
+| Secreto | Valor |
+|---|---|
+| `ANDROID_KEYSTORE_BASE64` | `[Convert]::ToBase64String([IO.File]::ReadAllBytes("archsimulator.keystore"))`, con la ruta completa del archivo |
+| `ANDROID_KEY_ALIAS` | `archsimulator` |
+| `ANDROID_KEY_PASSWORD` | La contraseña |
+
+Para crear el APK en tu equipo, define `ANDROID_KEYSTORE` con la ruta del archivo, `ANDROID_KEY_ALIAS` y `ANDROID_KEY_PASSWORD`, y ejecuta `pwsh scripts/Publish-Android.ps1 -Version 1.7.0`.
 
 ## Principios
 

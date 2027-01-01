@@ -60,6 +60,10 @@ dlldata.c
 # Benchmark Results
 BenchmarkDotNet.Artifacts/
 
+# Claves de firma de Android
+*.keystore
+*.jks
+
 # .NET
 project.lock.json
 project.fragment.lock.json

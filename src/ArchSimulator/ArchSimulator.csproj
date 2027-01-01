@@ -61,6 +61,12 @@
     <MauiSplashScreen Include="Resources\Splash\splash.svg" Color="#17313A" BaseSize="128,128" />
   </ItemGroup>
 
+  <!-- Lo indica scripts/Publish-Android.ps1: las licencias van dentro del APK. -->
+  <ItemGroup Condition="'$(ThirdPartyNotices)' != ''">
+    <MauiAsset Include="$(ThirdPartyNotices)" LogicalName="LICENCIAS-DE-TERCEROS.txt" />
+    <MauiAsset Include="..\..\LICENSE.md;..\..\NOTICE.md" LogicalName="%(Filename)%(Extension)" />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />
     <PackageReference Include="Microsoft.AspNetCore.Components.WebView.Maui" Version="$(MauiVersion)" />

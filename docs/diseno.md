@@ -12,7 +12,7 @@
 Hoy una arquitectura Azure se dibuja en Visio o draw.io, donde nada comprueba si las redes conectan, si la identidad funciona o si faltan piezas para producción. El objetivo es un "Packet Tracer para Azure": colocar servicios, conectarlos, validar el diseño, trazar tráfico y obtener los gaps enterprise. Una IA debe poder proponer, crear y revisar arquitecturas, también a partir de un documento.
 
 **Decidido por ti**
-- **.NET MAUI Blazor Hybrid.** Se entregan Windows y web; móvil queda preparado para más adelante.
+- **.NET MAUI Blazor Hybrid.** Se entregan Windows, Android (tablets) y web; iOS y Mac quedan preparados.
 - Local primero; la versión web se despliega después en Azure.
 - Validación más trazado de tráfico salto a salto. La simulación de caídas queda fuera.
 - Criterios: WAF + Landing Zones, seguridad de agentes IA, marcos regulatorios y reglas propias.
@@ -23,7 +23,7 @@ Hoy una arquitectura Azure se dibuja en Visio o draw.io, donde nada comprueba si
 - .NET 10 (LTS), compilado con el SDK 11 que ya tienes, donde están instaladas las cargas de MAUI.
 - Interfaz y reglas en español; nombres de servicios en inglés.
 - Documentos: DOCX, PDF con texto, Markdown y TXT. Las imágenes incrustadas no se interpretan y la app lo avisa.
-- Fuera de alcance: compilar y publicar en móvil, leer una suscripción real, costes y coedición en tiempo real.
+- Fuera de alcance: iOS, un diseño para teléfonos, leer una suscripción real, costes y coedición en tiempo real.
 
 ## Enfoque
 
@@ -35,7 +35,7 @@ Hoy una arquitectura Azure se dibuja en Visio o draw.io, donde nada comprueba si
 src/ArchSimulator.Core         C# puro, sin E/S: modelo, catálogo, reglas, trazador
 src/ArchSimulator.Ai           proveedores IA, propuestas, importación de documentos
 src/ArchSimulator.Shared       Razor Class Library: toda la interfaz
-src/ArchSimulator.App          MAUI Hybrid (Windows ahora; Android/iOS/Mac después)
+src/ArchSimulator.App          MAUI Hybrid (Windows y Android; iOS/Mac después)
 src/ArchSimulator.Web          servidor ASP.NET Core: API de IA, proyectos, auth
 src/ArchSimulator.Web.Client   Blazor WebAssembly
 rules/                         YAML: mapeos regulatorios y reglas propias
@@ -44,7 +44,7 @@ tests/
 ```
 
 - El motor corre dentro del cliente en ambos casos: validación instantánea, sin ida y vuelta al servidor.
-- Lo que cambia por plataforma va tras interfaces: `IProjectStore`, `IAiGateway`, `IFilePicker`. Windows llama a la IA directamente; la web, a través de su servidor. El móvil usará más adelante ese mismo servidor.
+- Lo que cambia por plataforma va tras interfaces: `IProjectStore`, `IAiGateway`, `IFilePicker`. Windows llama a la IA directamente; la web, a través de su servidor. Android funciona sin servidor: `HostFeatures` declara que no hay IA y `NoIacRunner` que no se puede compilar; los archivos se entregan con el menú «Compartir».
 
 ## Diseño
 
