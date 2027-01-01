@@ -519,4 +519,42 @@ public class RuleTests
         _ = new Evaluator().Evaluate(a, Today);
         Assert.Throws<System.Text.Json.JsonException>(() => ArchJson.Deserialize("""{"schemaVersion":99}"""));
     }
+
+    [Theory]
+    [InlineData("vm-1", "vm-1")]
+    [InlineData("vm-2", "vm-1")]
+    public void Un_diseno_dentro_de_otra_peticion_tambien_se_limpia(string first, string second)
+    {
+        var json =
+            $$$"""{"provider":"foundry","question":"","arch":{"nodes":[{"id":"vm-1","service":"vm","parent":"{{{first}}}"},{"id":"vm-2","service":"vm","parent":"{{{second}}}"}]}}""";
+        var nodes = System.Text.Json.JsonSerializer.Deserialize<ArchSimulator.Core.Abstractions.AdviceRequest>(json, ArchJson.Options)!.Arch.Nodes;
+        // Sin evaluarlo: con un ciclo no terminaría nunca.
+        Assert.Contains(nodes, n => n.Parent is null);
+        Assert.All(nodes, n => Assert.NotEqual(n.Id, n.Parent));
+    }
+
+    [Fact]
+    public void Un_diseno_desmesurado_se_rechaza()
+    {
+        static string Chain(int count, int depth) =>
+            ArchJson.Serialize(
+                new()
+                {
+                    Nodes =
+                    [
+                        .. Enumerable
+                            .Range(0, count)
+                            .Select(i => new Node
+                            {
+                                Id = $"n{i}",
+                                Service = "rg",
+                                Parent = i % depth == 0 ? null : $"n{i - 1}",
+                            }),
+                    ],
+                }
+            );
+        Assert.Equal(Architecture.MaxNodes, ArchJson.Deserialize(Chain(Architecture.MaxNodes, Architecture.MaxDepth)).Nodes.Count);
+        Assert.Throws<System.Text.Json.JsonException>(() => ArchJson.Deserialize(Chain(Architecture.MaxNodes + 1, 1)));
+        Assert.Throws<System.Text.Json.JsonException>(() => ArchJson.Deserialize(Chain(Architecture.MaxDepth + 1, Architecture.MaxDepth + 1)));
+    }
 }

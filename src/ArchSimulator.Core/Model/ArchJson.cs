@@ -25,12 +25,26 @@ public static class ArchJson
 
     public static string Serialize(Architecture a) => JsonSerializer.Serialize(a, Options);
 
-    public static Architecture Deserialize(string json)
+    public static Architecture Deserialize(string json) =>
+        JsonSerializer.Deserialize<Architecture>(json, Options) ?? throw new JsonException("Documento vacío.");
+
+    /// <summary>Rechaza lo que no se puede abrir y corrige lo demás.</summary>
+    internal static void Check(Architecture a)
     {
-        var a = JsonSerializer.Deserialize<Architecture>(json, Options) ?? throw new JsonException("Documento vacío.");
         if (a.SchemaVersion > Architecture.CurrentSchema)
             throw new JsonException($"El archivo usa el formato {a.SchemaVersion}; esta versión admite hasta el {Architecture.CurrentSchema}.");
-        return Clean(a);
+        if (a.Nodes.Count > Architecture.MaxNodes)
+            throw new JsonException($"El diseño tiene {a.Nodes.Count} elementos; el máximo es {Architecture.MaxNodes}.");
+        // Limpiar quita los ciclos: después, subir por los contenedores siempre termina.
+        Clean(a);
+        var ids = a.Nodes.ToDictionary(n => n.Id);
+        foreach (var n in a.Nodes)
+        {
+            var depth = 1;
+            for (var p = n.Parent; p is not null; p = ids[p].Parent)
+                if (++depth > Architecture.MaxDepth)
+                    throw new JsonException($"El diseño tiene más de {Architecture.MaxDepth} contenedores uno dentro de otro.");
+        }
     }
 
     /// <summary>Corrige lo que venga mal, sea de un archivo o de un cambio a medias.</summary>
