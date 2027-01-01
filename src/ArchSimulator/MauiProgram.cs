@@ -3,6 +3,7 @@ using ArchSimulator.Ai.Local;
 using ArchSimulator.Ai.Prices;
 using ArchSimulator.Ai.Updates;
 using ArchSimulator.Core.Abstractions;
+using ArchSimulator.Shared;
 using Microsoft.Extensions.Logging;
 
 namespace ArchSimulator;
@@ -16,17 +17,23 @@ public static class MauiProgram
 
         builder.Services.AddMauiBlazorWebView();
 
-        // Windows habla directamente con la IA. En móvil estas interfaces usarán el servidor web.
         var root = Environment.GetEnvironmentVariable("ARCHSIMULATOR_DATA") ?? FileProjectStore.DefaultRoot;
         var store = new FileProjectStore(root);
         builder.Services.AddSingleton<ICostEstimator>(_ => new AzurePrices(FileProjectStore.PriceCache(root)));
         builder.Services.AddSingleton<IProjectStore>(store);
+        var catalog = new AzureCatalog(FileProjectStore.CatalogFolder(root), AppIcon);
+        builder.Services.AddSingleton<ICatalogUpdater>(catalog);
+#if ANDROID
+        // Sin IA ni compilación: dependen de programas de escritorio.
+        builder.Services.AddSingleton(new HostFeatures(Assistant: false));
+        builder.Services.AddSingleton<IIacRunner, NoIacRunner>();
+#else
+        builder.Services.AddSingleton(new HostFeatures());
         builder.Services.AddSingleton<IAiSettingsStore>(store);
         builder.Services.AddSingleton(new AiHostOptions(true, LocalCredential.Get, "tu sesión de Entra ID"));
         builder.Services.AddSingleton<IAiGateway, AiGateway>();
-        var catalog = new AzureCatalog(FileProjectStore.CatalogFolder(root), AppIcon);
-        builder.Services.AddSingleton<ICatalogUpdater>(catalog);
         builder.Services.AddSingleton<IIacRunner>(new LocalIacRunner(IacToolPaths.Detect, FileProjectStore.TerraformCache, catalog: catalog));
+#endif
 
 #if DEBUG
         builder.Services.AddBlazorWebViewDeveloperTools();

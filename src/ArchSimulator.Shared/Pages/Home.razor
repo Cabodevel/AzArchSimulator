@@ -3,6 +3,7 @@
 @inject IProjectStore Store
 @inject ICatalogUpdater Updater
 @inject IJSRuntime Js
+@inject HostFeatures Host
 <PageTitle>@State.Arch.Name - ArchSimulator</PageTitle>
 
 <CascadingValue Value="State">
@@ -31,11 +32,11 @@
     <main><ArchCanvas />@if (State.Tracing) { <TraceStrip /> }</main>
     <aside class="side">
         <div class="tabs" role="tablist" hidden="@(State.Comparison is not null)">
-            @foreach (var (p, label) in Tabs) { <button type="button" role="tab" aria-selected="@(State.Panel == p ? "true" : "false")" @onclick="() => Show(p)">@label</button> }
+            @foreach (var (p, label) in TabsFor(Host)) { <button type="button" role="tab" aria-selected="@(State.Panel == p ? "true" : "false")" @onclick="() => Show(p)">@label</button> }
         </div>
         <div class="side-body">
             @* El asistente conserva su estado al cambiar de pestaña. *@
-            <div hidden="@(State.Panel != SidePanel.Assistant || State.Comparison is not null)"><AssistantPanel /></div>
+            @if (Host.Assistant) { <div hidden="@(State.Panel != SidePanel.Assistant || State.Comparison is not null)"><AssistantPanel /></div> }
             @if (State.Comparison is not null) { <ComparePanel /> }
             else { @switch (State.Panel) { case SidePanel.Properties: <PropertiesPanel /> break; case SidePanel.Validation: <ValidationPanel /> break; case SidePanel.Network: <NetworkPanel /> break; case SidePanel.Analysis: <AnalysisPanel /> break; case SidePanel.Rules: <RulesPanel /> break; } }
         </div>

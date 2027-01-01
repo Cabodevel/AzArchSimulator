@@ -26,6 +26,9 @@ public sealed partial class Home
         (SidePanel.Assistant, "Asistente"),
         (SidePanel.Rules, "Reglas"),
     ];
+
+    public static IReadOnlyList<(SidePanel, string)> TabsFor(HostFeatures host) => host.Assistant ? Tabs : [.. Tabs.Where(t => t.Item1 != SidePanel.Assistant)];
+
     private readonly EditorState State = new();
     private IReadOnlyList<ProjectInfo> _projects = [];
     private ElementReference _open,
@@ -200,7 +203,7 @@ public sealed partial class Home
         else
         {
             yield return Do(State.Tracing ? "Cerrar la traza" : "Trazar tráfico", ToggleTrace, words: "conexión ruta camino");
-            foreach (var (panel, label) in Tabs)
+            foreach (var (panel, label) in TabsFor(Host))
                 yield return Do(
                     label,
                     () => Show(panel),

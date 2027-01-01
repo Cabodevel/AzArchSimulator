@@ -1,6 +1,7 @@
 @implements IDisposable
 @inject IIacRunner Runner
 @inject IJSRuntime Js
+@inject HostFeatures Host
 <h3>Infraestructura como código</h3>
 <div class="field"><label for="iac-format">Formato</label><select id="iac-format" value="@_format" @onchange="ChangeFormat" disabled="@_busy"><option value="@IacFormat.Bicep">Bicep</option><option value="@IacFormat.Terraform">Terraform (AzureRM)</option></select></div>
 <p data-iac="summary">@Count(_code.Resources, "recurso generado", "recursos generados"), @Count(_code.Params.Count(p => p.Required), "dato por rellenar", "datos por rellenar") y @Count(_code.Of(IacNoteKind.NotGenerated).Count(), "elemento sin generar", "elementos sin generar").</p>
@@ -18,6 +19,7 @@
     </details>
 }
 <div class="actions"><button type="button" class="primary" @onclick="Download">Descargar proyecto</button></div>
+@if (!Host.Assistant) { <p class="hint">En la tablet no se puede compilar ni simular el código, ni usar el asistente. Comparte el proyecto y ábrelo en el PC.</p> }
 @if (_tools is { } t)
 {
     var installed = _format == IacFormat.Bicep ? t.Bicep : t.Terraform;
