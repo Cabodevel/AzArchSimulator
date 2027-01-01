@@ -181,7 +181,16 @@ public sealed partial class Home
         await action();
     }
 
-    private Task KeepDraft() => InvokeAsync(_drafts.FlushAsync);
+    private Task KeepDraft() =>
+        InvokeAsync(async () =>
+        {
+            await _drafts.FlushAsync();
+            // Lo que se está escribiendo llega al diseño al salir del campo. En el PC no: se cambia de ventana a menudo.
+            if (_mod is null || !OperatingSystem.IsAndroid())
+                return;
+            await _mod.InvokeVoidAsync("leaveField");
+            await _drafts.FlushAsync();
+        });
 
     private async Task<bool> GoBack()
     {
@@ -205,6 +214,10 @@ public sealed partial class Home
             return true;
         else if (_narrow && (_palette || _side))
             _palette = _side = false;
+        else if (State.Comparison is not null)
+            State.CloseComparison();
+        else if (State.Preview is not null)
+            State.DiscardProposal();
         else if (State.Tracing)
             State.CloseTrace();
         else

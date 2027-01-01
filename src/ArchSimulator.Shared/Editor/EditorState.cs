@@ -149,18 +149,30 @@ public sealed partial class EditorState
     public void Snapshot()
     {
         _undo.Add(ArchJson.Serialize(Arch));
+        string? oldest = null;
         if (_undo.Count > MaxHistory)
+        {
+            oldest = _undo[0];
             _undo.RemoveAt(0);
+        }
+        _lost = (oldest, [.. _redo]);
         _redo.Clear();
     }
 
-    /// <summary>Deshace un gesto interrumpido, como si no hubiera empezado: no queda en Deshacer ni en Rehacer.</summary>
+    /// <summary>Lo que el último <see cref="Snapshot"/> quitó del historial, por si el gesto se interrumpe.</summary>
+    private (string? Oldest, string[] Redo) _lost = (null, []);
+
+    /// <summary>Deshace un gesto interrumpido, como si no hubiera empezado: el historial queda como estaba.</summary>
     public void Revert()
     {
         if (_undo.Count == 0)
             return;
         Arch = ArchJson.Deserialize(_undo[^1]);
         _undo.RemoveAt(_undo.Count - 1);
+        if (_lost.Oldest is { } oldest)
+            _undo.Insert(0, oldest);
+        _redo.AddRange(_lost.Redo);
+        _lost = (null, []);
         Evaluate();
     }
 

@@ -89,4 +89,26 @@ public class TouchTests
         Assert.False(st.CanUndo);
         Assert.False(st.CanRedo);
     }
+
+    [Fact]
+    public void Revertir_recupera_lo_que_se_podia_rehacer_y_deshacer()
+    {
+        var st = new EditorState();
+        st.Open(Templates.All[0].Create());
+        for (var i = 1; i <= 101; i++)
+            st.Mutate(a => a.Name = $"v{i}");
+        st.Undo();
+        // Con el historial lleno, el gesto tira el paso más antiguo.
+        st.Redo();
+        st.Snapshot();
+        st.Revert();
+        for (var i = 0; i < 100; i++)
+            st.Undo();
+        Assert.Equal("v1", st.Arch.Name);
+        st.Snapshot();
+        st.Revert();
+        Assert.True(st.CanRedo);
+        st.Redo();
+        Assert.Equal("v2", st.Arch.Name);
+    }
 }

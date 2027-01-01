@@ -104,7 +104,7 @@ public sealed partial class ArchCanvas
     /// <summary>Diseño en el que se está eligiendo varios. Al abrir otro, deja de valer.</summary>
     private string? _pickingIn;
 
-    private bool Picking => _pickingIn == A.Id;
+    private bool Picking => _pickingIn == A.Id && A.Nodes.Count > 0;
     private List<Annotation> _carried = [];
 
     // Arrastre: siempre se calcula desde donde empezó, para que los ajustes no acumulen error.

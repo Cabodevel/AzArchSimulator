@@ -36,6 +36,13 @@ async (page) => {
   const id = await page.evaluate(() => [...document.querySelectorAll('.node[data-id]')].map(e => e.dataset.id).find(i => i.startsWith('app')));
   const c = await page.locator('.canvas').boundingBox(), cx = c.x + c.width / 2, cy = c.y + c.height / 2;
 
+  // Buscar se cierra sin elegir nada
+  const finder = page.locator('dialog.finder'), search = async () => { await bar('Buscar').click(); await finder.waitFor(); await settle(); }, tapAt = async q => { await send('touchStart', [q]); await send('touchEnd', []); await settle(); };
+  await search(); const fb = await finder.boundingBox(); await tapAt([fb.x + 6, fb.y + 6]); ok('tocar dentro no cierra Buscar', await finder.isVisible());
+  await tapAt([cx, c.y + c.height - 20]); ok('tocar fuera cierra Buscar', !await finder.isVisible()); if (await finder.isVisible()) await page.keyboard.press('Escape');
+  await search(); const shut = finder.getByRole('button', { name: 'Cerrar' }); ok('Buscar tiene un botón para cerrar', await shut.count() === 1);
+  if (await shut.count()) await shut.click(); else await page.keyboard.press('Escape'); await settle(); ok('y cierra', !await finder.isVisible());
+
   // Ampliar
   const z0 = await scale();
   await send('touchStart', [[cx - 60, cy]]); await send('touchStart', [[cx - 60, cy], [cx + 60, cy]]);
@@ -59,6 +66,10 @@ async (page) => {
   ok('un arrastre completo se queda', Math.abs((await mid(id))[0] - m0[0]) > 20 && !(await bar('Deshacer').isDisabled()));
   await bar('Deshacer').click(); await settle();
 
+  // Rehacer sobrevive a un arrastre interrumpido
+  await send('touchStart', [p]); await slide([p], [[p[0] + 40, p[1] + 40]]); await send('touchStart', [[p[0] + 40, p[1] + 40], [p[0] + 40, p[1] + 240]]); await send('touchEnd', []); await settle();
+  ok('un gesto interrumpido no borra Rehacer', !await bar('Rehacer').isDisabled());
+
   // Pulsación larga
   const tap = async q => { await send('touchStart', [q]); await send('touchEnd', []); await settle(); };
   const empty = [c.x + c.width - 14, c.y + 90], menu = page.locator('.menu');
@@ -70,6 +81,15 @@ async (page) => {
   await send('touchStart', [p]); await slide([p], [[p[0] + 40, p[1] + 40]]); await settle(900);
   ok('arrastrar despacio no abre el menú', await menu.count() === 0);
   await send('touchEnd', []); await settle(); await bar('Deshacer').click(); await settle();
+
+  // Cerca del borde de abajo, el menú cabe entero
+  const fits = async () => { const r = await page.locator('.chooser').boundingBox(), w = await page.locator('.canvas-wrap').boundingBox(); return r.y >= w.y && r.y + r.height <= w.y + w.height + 1; };
+  const low = [c.x + c.width - 60, c.y + c.height - 30], drop = async to => { const a = await mid(id); await send('touchStart', [a]); await slide([a], [to]); await send('touchEnd', []); await settle(); };
+  await drop(low); await tap(empty); await send('touchStart', [low]); await settle(900); await send('touchEnd', []); await settle();
+  ok('el menú cabe junto al borde de abajo', await menu.count() === 1 && await fits());
+  await page.locator('.menu').getByText('Copiar').click(); await settle(); await send('touchStart', [low]); await settle(900); await send('touchEnd', []); await settle();
+  ok('y también con «Pegar aquí»', (await menu.innerText()).includes('Pegar aquí') && await fits());
+  await tap(empty); await bar('Deshacer').click(); await settle();
 
   // Elegir varios
   const many = page.getByRole('button', { name: 'Elegir varios' }), pick = () => page.evaluate(() => [...document.querySelectorAll('.node.is-selected')].map(e => e.dataset.id));
@@ -104,5 +124,11 @@ async (page) => {
   await tap([v.x + 60, v.y + 12]); await send('touchStart', [[v.x + v.width + 8, v.y + v.height / 2]]);
   await slide([[v.x + v.width + 8, v.y + v.height / 2]], [[v.x + v.width + 38, v.y + v.height / 2]]); await send('touchEnd', []); await settle();
   const w = await vnet(); ok('redimensionar una VNet con el dedo', Math.abs(w.width - v.width - 30) < 4 && Math.abs(w.x - v.x) < 2, JSON.stringify([v, w]));
+
+  // Al quedarse sin elementos, «Elegir varios» no se queda puesto
+  await more('Nueva'); await page.locator('.template', { hasText: 'Web zonal' }).click(); await settle(600);
+  await many.click(); await settle(); await send('touchStart', [[c.x + c.width - 4, c.y + c.height * .8]]); await slide([[c.x + c.width - 4, c.y + c.height * .8]], [[c.x + 4, c.y + 4]]); await send('touchEnd', []); await settle();
+  await page.locator('.canvas').focus(); await page.keyboard.press('Delete'); await settle();
+  ok('sin elementos se desactiva «Elegir varios»', await page.locator('.node').count() === 0 && await many.getAttribute('aria-pressed') === 'false');
   return log;
 }

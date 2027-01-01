@@ -143,6 +143,21 @@ export function watchWidth(net) {
   q.addEventListener("change", send);
   send();
 }
+// El menú puede salir justo debajo del dedo que lo abre: al levantarlo no se elige nada. Con el teclado, detail es 0.
+let pressed = null;
+addEventListener("pointerdown", e => pressed = e.target, true);
+addEventListener("click", e => {
+  const menu = e.detail > 0 && e.target.closest?.(".floating");
+  if (menu && !menu.contains(pressed)) { e.stopPropagation(); e.preventDefault(); }
+}, true);
+// Buscar se cierra al pulsar fuera: en una tablet no hay Esc. Arrastrar desde dentro, por ejemplo al seleccionar texto, no cuenta.
+addEventListener("click", e => {
+  if (!e.target.matches?.("dialog.finder") || pressed !== e.target) return;
+  const r = e.target.getBoundingClientRect();
+  if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) e.target.close();
+});
+/** Sale del campo en el que se escribe, para que su contenido llegue al diseño. */
+export function leaveField() { if (document.activeElement?.matches("input, textarea")) document.activeElement.blur(); }
 /** Cierra el diálogo de encima. Falso si no hay ninguno. */
 export function closeTopDialog() {
   const top = [...document.querySelectorAll("dialog[open]")].at(-1);

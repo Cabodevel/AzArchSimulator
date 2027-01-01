@@ -102,18 +102,18 @@
     }
     @if (_choices is not null)
     {
-        <div class="chooser" style="left:@(N(_cx))px;top:@(N(_cy))px" role="menu">
+        <div class="floating" style="--x:@(N(_cx))px;--y:@(N(_cy))px"><div class="chooser" role="menu">
             <p>Tipo de conexión</p>
             @foreach (var k in _choices)
             {
                 <button type="button" role="menuitem" @onclick="() => Choose(k)">@ChoiceText(k)</button>
             }
             <button type="button" class="quiet" @onclick="() => _choices = null">Cancelar</button>
-        </div>
+        </div></div>
     }
     @if (_menu is { } menu)
     {
-        <div class="chooser menu" style="left:@(N(_cx))px;top:@(N(_cy))px" role="menu" @oncontextmenu:preventDefault="true">
+        <div class="floating" style="--x:@(N(_cx))px;--y:@(N(_cy))px"><div class="chooser menu" role="menu" @oncontextmenu:preventDefault="true">
             @if (menu is { Id: { } id, Stacks: true })
             {
                 <button type="button" role="menuitem" @onclick="() => Run(() => State.Stack(id, true))">Traer al frente</button>
@@ -122,7 +122,7 @@
             }
             @if (State.CanPaste && menu.Stacks) { <button type="button" role="menuitem" @onclick="() => Run(() => State.Paste(menu.X, menu.Y))">Pegar aquí</button> }
             @if (menu.Id is not null) { <button type="button" role="menuitem" class="danger" @onclick="() => Run(State.DeleteSelected)">@(State.IsMultiple ? $"Eliminar {State.Selection.Count} elementos" : "Eliminar") <kbd>Supr</kbd></button> }
-        </div>
+        </div></div>
     }
     @if (_note is not null) { <p class="canvas-note" role="status">@_note</p> }
     else if (State.Notice.Length > 0) { <p class="canvas-note" role="status">@State.Notice <button type="button" class="linkish" @onclick="State.Undo">Deshacer</button></p> }
